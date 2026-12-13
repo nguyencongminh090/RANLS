@@ -27,6 +27,8 @@ Prefix legend: `UIR` analysis workspace redesign · `RT` realtime pipeline · `S
 
 ## Backlog
 
+- **UX-11.** Check stale board tooltips during live search. [Model: Sonnet 5] — [detail](docs/todo/UX-11-live-board-tooltip.md)
+
 - **PORT-04.** Verify strict C++20 Windows math constants in Cairo widgets. [Model: Sonnet 5] — [detail](docs/todo/PORT-04-strict-mingw-math.md)
 
 - **UIR-02.** Coordinate motion and reduced motion. [Model: Sonnet 5] — [detail](docs/todo/UIR-02-motion.md) · [instruction](docs/instruction/UIR-02-motion.md)

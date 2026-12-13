@@ -46,7 +46,7 @@ The Release build and all five X11/Xvfb targets passed again with 310 unit and 1
 
 - [x] At 1280×800 with Vietnamese selected, Ctrl+K opened the palette in [Light](after/vi-light-palette.png) and [Dark](after/vi-dark-palette.png). Escape dismissed it and Tab moved focus. GTK reported `gtk-enable-animations: FALSE` in the isolated Xvfb session. The black rectangle around the popover was visible under Xvfb without a compositor. Its appearance on a composited desktop remains unchecked.
 - [x] UX-08 tests covered a database mark above the crosshair and multiple marks in one cell's tooltip.
-- [ ] Full keyboard walkthrough, overlay motion during live search and visual verification of overlapping database and analysis marks remain open.
+- [ ] The full keyboard-only story remains open. See the [additional checks](#live-interaction-checks) for coverage of current shortcuts, preview and overlapping marks.
 
 ### Physical display trial
 
@@ -65,3 +65,35 @@ Native Wayland supplied compositor timestamps on the 1920×1080, 60.002 Hz displ
 The probe read timing data five frames behind the current tick. Of 1,274 samples, 22 lacked timestamps and two repeated one. The first and last timestamps spanned approximately 1,798 refresh intervals. Even crediting all callbacks with separate presentations leaves about 526 missed refreshes. The gap includes missing feedback and does not measure input latency.
 
 The baseline missed the budget in this trial. Neither UIR-01 run completed a 30-second window, so the data cannot establish a theme regression. Repeat all three workloads with uninterrupted display access and measure input latency separately. Reject truncated windows before computing rates.
+
+## Live interaction checks
+
+Rebuilt 958c327 in Release. All five X11/Xvfb targets passed, including 310 unit
+and 144 widget cases with zero skips. The UIR-01 and UI-23 subset passed all
+six cases and 140 assertions at scale 2.
+
+| At 1280×800, X11/Xvfb, Cairo, scale 1 | Light | Dark |
+|---|---|---|
+| Vietnamese, pointer on first PV | [Preview](after/vi-light-hover.png) | [Preview](after/vi-dark-hover.png) |
+| Pointer outside the window | [Live board](after/vi-light-leave.png) | [Live board](after/vi-dark-leave.png) |
+| Escape during search | [Stopped](after/vi-light-escape.png) | [Stopped](after/vi-dark-escape.png) |
+| Database entry on the best move | [H9](after/light-collision.png) | [J8](after/dark-collision.png) |
+| Pointer stationary on J8 | [Tooltip](after/light-tooltip.png) | [Tooltip](after/dark-tooltip.png) |
+
+- [x] With GTK animations disabled and Vietnamese selected, play H8, I9, I7
+  by pointer. Ctrl+Z removed I7 and Ctrl+Y restored it. F5 launched Rapfi.
+  XTest sent unmodified keycode 71 because xev showed that this Xvfb keymap
+  gave an extra Alt modifier with `xdotool key F5`. Tab and Shift+Tab moved
+  focus. Ctrl+N after stopping opened the confirmation with No focused.
+- [x] Hovering the first PV during four-line analysis showed translucent stones.
+  Leaving cleared the preview and preserved the live tags and three moves.
+  Escape cleared the tags, retained the last PV rows and returned to idle.
+  Captures taken after 450 ms verify the settled states only.
+- [x] A temporary MainWindow probe replayed the Phase 0 branch with live Rapfi
+  and inserted a test database entry (`w3`, value 80) at the current best tag
+  or at fixed J8. The diamond was visible but faint against the green halo.
+  Both tooltips included engine and database details. The Dark tooltip still
+  called J8 best when the header showed J6. [UX-11](../../../todo/UX-11-live-board-tooltip.md)
+  tracks the duration and cause of this discrepancy.
+- [ ] Native MSYS2 and complete physical display trials remain outstanding.
+  These isolated checks do not measure frame pacing or input latency.

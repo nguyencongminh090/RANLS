@@ -50,3 +50,9 @@ The [verification checklist](../design/ui-redesign/UIR-01/README.md#follow-up-ve
 records Vietnamese keyboard checks with animations off and the incomplete
 60 Hz trial. The baseline missed the frame budget. There is no complete
 UIR-01 window for comparison. Native MSYS2 remains blocked.
+
+The [live interaction checks](../design/ui-redesign/UIR-01/README.md#live-interaction-checks)
+on 958c327 verified Vietnamese shortcuts, reduced-motion PV preview and dismissal,
+and database collisions in both themes. Filed [UX-11](UX-11-live-board-tooltip.md)
+for a tooltip discrepancy. Linux passed 5/5 and the 2× subset passed 6/6.
+Keep ACTIVE pending native MSYS2 and physical display verification.
