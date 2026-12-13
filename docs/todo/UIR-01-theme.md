@@ -1,6 +1,6 @@
 # UIR-01 — Unify GTK and Cairo theme roles
 
-**Status:** ACTIVE (Sprint 28)
+**Status:** ✅ MERGED into feat/ui-redesign (Sprint 28) — with open verification gaps: standard Windows build (blocked by PORT-04, `M_PI` under strict C++20) and sustained physical 60 FPS measurement
 **Area:** src/ui, window composition, resources and tests
 **Priority:** P2
 **Source:** User approval, 2026-12-13
