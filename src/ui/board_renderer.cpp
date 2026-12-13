@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 // ── Board colors ─────────────────────────────────────────────────────────────
 static constexpr double kBoardR = 0.87, kBoardG = 0.72, kBoardB = 0.53; // Wood
@@ -140,10 +141,10 @@ void BoardRenderer::drawGrid(const Cairo::RefPtr<Cairo::Context> &cr)
     const double radius = std::min(8.0, cellSize_ * 0.25);
     auto roundRect = [&](double x, double y, double w, double h) {
         cr->begin_new_path();
-        cr->arc(x + w - radius, y + radius,     radius, -M_PI / 2, 0);
-        cr->arc(x + w - radius, y + h - radius, radius, 0, M_PI / 2);
-        cr->arc(x + radius,     y + h - radius, radius, M_PI / 2, M_PI);
-        cr->arc(x + radius,     y + radius,     radius, M_PI, 3 * M_PI / 2);
+        cr->arc(x + w - radius, y + radius,     radius, -std::numbers::pi / 2, 0);
+        cr->arc(x + w - radius, y + h - radius, radius, 0, std::numbers::pi / 2);
+        cr->arc(x + radius,     y + h - radius, radius, std::numbers::pi / 2, std::numbers::pi);
+        cr->arc(x + radius,     y + radius,     radius, std::numbers::pi, 3 * std::numbers::pi / 2);
         cr->close_path();
     };
     const double bx = marginLeft_, by = marginTop_, bpx = boardPx_;
@@ -198,7 +199,7 @@ void BoardRenderer::drawGrid(const Cairo::RefPtr<Cairo::Context> &cr)
         };
         cr->set_source_rgb(kGridR, kGridG, kGridB);
         for (auto &s : stars) {
-            cr->arc(cellCenterX(s[0]), cellCenterY(s[1]), dotR, 0, 2 * M_PI);
+            cr->arc(cellCenterX(s[0]), cellCenterY(s[1]), dotR, 0, 2 * std::numbers::pi);
             cr->fill();
         }
     }
@@ -286,13 +287,13 @@ void BoardRenderer::drawStones(const Cairo::RefPtr<Cairo::Context> &cr)
         } else {
             cr->set_source_rgb(0.95, 0.95, 0.95);
         }
-        cr->arc(cx, cy, r, 0, 2 * M_PI);
+        cr->arc(cx, cy, r, 0, 2 * std::numbers::pi);
         cr->fill();
 
         // Subtle border.
         cr->set_source_rgba(0.0, 0.0, 0.0, 0.3);
         cr->set_line_width(1.0);
-        cr->arc(cx, cy, r, 0, 2 * M_PI);
+        cr->arc(cx, cy, r, 0, 2 * std::numbers::pi);
         cr->stroke();
 
         if (vm_.viewConfig.showMoveNumbers) {
@@ -360,7 +361,7 @@ void BoardRenderer::drawLastMove(const Cairo::RefPtr<Cairo::Context> &cr)
 
     cr->set_source_rgb(kLastR, kLastG, kLastB);
     cr->set_line_width(2.0);
-    cr->arc(cx, cy, mr, 0, 2 * M_PI);
+    cr->arc(cx, cy, mr, 0, 2 * std::numbers::pi);
     cr->stroke();
 }
 
@@ -385,7 +386,7 @@ void BoardRenderer::drawForbiddenPoints(const Cairo::RefPtr<Cairo::Context> &cr)
         // Ring (the "no entry" shape).
         cr->set_source_rgba(kForbidR, kForbidG, kForbidB, 0.85);
         cr->set_line_width(std::max(1.5, cellSize_ * 0.045));
-        cr->arc(cx, cy, r, 0, 2 * M_PI);
+        cr->arc(cx, cy, r, 0, 2 * std::numbers::pi);
         cr->stroke();
 
         // Diagonal cross through the ring.
@@ -504,9 +505,9 @@ void BoardRenderer::drawVariantMarkers(const Cairo::RefPtr<Cairo::Context> &cr)
         cr->begin_new_path();   // see drawDatabaseMarkers
         cr->set_source_rgba(kVariantR, kVariantG, kVariantB, 0.9);
         cr->set_line_width(std::max(1.5, cellSize_ * 0.06));
-        cr->arc(cx, cy, rRing, 0, 2 * M_PI);
+        cr->arc(cx, cy, rRing, 0, 2 * std::numbers::pi);
         cr->stroke();
-        cr->arc(cx, cy, rDot, 0, 2 * M_PI);
+        cr->arc(cx, cy, rDot, 0, 2 * std::numbers::pi);
         cr->fill();
 
         if (m.branchCount > 1 && cellSize_ >= kMinBadgeCell) {
@@ -514,7 +515,7 @@ void BoardRenderer::drawVariantMarkers(const Cairo::RefPtr<Cairo::Context> &cr)
             const double by = cy + cellSize_ * 0.30;
             const double br = cellSize_ * 0.17;
             cr->set_source_rgba(kVariantR, kVariantG, kVariantB, 1.0);
-            cr->arc(bx, by, br, 0, 2 * M_PI);
+            cr->arc(bx, by, br, 0, 2 * std::numbers::pi);
             cr->fill();
 
             const std::string num = std::to_string(m.branchCount);
@@ -585,7 +586,7 @@ void BoardRenderer::drawSearchOverlay(const Cairo::RefPtr<Cairo::Context> &cr)
         g->add_color_stop_rgba(0.0, h.r, h.g, h.b, h.alpha);
         g->add_color_stop_rgba(1.0, h.r, h.g, h.b, 0.0);
         cr->set_source(g);
-        cr->arc(gx, gy, rOut, 0, 2 * M_PI);
+        cr->arc(gx, gy, rOut, 0, 2 * std::numbers::pi);
         cr->fill();
         cr->begin_new_path();
     };
@@ -626,7 +627,7 @@ void BoardRenderer::drawSearchOverlay(const Cairo::RefPtr<Cairo::Context> &cr)
             // Losing root move — red ring + diagonal cross.
             cr->set_source_rgba(0.80, 0.12, 0.12, 0.85);
             cr->set_line_width(std::max(1.5, cellSize_ * 0.05));
-            cr->arc(cx, cy, rMark, 0, 2 * M_PI);
+            cr->arc(cx, cy, rMark, 0, 2 * std::numbers::pi);
             cr->stroke();
             double d = rMark * 0.72;
             cr->move_to(cx - d, cy - d);
@@ -639,23 +640,23 @@ void BoardRenderer::drawSearchOverlay(const Cairo::RefPtr<Cairo::Context> &cr)
         case Kind::Best: {
             // Current best root move — filled cyan disc + ring.
             cr->set_source_rgba(0.15, 0.75, 0.85, 0.45);
-            cr->arc(cx, cy, rMark, 0, 2 * M_PI);
+            cr->arc(cx, cy, rMark, 0, 2 * std::numbers::pi);
             cr->fill();
             cr->set_source_rgba(0.10, 0.55, 0.70, 0.95);
             cr->set_line_width(std::max(1.5, cellSize_ * 0.05));
-            cr->arc(cx, cy, rMark, 0, 2 * M_PI);
+            cr->arc(cx, cy, rMark, 0, 2 * std::numbers::pi);
             cr->stroke();
             break;
         }
         case Kind::Examined: {
             cr->set_source_rgba(0.55, 0.55, 0.55, 0.35);
-            cr->arc(cx, cy, rMark * 0.5, 0, 2 * M_PI);
+            cr->arc(cx, cy, rMark * 0.5, 0, 2 * std::numbers::pi);
             cr->fill();
             break;
         }
         case Kind::Examining: {
             cr->set_source_rgba(0.95, 0.85, 0.30, 0.55);
-            cr->arc(cx, cy, rMark * 0.6, 0, 2 * M_PI);
+            cr->arc(cx, cy, rMark * 0.6, 0, 2 * std::numbers::pi);
             cr->fill();
             break;
         }
@@ -699,7 +700,7 @@ void BoardRenderer::drawPVHighlight(const Cairo::RefPtr<Cairo::Context> &cr)
         else
             cr->set_source_rgba(0.95, 0.95, 0.95, kGhostAlpha);
 
-        cr->arc(cx, cy, r, 0, 2 * M_PI);
+        cr->arc(cx, cy, r, 0, 2 * std::numbers::pi);
         cr->fill();
 
         // Draw move number on ghost stone.
@@ -731,6 +732,6 @@ void BoardRenderer::drawHover(const Cairo::RefPtr<Cairo::Context> &cr)
     else
         cr->set_source_rgba(0.95, 0.95, 0.95, kHoverAlpha);
 
-    cr->arc(cx, cy, r, 0, 2 * M_PI);
+    cr->arc(cx, cy, r, 0, 2 * std::numbers::pi);
     cr->fill();
 }

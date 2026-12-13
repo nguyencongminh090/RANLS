@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 // UX-01: minimum drawing-area size when the tree is empty, so the empty-state
 // placeholder message has room to render instead of collapsing to ~0px.
@@ -229,7 +230,7 @@ void TreeNodeView::onDraw(const Cairo::RefPtr<Cairo::Context> &cr, int width, in
         } else {
             theme::source(cr, white);
         }
-        cr->arc(cx, cy, kNodeRadius, 0, 2 * M_PI);
+        cr->arc(cx, cy, kNodeRadius, 0, 2 * std::numbers::pi);
         cr->fill();
 
         bool hovered = (&nl == (hoverIndex_ >= 0 ? &nodes_[hoverIndex_] : nullptr));
@@ -242,7 +243,7 @@ void TreeNodeView::onDraw(const Cairo::RefPtr<Cairo::Context> &cr, int width, in
             theme::source(cr, branch);
             cr->set_line_width(1.0);
         }
-        cr->arc(cx, cy, kNodeRadius, 0, 2 * M_PI);
+        cr->arc(cx, cy, kNodeRadius, 0, 2 * std::numbers::pi);
         cr->stroke();
     }
 }
