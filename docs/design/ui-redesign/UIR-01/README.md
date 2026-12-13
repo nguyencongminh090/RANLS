@@ -36,7 +36,7 @@ The 60 FPS requirement is still open. Confirm with compositor presentation timin
 
 ## Windows compatibility
 
-The [native build attempt](https://github.com/nguyencongminh090/RANLS/actions/runs/49088642065) did not start. The temporary verification branch was removed from GitHub. No CI configuration was added to the feature.
+The [initial native build attempt](https://github.com/nguyencongminh090/RANLS/actions/runs/49088642065) did not start. The temporary verification branch was removed from GitHub. No CI configuration was added to the feature.
 
 A local cross-build used a temporary MinGW-w64 POSIX GCC toolchain, MSYS2 UCRT64 gtkmm 4.24.0 headers and import libraries, CMake with CMAKE_SYSTEM_NAME=Windows and the app target only. Strict C++20 lacked M_PI in board_renderer.cpp. The same compiler flags reproduced this on 082898c. MinGW math.h line 39 checks feature macros. With -D_USE_MATH_DEFINES in the temporary build the app linked as a PE32+ x86-64 Windows GUI executable. This mixed toolchain check covers compilation and linking only. No Windows executable was distributed. See [PORT-04](../../../todo/PORT-04-strict-mingw-math.md) for the separate investigation.
 
@@ -95,5 +95,22 @@ six cases and 140 assertions at scale 2.
   Both tooltips included engine and database details. The Dark tooltip still
   called J8 best when the header showed J6. [UX-11](../../../todo/UX-11-live-board-tooltip.md)
   tracks the duration and cause of this discrepancy.
-- [ ] Native MSYS2 and complete physical display trials remain outstanding.
+- [ ] The standard Windows build and complete physical display trials remain outstanding.
   These isolated checks do not measure frame pacing or input latency.
+
+## Native Windows retry
+
+GitHub Actions started the Windows jobs after billing was restored. The
+[first retry](https://github.com/nguyencongminh090/RANLS/actions/runs/49097358356)
+could not install the documented MINGW64 package. The
+[UCRT64 retry](https://github.com/nguyencongminh090/RANLS/actions/runs/49097474008)
+installed gtkmm 4.24.0 and ran `build_msys2.sh` with GCC 16.2.0. The Release
+application build failed at board_renderer.cpp:143 because `M_PI` was undefined
+under `-std=c++20`. This confirms [PORT-04](../../../todo/PORT-04-strict-mingw-math.md)
+on Windows. The application sources and build scripts matched d33160a.
+
+The [diagnostic build](https://github.com/nguyencongminh090/RANLS/actions/runs/49097794762)
+added only `-DCMAKE_CXX_FLAGS=-D_USE_MATH_DEFINES` to the UCRT64 configuration.
+The executable linked and `ranls-gui.exe --version` printed `0.12.0`.
+Both configurations disabled test targets. No Windows GUI session was run.
+The temporary remote branch was removed. The feature retains its original flags.

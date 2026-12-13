@@ -56,3 +56,8 @@ on 958c327 verified Vietnamese shortcuts, reduced-motion PV preview and dismissa
 and database collisions in both themes. Filed [UX-11](UX-11-live-board-tooltip.md)
 for a tooltip discrepancy. Linux passed 5/5 and the 2× subset passed 6/6.
 Keep ACTIVE pending native MSYS2 and physical display verification.
+
+[Native Windows retry](../design/ui-redesign/UIR-01/README.md#native-windows-retry)
+after billing recovery confirmed PORT-04 under strict C++20. A diagnostic
+UCRT64 build with a temporary math macro passed the version check. The
+standard Windows build and physical frame measurements remain open.

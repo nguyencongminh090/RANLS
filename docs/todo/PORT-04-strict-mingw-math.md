@@ -9,11 +9,15 @@
 
 ## Problem
 
-The Linux MinGW-w64 POSIX cross compiler reports “M_PI was not declared in this scope” in BoardRenderer's rounded rectangle. The unchanged source at 082898c fails the same syntax check. This is a cross-toolchain finding. Native MSYS2 behavior remains unverified.
+The Linux MinGW-w64 POSIX cross compiler reports “M_PI was not declared in this scope” in BoardRenderer's rounded rectangle. The unchanged source at 082898c fails the same syntax check. The [native MSYS2 build](https://github.com/nguyencongminh090/RANLS/actions/runs/49097474008) reproduced the error on Windows with UCRT64 GCC 16.2.0, gtkmm 4.24.0, Release and `-std=c++20`. The first failure was at board_renderer.cpp:143. UIR-01 left that expression unchanged.
+
+The [documented package install](https://github.com/nguyencongminh090/RANLS/actions/runs/49097358356) also failed to find `mingw-w64-x86_64-gtkmm4`. The runner installed `mingw-w64-ucrt-x86_64-gtkmm-4.0` and the other build dependencies with the UCRT64 prefix. Include the verified package names in the Windows build instructions when resolving this task.
+
+The [diagnostic run](https://github.com/nguyencongminh090/RANLS/actions/runs/49097794762) linked the same sources with `-D_USE_MATH_DEFINES` and printed version 0.12.0. The standard build still needs a portable fix.
 
 ## Scope (in order)
 
-1. Reproduce on a native MSYS2 runner and record compiler, headers and flags.
+1. Reuse the native MSYS2 failure above and record the MinGW header version on the verification runner.
 2. Check the math header guard and all three users of M_PI in board_renderer.cpp, tree_node_view.cpp and win_graph_view.cpp. Keep a compile regression check before any fix.
 3. Confirm the strict build and record a separate fix-log if a change is required.
 
