@@ -42,3 +42,5 @@ including 310 unit and 144 widget cases with no skips. Repeated UIR-01 and
 UI-23 tests at GDK_SCALE=2, six cases passed. See the [audit](../audit/2026-12-13-uir01-theme.md).
 Keep ACTIVE pending frame and platform verification. GitHub Actions billing
 blocked the MSYS2 validation job.
+
+The narrow-window review led to a 4 px vertical PV inset in b0ed879. Repeated the Linux build, full suite and 2× subset with the same passing counts. The [visual and performance report](../design/ui-redesign/UIR-01/README.md) includes all 24 comparison frames and separate Vietnamese checks. The Windows cross-build linked with a temporary math feature macro. See [PORT-04](PORT-04-strict-mingw-math.md). Native MSYS2 and sustained physical 60 FPS remain unverified.
