@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 #include <iomanip>
 #include <sstream>
 
@@ -268,7 +269,7 @@ void WinGraphView::onDraw(const Cairo::RefPtr<Cairo::Context> &cr, int width, in
         if (!std::isnan(blackData_[currentIndex_])) {
             double y = kPadT + graphH * (1.0 - std::clamp(blackData_[currentIndex_], 0.0, 1.0));
             theme::source(cr, black);
-            cr->arc(x, y, 4.0, 0, 2 * M_PI);
+            cr->arc(x, y, 4.0, 0, 2 * std::numbers::pi);
             cr->fill();
         }
     }
@@ -307,10 +308,10 @@ void WinGraphView::onDraw(const Cairo::RefPtr<Cairo::Context> &cr, int width, in
         double by = std::clamp(y - bh - 6.0, 0.0, std::max(0.0, height - bh));
 
         cr->begin_new_path();
-        cr->arc(bx + bw - kRad, by + kRad,      kRad, -M_PI / 2, 0);
-        cr->arc(bx + bw - kRad, by + bh - kRad, kRad, 0, M_PI / 2);
-        cr->arc(bx + kRad,      by + bh - kRad, kRad, M_PI / 2, M_PI);
-        cr->arc(bx + kRad,      by + kRad,      kRad, M_PI, 3 * M_PI / 2);
+        cr->arc(bx + bw - kRad, by + kRad,      kRad, -std::numbers::pi / 2, 0);
+        cr->arc(bx + bw - kRad, by + bh - kRad, kRad, 0, std::numbers::pi / 2);
+        cr->arc(bx + kRad,      by + bh - kRad, kRad, std::numbers::pi / 2, std::numbers::pi);
+        cr->arc(bx + kRad,      by + kRad,      kRad, std::numbers::pi, 3 * std::numbers::pi / 2);
         cr->close_path();
         theme::source(cr, fg, 0.97);
         cr->fill();

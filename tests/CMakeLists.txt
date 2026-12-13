@@ -157,6 +157,13 @@ add_test(NAME arch01-model-no-engine-includes
         -P ${CMAKE_CURRENT_SOURCE_DIR}/arch01_check_model_includes.cmake
 )
 
+# ── PORT-04: no POSIX M_PI-style constants in src/ (strict C++20 on MinGW) ───
+add_test(NAME port04-no-posix-math-constants
+    COMMAND ${CMAKE_COMMAND}
+        -DSRC_DIR=${PROJECT_SOURCE_DIR}/src
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/port04_check_no_posix_math_constants.cmake
+)
+
 # ── Second target: widget-level UI tests (DOES link gtkmm) ──────────────────
 #
 # UI-07 (second pass) proved that a defect can live entirely inside a widget's

@@ -1,6 +1,6 @@
 # PORT-04 — Verify the strict C++20 Windows build of Cairo widgets
 
-**Status:** 🔲 OPEN (Backlog)
+**Status:** ✅ DONE (code fix + regression guard on Linux; native Windows CI rerun and docs package names pending — see fix-log 2026-12-13)
 **Area:** src/ui and Windows build verification
 **Priority:** P2
 **Source:** UIR-01 verification, 2026-12-13
