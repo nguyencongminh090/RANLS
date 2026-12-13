@@ -44,3 +44,9 @@ Keep ACTIVE pending frame and platform verification. GitHub Actions billing
 blocked the MSYS2 validation job.
 
 The narrow-window review led to a 4 px vertical PV inset in b0ed879. Repeated the Linux build, full suite and 2× subset with the same passing counts. The [visual and performance report](../design/ui-redesign/UIR-01/README.md) includes all 24 comparison frames and separate Vietnamese checks. The Windows cross-build linked with a temporary math feature macro. See [PORT-04](PORT-04-strict-mingw-math.md). Native MSYS2 and sustained physical 60 FPS remain unverified.
+
+Follow-up on b7b7484 confirmed all five Linux targets and the 2× subset again.
+The [verification checklist](../design/ui-redesign/UIR-01/README.md#follow-up-verification-on-b7b7484)
+records Vietnamese keyboard checks with animations off and the incomplete
+60 Hz trial. The baseline missed the frame budget. There is no complete
+UIR-01 window for comparison. Native MSYS2 remains blocked.

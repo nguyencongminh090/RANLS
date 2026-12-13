@@ -39,3 +39,29 @@ The 60 FPS requirement is still open. Confirm with compositor presentation timin
 The [native build attempt](https://github.com/nguyencongminh090/RANLS/actions/runs/49088642065) did not start. The temporary verification branch was removed from GitHub. No CI configuration was added to the feature.
 
 A local cross-build used a temporary MinGW-w64 POSIX GCC toolchain, MSYS2 UCRT64 gtkmm 4.24.0 headers and import libraries, CMake with CMAKE_SYSTEM_NAME=Windows and the app target only. Strict C++20 lacked M_PI in board_renderer.cpp. The same compiler flags reproduced this on 082898c. MinGW math.h line 39 checks feature macros. With -D_USE_MATH_DEFINES in the temporary build the app linked as a PE32+ x86-64 Windows GUI executable. This mixed toolchain check covers compilation and linking only. No Windows executable was distributed. See [PORT-04](../../../todo/PORT-04-strict-mingw-math.md) for the separate investigation.
+
+## Follow-up verification on b7b7484
+
+The Release build and all five X11/Xvfb targets passed again with 310 unit and 144 widget cases executed. The 2× subset passed 6/6 with 140 assertions. An earlier sandbox run reported no display and crashed in ANLZ-01. The successful rerun checked X11 connectivity with `xdpyinfo` before starting GTK.
+
+- [x] At 1280×800 with Vietnamese selected, Ctrl+K opened the palette in [Light](after/vi-light-palette.png) and [Dark](after/vi-dark-palette.png). Escape dismissed it and Tab moved focus. GTK reported `gtk-enable-animations: FALSE` in the isolated Xvfb session. The black rectangle around the popover was visible under Xvfb without a compositor. Its appearance on a composited desktop remains unchecked.
+- [x] UX-08 tests covered a database mark above the crosshair and multiple marks in one cell's tooltip.
+- [ ] Full keyboard walkthrough, overlay motion during live search and visual verification of overlapping database and analysis marks remain open.
+
+### Physical display trial
+
+Native Wayland supplied compositor timestamps on the 1920×1080, 60.002 Hz display at 1×. The fullscreen probe requested the GTK GL renderer on an i7-1165G7 with Iris Xe. Rapfi used two threads and a 64 MiB hash. The workload was the same hover and preview sequence described above. The three processes exited after 40.93 s (baseline), 7.86 s (UIR-01) and 9.52 s (UIR-01 stress). Only the first baseline window completed after warm-up.
+
+| Baseline, seconds 5–35 | Measurement |
+|---|---|
+| GTK callbacks | 1,274 (42.47/s) |
+| Distinct presentation timestamps | 1,250 (41.67/s confirmed) |
+| Estimated missed refreshes | At least 526 |
+| p95 frame-clock interval | 33.38 ms |
+| p95 callback to after-paint | 22.88 ms |
+| Longest gap between known presentations | 166.67 ms |
+| Analysis active | 98% of callbacks, four PV lines |
+
+The probe read timing data five frames behind the current tick. Of 1,274 samples, 22 lacked timestamps and two repeated one. The first and last timestamps spanned approximately 1,798 refresh intervals. Even crediting all callbacks with separate presentations leaves about 526 missed refreshes. The gap includes missing feedback and does not measure input latency.
+
+The baseline missed the budget in this trial. Neither UIR-01 run completed a 30-second window, so the data cannot establish a theme regression. Repeat all three workloads with uninterrupted display access and measure input latency separately. Reject truncated windows before computing rates.
