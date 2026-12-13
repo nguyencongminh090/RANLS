@@ -167,7 +167,7 @@ headerbar .linked > button:disabled, headerbar menubutton > button:disabled, .en
 .crash-banner label { font-weight: 700; }
 
 .pv-view row {
-    padding: 8px 12px;
+    padding: 4px 12px;
     border-bottom: 1px solid @ranls_line;
 }
 .pv-view row:hover, columnview row:hover:not(:selected) {
