@@ -380,3 +380,35 @@ and keep the base `enginePath`; tooltip explains. No `main_window`, `model/` or 
 
 Review the main window with the engine off and during live analysis. Deliver two annotated mockups and an interaction spec for engine actions, tree navigation, panel visibility, and narrow windows.
 [detail](docs/instruction/UX-10-analysis-workspace-design.md)
+
+## UIR-01 — theme
+
+Unify GTK and Cairo theme roles. [detail](docs/instruction/UIR-01-theme.md)
+
+## UIR-02 — motion
+
+Coordinate motion and reduced motion. [detail](docs/instruction/UIR-02-motion.md)
+
+## UIR-03 — shell
+
+Adapt the workspace and remember layout. [detail](docs/instruction/UIR-03-shell.md)
+
+## UIR-04 — analysis
+
+Present engine states and live candidate lines. [detail](docs/instruction/UIR-04-analysis.md)
+
+## UIR-05 — tree
+
+Keep the selected branch visible across views. [detail](docs/instruction/UIR-05-tree.md)
+
+## UIR-06 — logs
+
+Integrate log drawers, console and notices. [detail](docs/instruction/UIR-06-logs.md)
+
+## UIR-07 — dialogs
+
+Refresh settings, palette and dialogs. [detail](docs/instruction/UIR-07-dialogs.md)
+
+## UIR-08 — verification
+
+Verify accessibility and live frame pacing. [detail](docs/instruction/UIR-08-verification.md)

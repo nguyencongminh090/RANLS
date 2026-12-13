@@ -13,6 +13,9 @@
 | CODE | Summary | Depends on | Points | Status |
 |---|---|---|---|---|
 | UX-10 | Design the analysis workspace for a new game and live analysis | UI-08, UI-23, PR #66 (shipped baseline) | — | ✅ Done ([PR #72](https://github.com/nguyencongminh090/RANLS/pull/72), `349f2ea`) |
+| UIR-01 | Unify GTK and Cairo theme roles | UX-10 | — | Active |
+
+On 2026-12-13 the approved workspace design entered implementation. UIR-01 starts the theme work on feat/ui-redesign. UIR-02 through UIR-08 follow in order.
 
 Points have yet to be estimated.
 
