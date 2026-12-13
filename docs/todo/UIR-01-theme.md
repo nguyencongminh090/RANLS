@@ -33,3 +33,12 @@ See docs/knowledge/principle-layering-dependency-rule.md, docs/knowledge/ux-rese
 
 - Tokens and theme bridge. Switch System/Light/Dark live, check CSS loading, icon recoloring, UI-23 fonts, graph and board contrast at 1×/2×.
 - Meet the [verification requirements](../instruction/UIR-01-theme.md).
+
+## Branch verification · 2026-12-13
+
+Implemented the CSS roles, symbolic Analyze icon and GTK/Cairo color bridge in
+`117d84b`. Linux Release build and X11/Xvfb CTest passed all five targets,
+including 310 unit and 144 widget cases with no skips. Repeated UIR-01 and
+UI-23 tests at GDK_SCALE=2, six cases passed. See the [audit](../audit/2026-12-13-uir01-theme.md).
+Keep ACTIVE pending frame and platform verification. GitHub Actions billing
+blocked the MSYS2 validation job.
