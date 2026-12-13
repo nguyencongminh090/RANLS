@@ -108,11 +108,6 @@ private:
 
     void appendLogLine(const Glib::ustring &prefix, const Glib::ustring &text, LogTagKind tag);
 
-    /// CSS-independent color for a tag kind, used to paint the gutter labels.
-    /// Mirrors the historical SEND/RECV color scheme (see RT-02 scope note:
-    /// the scheme itself must not change).
-    static const char *gutterColorForKind(LogTagKind tag);
-
     /// Draw callback for `gutterArea_`: paints each visible buffer line's
     /// direction tag at that line's current y-position. Positions come from
     /// the live TextView layout, so wrapping/resize can't desync them.

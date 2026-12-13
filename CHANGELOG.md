@@ -11,7 +11,11 @@ internal tracking files for traceability.
 
 ## [Unreleased]
 
-_Nothing yet._
+### Changed
+
+- The board coordinates, win-rate graph, variation tree and engine log now share
+  the workspace's light and dark colors. Analyze has a chart icon to distinguish
+  it from starting the engine (UIR-01).
 
 ## [0.12.0] - 2026-11-12
 
