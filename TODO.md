@@ -31,6 +31,8 @@ Prefix legend: `UIR` analysis workspace redesign · `RT` realtime pipeline · `S
 
 - ✅ **PORT-04.** Verify strict C++20 Windows math constants in Cairo widgets. [Model: Sonnet 5] — [detail](docs/todo/PORT-04-strict-mingw-math.md)
 
+- **PORT-05.** Fix Windows test-target compile failures (`windows.h` macro clashes). [Model: Sonnet 5] — [detail](docs/todo/PORT-05-windows-test-target-macro-clashes.md)
+
 - **UIR-02.** Coordinate motion and reduced motion. [Model: Sonnet 5] — [detail](docs/todo/UIR-02-motion.md) · [instruction](docs/instruction/UIR-02-motion.md)
 - **UIR-03.** Adapt the workspace and remember layout. [Model: Opus 5] — [detail](docs/todo/UIR-03-shell.md) · [instruction](docs/instruction/UIR-03-shell.md)
 - **UIR-04.** Present engine states and live candidate lines. [Model: Opus 5] — [detail](docs/todo/UIR-04-analysis.md) · [instruction](docs/instruction/UIR-04-analysis.md)
