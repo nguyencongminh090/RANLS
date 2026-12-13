@@ -9,6 +9,7 @@
 #include "ui/confirm_dialog.h"
 #include "ui/language_setting.h"
 #include "ui/settings_dialog.h"
+#include "ui/theme.h"
 
 #include <algorithm>
 #include <cctype>
@@ -29,32 +30,6 @@ static void setButtonTooltipAndLabel(Gtk::Widget &button, const Glib::ustring &t
     value.init(value.value_type());
     value.set(text);
     button.update_property(Gtk::Accessible::Property::LABEL, value);
-}
-
-// UX-06: apply a theme preset through GTK Settings (this build links no
-// libadwaita). `System` leaves the GTK/desktop default untouched; Light/Dark
-// force a concrete theme.
-//
-// gtk-application-prefer-dark-theme alone is a no-op on many GTK4 setups
-// (it only nudges themes that ship a matching `-dark` variant and honour the
-// hint) -- on this machine (KDE/Breeze GTK theme) it does nothing visible.
-// Forcing gtk-theme-name to Adwaita / Adwaita-dark is the portable lever:
-// Adwaita ships inside GTK itself, so both names always resolve. Safe to
-// call at startup and again on every Settings Apply.
-static void applyAppTheme(AppTheme theme)
-{
-    auto settings = Gtk::Settings::get_default();
-    if (!settings) return;
-
-    if (theme == AppTheme::System) {
-        settings->reset_property("gtk-application-prefer-dark-theme");
-        settings->reset_property("gtk-theme-name");
-        return;
-    }
-
-    const bool dark = (theme == AppTheme::Dark);
-    settings->property_gtk_application_prefer_dark_theme() = dark;
-    settings->property_gtk_theme_name() = dark ? "Adwaita-dark" : "Adwaita";
 }
 
 static std::string trim(const std::string &s)
@@ -178,7 +153,7 @@ MainWindow::MainWindow()
     // UX-06: apply the persisted theme explicitly at startup (independent of
     // the signal_config_changed path above, so it holds even if the wiring
     // order changes).
-    applyAppTheme(gameState_.viewConfig().theme);
+    theme::apply(gameState_.viewConfig().theme);
 
     // Global hotkeys from ViewConfig.
     auto keyCtrl = Gtk::EventControllerKey::create();
@@ -418,7 +393,7 @@ void MainWindow::buildToolbar()
     auto *analysisGroup = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::HORIZONTAL, 0);
     analysisGroup->add_css_class("linked");
 
-    auto *btnStart = btnStart_ = makeLabelButton("ranls-play-symbolic", lblStart_);
+    auto *btnStart = btnStart_ = makeLabelButton("ranls-analysis-symbolic", lblStart_);
     auto *btnStop  = btnStop_  = makeLabelButton("ranls-stop-symbolic", lblStop_);
     btnStart->add_css_class("suggested-action");
 
@@ -745,7 +720,7 @@ void MainWindow::connectSignals()
     gameState_.signal_config_changed.connect([this]() {
         // UX-06: theme (System/Light/Dark) — driven through GTK Settings
         // (no libadwaita in this build). System leaves the GTK default alone.
-        applyAppTheme(gameState_.viewConfig().theme);
+        theme::apply(gameState_.viewConfig().theme);
 
         // Apply board view changes (Move numbers, Coordinates). The renderer
         // reads vm_.viewConfig.showCoordinates; refreshing the model here and

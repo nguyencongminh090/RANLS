@@ -1,4 +1,5 @@
 #include "board_view.h"
+#include "theme.h"
 #include "board_geometry.h"
 
 #include <algorithm>
@@ -8,6 +9,7 @@ BoardView::BoardView(BoardViewModel &viewModel)
     : vm_(viewModel)
     , renderer_(viewModel)
 {
+    add_css_class("board");
     set_hexpand(true);
     set_vexpand(true);
     // UI-23: the board can never be squeezed to nothing (see kBoardMinPx).
@@ -122,6 +124,8 @@ void BoardView::onDraw(const Cairo::RefPtr<Cairo::Context> &cr, int width, int h
     // board) stay legible in both light and dark themes.
     Gdk::RGBA fg = get_color();
     renderer_.setCoordinateColor(fg.get_red(), fg.get_green(), fg.get_blue());
+    const auto accent = theme::color(*this, "ranls_accent");
+    renderer_.setCoordinateAccent(accent.get_red(), accent.get_green(), accent.get_blue());
     // UI-23: coordinate labels in the same family as the rest of the UI.
     renderer_.setLabelFontFamily(get_pango_context()->get_font_description().get_family());
 

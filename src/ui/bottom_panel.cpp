@@ -1,4 +1,5 @@
 #include "bottom_panel.h"
+#include "theme.h"
 
 #include "command/command_completer.h"
 #include "i18n/i18n.h"
@@ -483,18 +484,6 @@ bool BottomPanel::handleSuggestionKey(unsigned int keyval)
     }
 }
 
-const char *BottomPanel::gutterColorForKind(LogTagKind tag)
-{
-    switch (tag) {
-        case LogTagKind::Send:        return "#6ab0f3";  // Blue
-        case LogTagKind::RecvMessage: return "#c678dd";  // Purple
-        case LogTagKind::RecvCoord:   return "#e5c07b";  // Yellow/Orange
-        case LogTagKind::RecvError:   return "#e06c75";  // Red
-        case LogTagKind::RecvOutput:
-        default:                      return "#8cc265";  // Green
-    }
-}
-
 void BottomPanel::drawGutter(const Cairo::RefPtr<Cairo::Context> &cr, int width, int height)
 {
     // Paint the tags in the exact font (family + size) the Engine Log's
@@ -520,6 +509,12 @@ void BottomPanel::drawGutter(const Cairo::RefPtr<Cairo::Context> &cr, int width,
     const auto &lines = engineLogModel_.lines();
     if (lines.empty())
         return;
+
+    const auto send = theme::color(gutterArea_, "ranls_accent");
+    const auto message = theme::color(gutterArea_, "ranls_message");
+    const auto coord = theme::color(gutterArea_, "ranls_warning");
+    const auto error = theme::color(gutterArea_, "ranls_error");
+    const auto output = theme::color(gutterArea_, "ranls_ready");
 
     auto  vadj      = scrolledEngineLog_.get_vadjustment();
     double scrollY  = vadj ? vadj->get_value() : 0.0;
@@ -548,9 +543,13 @@ void BottomPanel::drawGutter(const Cairo::RefPtr<Cairo::Context> &cr, int width,
         auto        layout = gutterArea_.create_pango_layout(line.prefix);
         layout->set_font_description(fontDesc);
 
-        Gdk::RGBA rgba;
-        rgba.set(gutterColorForKind(line.tag));
-        cr->set_source_rgb(rgba.get_red(), rgba.get_green(), rgba.get_blue());
+        switch (line.tag) {
+            case LogTagKind::Send:        theme::source(cr, send); break;
+            case LogTagKind::RecvMessage: theme::source(cr, message); break;
+            case LogTagKind::RecvCoord:   theme::source(cr, coord); break;
+            case LogTagKind::RecvError:   theme::source(cr, error); break;
+            case LogTagKind::RecvOutput:  theme::source(cr, output); break;
+        }
         cr->move_to(6.0, y);
         layout->show_in_cairo_context(cr);
     }

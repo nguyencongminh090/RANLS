@@ -15,7 +15,6 @@ static constexpr double kGridR  = 0.20, kGridG  = 0.20, kGridB  = 0.18;
 static constexpr double kLastR  = 0.85, kLastG  = 0.20, kLastB  = 0.20;
 // UX-08: hover crosshair + emphasised margin labels.
 static constexpr double kCrossR = 0.10, kCrossG = 0.25, kCrossB = 0.55, kCrossAlpha = 0.28;
-static constexpr double kLabelHotR = 0.15, kLabelHotG = 0.50, kLabelHotB = 0.90;
 static constexpr double kHoverAlpha  = 0.4;
 static constexpr double kGhostAlpha   = 0.35;
 static constexpr double kMarkerAlpha  = 0.7;
@@ -223,7 +222,7 @@ void BoardRenderer::drawGrid(const Cairo::RefPtr<Cairo::Context> &cr)
         const bool hot  = hov.isValid(bs) && !vm_.isOccupied(hov);
         auto setLabelStyle = [&](bool emphasised) {
             if (emphasised) {
-                cr->set_source_rgb(kLabelHotR, kLabelHotG, kLabelHotB);
+                cr->set_source_rgb(hotR_, hotG_, hotB_);
                 cr->select_font_face(labelFamily_, Cairo::ToyFontFace::Slant::NORMAL,
                                      Cairo::ToyFontFace::Weight::BOLD);
             } else {

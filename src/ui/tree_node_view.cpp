@@ -1,12 +1,8 @@
 #include "tree_node_view.h"
+#include "theme.h"
 
 #include <algorithm>
 #include <cmath>
-
-// ─── Colors ──────────────────────────────────────────────────────────────────
-static constexpr double kBgR = 0.17, kBgG = 0.17, kBgB = 0.17;
-static constexpr double kLineR = 0.4, kLineG = 0.4, kLineB = 0.4;
-static constexpr double kHighlightR = 0.33, kHighlightG = 0.60, kHighlightB = 0.87;
 
 // UX-01: minimum drawing-area size when the tree is empty, so the empty-state
 // placeholder message has room to render instead of collapsing to ~0px.
@@ -177,6 +173,11 @@ void TreeNodeView::onDraw(const Cairo::RefPtr<Cairo::Context> &cr, int width, in
         return;
     }
 
+    const auto highlight = theme::color(drawArea_, "ranls_accent");
+    const auto branch = theme::color(drawArea_, "ranls_muted");
+    const auto black = theme::color(drawArea_, "ranls_black_stone");
+    const auto white = theme::color(drawArea_, "ranls_white_stone");
+
     // ── Draw connecting lines first ─────────────────────────────────────────
     cr->set_line_width(1.5);
 
@@ -195,10 +196,10 @@ void TreeNodeView::onDraw(const Cairo::RefPtr<Cairo::Context> &cr, int width, in
 
         // Highlight line if both nodes are on the current path.
         if (pl.onPath && nl.onPath) {
-            cr->set_source_rgb(kHighlightR, kHighlightG, kHighlightB);
+            theme::source(cr, highlight);
             cr->set_line_width(2.0);
         } else {
-            cr->set_source_rgb(kLineR, kLineG, kLineB);
+            theme::source(cr, branch);
             cr->set_line_width(1.0);
         }
 
@@ -224,9 +225,9 @@ void TreeNodeView::onDraw(const Cairo::RefPtr<Cairo::Context> &cr, int width, in
 
         // Node fill.
         if (isBlack) {
-            cr->set_source_rgb(0.1, 0.1, 0.1);
+            theme::source(cr, black);
         } else {
-            cr->set_source_rgb(0.90, 0.90, 0.90);
+            theme::source(cr, white);
         }
         cr->arc(cx, cy, kNodeRadius, 0, 2 * M_PI);
         cr->fill();
@@ -235,10 +236,10 @@ void TreeNodeView::onDraw(const Cairo::RefPtr<Cairo::Context> &cr, int width, in
 
         // Node border — highlight if on current path / hovered.
         if (nl.onPath || hovered) {
-            cr->set_source_rgb(kHighlightR, kHighlightG, kHighlightB);
+            theme::source(cr, highlight);
             cr->set_line_width(hovered ? 2.8 : 2.0);
         } else {
-            cr->set_source_rgba(0.5, 0.5, 0.5, 0.6);
+            theme::source(cr, branch);
             cr->set_line_width(1.0);
         }
         cr->arc(cx, cy, kNodeRadius, 0, 2 * M_PI);
