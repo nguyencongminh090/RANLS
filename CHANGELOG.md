@@ -13,6 +13,10 @@ internal tracking files for traceability.
 
 ### Added
 
+- Hide and restore analysis or either log from View or Ctrl+K. The workspace
+  remembers window size, split positions and panel choices. Short windows
+  switch between Analysis and Tree and keep the logs within reach (UIR-03).
+
 - View → Reduce motion turns off board, graph and notice animations immediately.
   The app remembers the choice and also follows the desktop animation setting (UIR-02).
 
