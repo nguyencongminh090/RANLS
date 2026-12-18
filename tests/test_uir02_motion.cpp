@@ -96,7 +96,9 @@ TEST_CASE("UIR-02: notice reversal, graph updates and disabling motion commit th
     auto &graph = panel.winGraph();
     REQUIRE(pumpUntil([&] { return graph.get_mapped(); }));
     auto &banner = Probe::banner(panel);
+    CHECK_FALSE(banner.get_visible());
     panel.showInfoBanner("Test");
+    CHECK(banner.get_visible());
     CHECK(Probe::running(panel));
     CHECK(banner.get_reveal_child());
     REQUIRE(pumpUntil([&] { return banner.get_opacity() > 0; }));
@@ -114,11 +116,19 @@ TEST_CASE("UIR-02: notice reversal, graph updates and disabling motion commit th
     CHECK(banner.get_opacity() == 1);
     panel.hideEngineCrashBanner();
     CHECK_FALSE(banner.get_reveal_child());
+    CHECK_FALSE(banner.get_visible());
     panel.setReducedMotion(false);
     graph.setData({0.5, 0.6}, {}, 1, WinGraphMode::BothSide);
     CHECK_FALSE(Probe::running(graph));
     graph.setData({0.5, 0.7}, {}, 1, WinGraphMode::BothSide);
     CHECK(Probe::running(graph));
+    panel.showInfoBanner("Closing");
+    REQUIRE(pumpUntil([&] { return banner.get_opacity() > 0; }));
+    panel.hideEngineCrashBanner();
+    REQUIRE(pumpUntil([&] { return !Probe::running(panel); }));
+    CHECK_FALSE(banner.get_visible());
+    graph.setData({0.5, 0.8}, {}, 1, WinGraphMode::BothSide);
+    REQUIRE(Probe::running(graph));
     panel.set_visible(false);
     CHECK_FALSE(Probe::running(graph));
 }

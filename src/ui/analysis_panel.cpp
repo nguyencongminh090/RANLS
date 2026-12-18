@@ -196,7 +196,11 @@ void AnalysisPanel::revealBanner(bool show)
 void AnalysisPanel::paintBanner()
 {
     crashBannerRevealer_.set_opacity(opacity_.value());
-    crashBannerRevealer_.set_reveal_child(opacity_.active() || opacity_.value() > 0);
+    // A NONE revealer still contributes its child's minimum height while
+    // closed. Remove it from layout as soon as the fade completes.
+    const bool visible = opacity_.active() || opacity_.value() > 0;
+    crashBannerRevealer_.set_reveal_child(visible);
+    crashBannerRevealer_.set_visible(visible);
 }
 
 void AnalysisPanel::showEngineCrashBanner(const std::string &enginePath)
