@@ -350,6 +350,13 @@ void BoardRenderer::drawLastMove(const Cairo::RefPtr<Cairo::Context> &cr)
 {
     if (!vm_.lastMove.isValid(vm_.boardSize))
         return;
+    if (!best_.isValid(vm_.boardSize) && emphasis_ > 0) {
+        cr->set_source_rgba(kLastR, kLastG, kLastB, emphasis_ * 0.7);
+        cr->set_line_width(2.0);
+        cr->arc(cellCenterX(vm_.lastMove.x), cellCenterY(vm_.lastMove.y),
+                stoneRadius() * 1.08, 0, 2 * std::numbers::pi);
+        cr->stroke();
+    }
     if (vm_.viewConfig.showMoveNumbers) {
         // Last move is already highlighted as red move number.
         return;
@@ -540,6 +547,15 @@ void BoardRenderer::drawSearchOverlay(const Cairo::RefPtr<Cairo::Context> &cr)
     // PROTO-09: the eased copy when BoardView animates, else the model's own.
     const auto &marks = animatedOverlay_ ? *animatedOverlay_ : vm_.searchOverlay;
     if (marks.empty()) return;
+    // Paint only at the live target, independently of the tag's own fade.
+    if (emphasis_ > 0 && best_.isValid(vm_.boardSize) && !vm_.isOccupied(best_)) {
+        cr->begin_new_path();
+        cr->set_source_rgba(hotR_, hotG_, hotB_, emphasis_);
+        cr->set_line_width(2.0);
+        cr->arc(cellCenterX(best_.x), cellCenterY(best_.y),
+                stoneRadius() * (0.95 + 0.18 * emphasis_), 0, 2 * std::numbers::pi);
+        cr->stroke();
+    }
 
     using Kind = BoardViewModel::SearchOverlayMark::Kind;
     const double rMark = stoneRadius() * 0.42;

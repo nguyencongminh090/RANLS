@@ -118,6 +118,7 @@ set(GUI_SOURCES
 
     # UI components
     src/ui/board_view.cpp
+    src/ui/motion.cpp
     src/ui/board_renderer.cpp
     src/ui/analysis_panel.cpp
     src/ui/engine_status.cpp

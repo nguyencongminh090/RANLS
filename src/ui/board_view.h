@@ -1,5 +1,7 @@
 #pragma once
 
+#include "motion.h"
+
 #include "board_renderer.h"
 #include "model/board_view_model.h"
 #include "model/search_overlay_animator.h"
@@ -19,21 +21,20 @@ public:
     /// Signal emitted when the user clicks a valid board coordinate.
     sigc::signal<void(Coord)> signal_move_clicked;
 
+    void setReducedMotion(bool reduced) { clock_.setReduced(reduced); }
+
 private:
+    friend struct RanlsUir02Probe;  // widget tests
     void onDraw(const Cairo::RefPtr<Cairo::Context> &cr, int width, int height);
 
     // ── Input ───────────────────────────────────────────────────────────────
     Coord pixelToCoord(double px, double py, int width, int height) const;
 
-    /// PROTO-09: frame-clock tick that advances overlayAnim_; runs only while
-    /// a mark is still fading or a winrate is still counting.
-    bool onAnimationTick(const Glib::RefPtr<Gdk::FrameClock> &clock);
-    void stopAnimationTick();
-
     BoardViewModel &vm_;
     BoardRenderer   renderer_;
 
     SearchOverlayAnimator overlayAnim_;
-    guint                 animTickId_    = 0;
-    gint64                animLastFrame_ = 0;   ///< frame time (µs) of the previous tick, 0 = none
+    Coord best_, lastMove_;
+    motion::Curve emphasis_;
+    motion::Clock clock_;
 };

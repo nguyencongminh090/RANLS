@@ -165,6 +165,7 @@ private:
     /// menu, refresh the board.
     void onToggleSearchOverlay(bool active);
     /// UI-22: show/hide the right analysis panel / bottom log panel.
+    void setReducedMotion(bool reduced);
     void onToggleAnalysisPanel(bool show);
     void onToggleBottomPanel(bool show);
     void onToggleSearchWinrate(bool active);
