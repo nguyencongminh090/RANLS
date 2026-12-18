@@ -44,7 +44,7 @@ On Linux Release under X11/Xvfb both build.sh runs passed. All six CTest
 targets passed including the architecture check, 313 unit cases and 149
 real-widget cases with zero skips. The three motion curve tests covered
 the timing catalogue, coalescing and reversal. Five UIR-02 widget and
-preference tests passed again at 2× with 76 assertions. Live menu translation
+preference tests passed again at 2× with 83 assertions. Live menu translation
 also passed in I18N-02. The test process reported a missing palette lexicon
 resource and Xvfb reported no DRI3 acceleration.
 
