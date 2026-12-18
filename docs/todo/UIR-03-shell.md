@@ -1,6 +1,6 @@
 # UIR-03 — Adapt the workspace and remember layout
 
-**Status:** 🔲 OPEN (Backlog)
+**Status:** Active
 **Area:** src/ui, window composition, resources and tests
 **Priority:** P2
 **Source:** User approval, 2026-12-13

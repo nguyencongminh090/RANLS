@@ -24,6 +24,7 @@ Prefix legend: `UIR` analysis workspace redesign · `RT` realtime pipeline · `S
 ## Active
 
 - ✅ **UIR-01.** Unify GTK and Cairo theme roles. [Model: Sonnet 5] [Owner: Codex] — [detail](docs/todo/UIR-01-theme.md) · [instruction](docs/instruction/UIR-01-theme.md)
+- **UIR-03.** Adapt the workspace and remember layout. [Model: Opus 5] [Owner: Codex] — [detail](docs/todo/UIR-03-shell.md) · [instruction](docs/instruction/UIR-03-shell.md)
 
 ## Backlog
 
@@ -33,7 +34,6 @@ Prefix legend: `UIR` analysis workspace redesign · `RT` realtime pipeline · `S
 
 - **PORT-05.** Fix Windows test-target compile failures (`windows.h` macro clashes). [Model: Sonnet 5] — [detail](docs/todo/PORT-05-windows-test-target-macro-clashes.md)
 
-- **UIR-03.** Adapt the workspace and remember layout. [Model: Opus 5] — [detail](docs/todo/UIR-03-shell.md) · [instruction](docs/instruction/UIR-03-shell.md)
 - **UIR-04.** Present engine states and live candidate lines. [Model: Opus 5] — [detail](docs/todo/UIR-04-analysis.md) · [instruction](docs/instruction/UIR-04-analysis.md)
 - **UIR-05.** Keep the selected branch visible across views. [Model: Sonnet 5] — [detail](docs/todo/UIR-05-tree.md) · [instruction](docs/instruction/UIR-05-tree.md)
 - **UIR-06.** Integrate log drawers, console and notices. [Model: Sonnet 5] — [detail](docs/todo/UIR-06-logs.md) · [instruction](docs/instruction/UIR-06-logs.md)
