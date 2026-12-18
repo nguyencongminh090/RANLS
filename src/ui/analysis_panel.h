@@ -34,6 +34,8 @@ public:
 
     /// I18N-02: re-apply translated texts after a language change.
     void retranslate();
+    void setLayout(bool narrow, bool wide);
+    Gtk::Paned &split() { return graphTreePaned_; }
 
 private:
     friend struct RanlsUir02Probe;  // widget tests
@@ -57,6 +59,11 @@ private:
     PVView           pvView_;
     TreeNodeView     treeNodeView_;
     TreeExplorer     treeExplorer_;
+    Gtk::Box upperBox_{Gtk::Orientation::VERTICAL};
+    Gtk::Stack pages_;
+    Gtk::StackSwitcher switcher_;
+    bool narrow_ = false;
+    bool wide_ = false;
     Gtk::Paned       graphTreePaned_;   // WinGraph+PV | TreeViews split
     Gtk::Notebook    treeNotebook_;     // Tab: Visual | Table
     motion::Clock    bannerClock_;

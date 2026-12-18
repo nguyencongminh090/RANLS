@@ -36,7 +36,7 @@ struct CommandMeta {
     std::string_view keywordsVi;
 };
 
-extern const std::array<ActionMeta, 22>  kActions;
+extern const std::array<ActionMeta, 25>  kActions;
 extern const std::array<CommandMeta, 19> kCommands;
 
 /// Actions + settings + one "cmd.<name>" entry per live `commands` spec.

@@ -100,12 +100,12 @@ TEST_CASE("I18N-02 applyLanguage re-texts the live window and returns to English
     CHECK(en.count("Reduce motion"));
     CHECK(en.count("Settings…"));
     CHECK(en.count("Freestyle Gomoku"));  // rule names are never translated
-    CHECK(probe.newTooltip() == "New game");
+    CHECK(probe.newTooltip() == "New game (Ctrl+N)");
     CHECK(probe.analyzeLabel() == "Analyze");
     CHECK(probe.ruleChip() == "Rule: Freestyle Gomoku");
 
     CHECK_FALSE(window.applyLanguage("fr"));  // unsupported: nothing changes
-    CHECK(probe.newTooltip() == "New game");
+    CHECK(probe.newTooltip() == "New game (Ctrl+N)");
 
     REQUIRE(window.applyLanguage("vi"));
     std::set<std::string> vi;
@@ -116,7 +116,7 @@ TEST_CASE("I18N-02 applyLanguage re-texts the live window and returns to English
     CHECK_FALSE(vi.count("Game"));
     CHECK(vi.count("Freestyle Gomoku"));
     CHECK(vi.count("Free Renju"));
-    CHECK(probe.newTooltip() == "Ván mới");
+    CHECK(probe.newTooltip() == "Ván mới (Ctrl+N)");
     CHECK(probe.analyzeLabel() == "Phân tích");
     CHECK(probe.ruleChip() == "Luật: Freestyle Gomoku");
 
@@ -128,7 +128,7 @@ TEST_CASE("I18N-02 applyLanguage re-texts the live window and returns to English
 
     // A plain i18n::setLanguage (no MainWindow call) refreshes too.
     REQUIRE(i18n::setLanguage("en"));
-    CHECK(probe.newTooltip() == "New game");
+    CHECK(probe.newTooltip() == "New game (Ctrl+N)");
     CHECK(probe.ruleChip() == "Rule: Freestyle Gomoku");
     std::set<std::string> back;
     collectMenuLabels(probe.menu(), back);

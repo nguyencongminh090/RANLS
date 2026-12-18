@@ -62,9 +62,16 @@ AnalysisPanel::AnalysisPanel(GameState &gameState)
     });
 
     // ── Upper section: WinGraph + PV ────────────────────────────────────────
-    auto *upperBox = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::VERTICAL, 0);
-    upperBox->append(winGraph_);
-    upperBox->append(pvView_);
+    switcher_.set_stack(pages_);
+    switcher_.set_halign(Gtk::Align::CENTER);
+    pages_.set_transition_type(Gtk::StackTransitionType::CROSSFADE);
+    pages_.set_transition_duration(motion::pageChange.milliseconds);
+    switcher_.set_visible(false);
+    pages_.set_visible(false);
+    append(switcher_);
+    append(pages_);
+    upperBox_.append(winGraph_);
+    upperBox_.append(pvView_);
 
     // ── Lower section: Tree views in a Notebook (Visual | Table) ────────────
     // The two tabs show different datasets (UI-02), so the labels say which:
@@ -79,7 +86,7 @@ AnalysisPanel::AnalysisPanel(GameState &gameState)
 
     // ── Vertical Paned: upper | lower ───────────────────────────────────────
     graphTreePaned_.set_orientation(Gtk::Orientation::VERTICAL);
-    graphTreePaned_.set_start_child(*upperBox);
+    graphTreePaned_.set_start_child(upperBox_);
     graphTreePaned_.set_end_child(treeNotebook_);
     graphTreePaned_.set_resize_start_child(true);
     graphTreePaned_.set_shrink_start_child(false);
@@ -96,6 +103,10 @@ AnalysisPanel::AnalysisPanel(GameState &gameState)
 // change. (A crash banner already on screen keeps its text until dismissed.)
 void AnalysisPanel::retranslate()
 {
+    if (narrow_) {
+        pages_.get_page(upperBox_)->set_title(i18n::tr("Analysis"));
+        pages_.get_page(treeNotebook_)->set_title(i18n::tr("Tree"));
+    }
     dismissBtn_->set_label(i18n::tr("Dismiss"));
     tabVisual_->set_text(i18n::tr("Visual (All Branches)"));
     tabVisual_->set_tooltip_text(i18n::tr("Shows the full variation tree, including all explored branches."));
@@ -179,6 +190,8 @@ void AnalysisPanel::connectSignals()
 
 void AnalysisPanel::setReducedMotion(bool reduced)
 {
+    pages_.set_transition_type(reduced ? Gtk::StackTransitionType::NONE
+                                       : Gtk::StackTransitionType::CROSSFADE);
     bannerClock_.setReduced(reduced);
     winGraph_.setReducedMotion(reduced);
 }
@@ -219,4 +232,28 @@ void AnalysisPanel::showInfoBanner(const std::string &message)
 {
     crashBannerLabel_.set_text(message);
     revealBanner(true);
+}
+
+void AnalysisPanel::setLayout(bool narrow, bool wide)
+{
+    if (wide_ != wide) {
+        wide_ = wide;
+        winGraph_.set_size_request(-1, wide ? 160 : 120);
+    }
+    if (narrow_ == narrow) return;
+    narrow_ = narrow;
+    if (narrow) {
+        graphTreePaned_.unset_start_child();
+        graphTreePaned_.unset_end_child();
+        pages_.add(upperBox_, "analysis", i18n::tr("Analysis"));
+        pages_.add(treeNotebook_, "tree", i18n::tr("Tree"));
+    } else {
+        pages_.remove(upperBox_);
+        pages_.remove(treeNotebook_);
+        graphTreePaned_.set_start_child(upperBox_);
+        graphTreePaned_.set_end_child(treeNotebook_);
+    }
+    graphTreePaned_.set_visible(!narrow);
+    switcher_.set_visible(narrow);
+    pages_.set_visible(narrow);
 }

@@ -6,6 +6,8 @@
 #include "engine/engine_controller.h"
 #include "engine/analysis_coordinator.h"
 #include "ui/board_view.h"
+#include "ui/ui_preferences.h"
+#include "ui/workspace_pane.h"
 #include "ui/analysis_panel.h"
 #include "ui/bottom_panel.h"
 #include "command/command_dispatcher.h"
@@ -35,6 +37,7 @@ public:
     bool applyLanguage(const std::string &code);
 
 private:
+    friend struct RanlsUir03Probe;
     friend struct RanlsI18n02Probe;  // test seam: menu model / header texts
     // ANLZ-05: the widget-level regression test drives the auto-move /
     // analyze-restart idle callbacks against real engine + controller state,
@@ -64,32 +67,12 @@ private:
     void buildLayout();
     void connectSignals();
 
-    // UX-05: Gtk::Paned stores its divider as an absolute pixel offset, so
-    // shrinking the window clamps it down and growing the window back does
-    // not restore it (GTK does not rescale proportionally). Fix: track each
-    // paned's divider as a *fraction* of its own allocated extent and
-    // reassert the equivalent pixel position on every top-level allocation.
-    // size_allocate_vfunc is the GTK4-idiomatic hook for this -- gtkmm4
-    // widgets no longer expose a public signal_size_allocate(), but a
-    // subclass (MainWindow is-a Gtk::Widget via ApplicationWindow) can still
-    // override the virtual to run code after every allocation.
     void size_allocate_vfunc(int width, int height, int baseline) override;
-
-    // Called from mainHPaned_/mainVPaned_'s "notify::position" handlers.
-    // Only updates the stored fraction when the paned's own extent (width
-    // for the horizontal split, height for the vertical one) is unchanged
-    // since the last time we looked -- i.e. when the position change is a
-    // genuine user drag (or our own reassertion, which is idempotent), not
-    // a GTK-internal clamp caused by the window shrinking. This is what
-    // keeps the desired ratio stable across a shrink-then-grow cycle instead
-    // of latching onto whatever tiny value the shrink clamped it to.
-    void trackPanedFraction(Gtk::Paned &paned, double &fraction, int &lastExtent, bool vertical);
-
-    // Recomputes and reasserts both panes' pixel positions from their
-    // stored fractions against their current allocated extents. Called from
-    // size_allocate_vfunc after the base-class allocation so the panes'
-    // extents already reflect the new window size.
-    void reapplyPanedFractions();
+    void syncWorkspace();
+    void updateCaption();
+    void setLog(bool engine, bool open);
+    void adaptHeader(int width);
+    void restoreSplits();
 
     // UX-03: confirm before discarding the current game (board/history/tree)
     // when it's non-empty. Shared by onNewGame() and the board-size Apply
@@ -248,15 +231,22 @@ private:
     Gtk::Box           rootBox_{Gtk::Orientation::VERTICAL};
     std::unique_ptr<CommandPalette> palette_;  ///< PAL-02, anchored to rootBox_
 
-    // UX-05: divider position as a fraction of the pane's own extent, plus
-    // the extent we last observed it at (see trackPanedFraction()). Initial
-    // fractions match the absolute values buildLayout() used to set at the
-    // 1280x800 default window size (640/1280, 580/800); they get corrected
-    // to the real allocated extent as soon as the window is realized.
-    double             hPanedFraction_   = 640.0 / 1280.0;
-    double             vPanedFraction_   = 580.0 / 800.0;
-    int                hPanedLastExtent_ = 0;
-    int                vPanedLastExtent_ = 0;
+    ui_preferences::Layout layout_;
+    bool narrow_ = false, compact_ = false, floating_ = false;
+    bool overlayOpen_ = false, allocating_ = false;
+    Gtk::Box boardColumn_{Gtk::Orientation::VERTICAL};
+    Gtk::Box row_, logBar_;
+    Gtk::Box files_, navigation_, moreBox_{Gtk::Orientation::VERTICAL, 8};
+    Gtk::MenuButton more_;
+    Gtk::Popover morePopover_;
+    Gtk::Overlay workspace_, analysisArea_;
+    Gtk::ScrolledWindow analysisScroll_;
+    Gtk::Label caption_;
+    Gtk::Button rail_, collapse_, dismiss_;
+    Gtk::ToggleButton moveLog_, engineLog_;
+    WorkspacePane side_{true}, drawer_{false};
+    Gtk::Label railLabel_;
+    Glib::RefPtr<Gio::SimpleAction> analysisAction_, logAction_, moveAction_, engineAction_;
 
     // ── UI components ───────────────────────────────────────────────────────
     BoardView          boardView_;
