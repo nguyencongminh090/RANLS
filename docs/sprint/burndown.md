@@ -179,6 +179,7 @@ points at sprint start to 0 at the end date.
 | 2026-11-18 | 1 / 1 items | — | Sprint 28 opened (goal "Design the analysis workspace for a new game and live analysis"). UX-10 moved from Backlog to Active. Backlog has 1 item (PROTO-08). |
 | 2026-11-18 | 0 / 1 items | — | UX-10 done (PR #72, squash `349f2ea`). Two annotated mockups and the analysis workspace interaction spec landed on `main`. |
 | 2026-12-13 | 1 / 2 items | — | UIR-01 added to Sprint 28 after design approval. |
+| 2026-12-18 | 0 / 3 items | — | UIR-02 joined Sprint 28 and merged into feat/ui-redesign (PR #75, `cd51e4a`). UIR-03 remains in the backlog. |
 
 To render this as a chart, ask for it explicitly (Artifact, on request — see `/CLAUDE.md` "Sprint
 cadence": don't auto-render on every update).
