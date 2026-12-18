@@ -11,6 +11,11 @@ internal tracking files for traceability.
 
 ## [Unreleased]
 
+### Added
+
+- View → Reduce motion turns off board, graph and notice animations immediately.
+  The app remembers the choice and also follows the desktop animation setting (UIR-02).
+
 ### Changed
 
 - The board coordinates, win-rate graph, variation tree and engine log now share

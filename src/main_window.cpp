@@ -10,6 +10,7 @@
 #include "ui/language_setting.h"
 #include "ui/settings_dialog.h"
 #include "ui/theme.h"
+#include "ui/ui_preferences.h"
 
 #include <algorithm>
 #include <cctype>
@@ -270,6 +271,19 @@ void MainWindow::buildMenuBar()
     makeViewToggle("show-analysis-panel", &MainWindow::onToggleAnalysisPanel);
     makeViewToggle("show-bottom-panel",   &MainWindow::onToggleBottomPanel);
 
+    const auto prefs = SettingsStorage::settingsFilePath().parent_path() / "rapfi-gui.ui";
+    const bool reduced = ui_preferences::reducedMotion(prefs);
+    auto motionAction = Gio::SimpleAction::create_bool("reduce-motion", reduced);
+    motionAction->signal_change_state().connect(
+        [this, prefs, action = motionAction.get()](const Glib::VariantBase &value) {
+            action->set_state(value);
+            const bool active = Glib::VariantBase::cast_dynamic<Glib::Variant<bool>>(value).get();
+            setReducedMotion(active);
+            ui_preferences::saveReducedMotion(prefs, active);
+        });
+    add_action(motionAction);
+    setReducedMotion(reduced);
+
     // UI-21: the former menu-bar row is now a hamburger menu in the header bar
     // (same Gio::Menu model, so every "win.*" action and shortcut is unchanged).
     menuButton_.set_icon_name("ranls-menu-symbolic");
@@ -323,6 +337,7 @@ Glib::RefPtr<Gio::Menu> MainWindow::buildMenuModel()
     viewMenu->append(i18n::tr("Search Winrate Tags"),  "win.show-search-winrate");
     viewMenu->append(i18n::tr("Analysis Panel"),       "win.show-analysis-panel");
     viewMenu->append(i18n::tr("Move/Engine Log Panel"), "win.show-bottom-panel");
+    viewMenu->append(i18n::tr("Reduce motion"),       "win.reduce-motion");
     viewMenu->append(i18n::tr("Command Palette…"),     "win.command-palette");
 
     // Help menu.
@@ -497,6 +512,12 @@ void MainWindow::buildLayout()
         [this]() { trackPanedFraction(mainHPaned_, hPanedFraction_, hPanedLastExtent_, false); });
     mainVPaned_.property_position().signal_changed().connect(
         [this]() { trackPanedFraction(mainVPaned_, vPanedFraction_, vPanedLastExtent_, true); });
+}
+
+void MainWindow::setReducedMotion(bool reduced)
+{
+    boardView_.setReducedMotion(reduced);
+    analysisPanel_.setReducedMotion(reduced);
 }
 
 // ── UI-22: collapsible panels ────────────────────────────────────────────────

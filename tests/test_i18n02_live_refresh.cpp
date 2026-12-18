@@ -97,6 +97,7 @@ TEST_CASE("I18N-02 applyLanguage re-texts the live window and returns to English
     std::set<std::string> en;
     collectMenuLabels(probe.menu(), en);
     CHECK(en.count("Game"));
+    CHECK(en.count("Reduce motion"));
     CHECK(en.count("Settings…"));
     CHECK(en.count("Freestyle Gomoku"));  // rule names are never translated
     CHECK(probe.newTooltip() == "New game");
@@ -110,6 +111,7 @@ TEST_CASE("I18N-02 applyLanguage re-texts the live window and returns to English
     std::set<std::string> vi;
     collectMenuLabels(probe.menu(), vi);
     CHECK(vi.count("Ván"));
+    CHECK(vi.count("Giảm chuyển động"));
     CHECK(vi.count("Cài đặt…"));
     CHECK_FALSE(vi.count("Game"));
     CHECK(vi.count("Freestyle Gomoku"));

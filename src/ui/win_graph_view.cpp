@@ -25,6 +25,13 @@ static constexpr double kSeriesW      = 2.8;
 static constexpr double kSeriesWWhite = 2.6;
 
 WinGraphView::WinGraphView()
+    : clock_(*this, [this](double dt) {
+        queue_draw();
+        return halo_.advance(dt);
+    }, [this] {
+        halo_.snap();
+        queue_draw();
+    })
 {
     set_hexpand(true);
     set_vexpand(false);
@@ -70,10 +77,18 @@ void WinGraphView::setData(const std::vector<double> &blackSeries,
                            int currentMoveIndex,
                            WinGraphMode mode)
 {
+    const int i = currentMoveIndex;
+    if (i < 0 || i >= static_cast<int>(blackSeries.size()) || !std::isfinite(blackSeries[i]))
+        halo_.snap();
+    else if (i != currentIndex_)
+        halo_.pulse(motion::selection);
+    else if (i >= static_cast<int>(blackData_.size()) || blackSeries[i] != blackData_[i])
+        halo_.pulse(motion::graphSample);
     blackData_    = blackSeries;
     whiteData_    = whiteSeries;
     currentIndex_ = currentMoveIndex;
     mode_         = mode;
+    clock_.update(halo_.active());
     queue_draw();
 }
 
@@ -268,6 +283,11 @@ void WinGraphView::onDraw(const Cairo::RefPtr<Cairo::Context> &cr, int width, in
         // current move gets no dot (its gap already reads as "no data").
         if (!std::isnan(blackData_[currentIndex_])) {
             double y = kPadT + graphH * (1.0 - std::clamp(blackData_[currentIndex_], 0.0, 1.0));
+            if (halo_.active()) {
+                theme::source(cr, marker, 0.55 * halo_.value());
+                cr->arc(x, y, 8.0, 0, 2 * std::numbers::pi);
+                cr->fill();
+            }
             theme::source(cr, black);
             cr->arc(x, y, 4.0, 0, 2 * std::numbers::pi);
             cr->fill();

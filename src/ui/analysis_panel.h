@@ -26,6 +26,7 @@ public:
     /// banner rather than an Adw::Toast.
     void showEngineCrashBanner(const std::string &enginePath);
     void hideEngineCrashBanner();
+    void setReducedMotion(bool reduced);
 
     /// PROTO-03: the `toast(message)` sink. Reuses the crash-banner widget
     /// (no libadwaita Adw::Toast in this build) to show an arbitrary message.
@@ -35,7 +36,12 @@ public:
     void retranslate();
 
 private:
+    friend struct RanlsUir02Probe;  // widget tests
     void connectSignals();
+    void revealBanner(bool show);
+    void paintBanner();
+
+    motion::Curve opacity_;
 
     GameState &gameState_;
 
@@ -53,4 +59,5 @@ private:
     TreeExplorer     treeExplorer_;
     Gtk::Paned       graphTreePaned_;   // WinGraph+PV | TreeViews split
     Gtk::Notebook    treeNotebook_;     // Tab: Visual | Table
+    motion::Clock    bannerClock_;
 };

@@ -21,6 +21,14 @@ static WinGraphData toDisplayWinrate(const std::vector<double> &raw, WinGraphMod
 AnalysisPanel::AnalysisPanel(GameState &gameState)
     : Gtk::Box(Gtk::Orientation::VERTICAL, 0)
     , gameState_(gameState)
+    , bannerClock_(*this, [this](double dt) {
+        bool active = opacity_.advance(dt);
+        paintBanner();
+        return active;
+    }, [this] {
+        opacity_.snap();
+        paintBanner();
+    })
 {
     add_css_class("panel");
     set_hexpand(true);
@@ -44,8 +52,8 @@ AnalysisPanel::AnalysisPanel(GameState &gameState)
     bannerBox->append(*dismissBtn);
 
     crashBannerRevealer_.set_child(*bannerBox);
-    crashBannerRevealer_.set_reveal_child(false);
-    crashBannerRevealer_.set_transition_type(Gtk::RevealerTransitionType::SLIDE_DOWN);
+    crashBannerRevealer_.set_transition_type(Gtk::RevealerTransitionType::NONE);
+    revealBanner(false);
     append(crashBannerRevealer_);
 
     // Engine crashed → active announcement (not just a label flip).
@@ -169,20 +177,46 @@ void AnalysisPanel::connectSignals()
     });
 }
 
+void AnalysisPanel::setReducedMotion(bool reduced)
+{
+    bannerClock_.setReduced(reduced);
+    winGraph_.setReducedMotion(reduced);
+}
+
+void AnalysisPanel::revealBanner(bool show)
+{
+    // Commit interaction immediately, even while the notice fades out.
+    crashBannerRevealer_.set_sensitive(show);
+    crashBannerRevealer_.set_can_target(show);
+    opacity_.to(show ? 1 : 0, show ? motion::noticeOpen : motion::noticeClose);
+    bannerClock_.update(opacity_.active());
+    paintBanner();
+}
+
+void AnalysisPanel::paintBanner()
+{
+    crashBannerRevealer_.set_opacity(opacity_.value());
+    // A NONE revealer still contributes its child's minimum height while
+    // closed. Remove it from layout as soon as the fade completes.
+    const bool visible = opacity_.active() || opacity_.value() > 0;
+    crashBannerRevealer_.set_reveal_child(visible);
+    crashBannerRevealer_.set_visible(visible);
+}
+
 void AnalysisPanel::showEngineCrashBanner(const std::string &enginePath)
 {
     std::string path = enginePath.empty() ? i18n::tr("(no engine path configured)") : enginePath;
     crashBannerLabel_.set_text(i18n::format(i18n::tr("Engine crashed: %s"), path));
-    crashBannerRevealer_.set_reveal_child(true);
+    revealBanner(true);
 }
 
 void AnalysisPanel::hideEngineCrashBanner()
 {
-    crashBannerRevealer_.set_reveal_child(false);
+    revealBanner(false);
 }
 
 void AnalysisPanel::showInfoBanner(const std::string &message)
 {
     crashBannerLabel_.set_text(message);
-    crashBannerRevealer_.set_reveal_child(true);
+    revealBanner(true);
 }

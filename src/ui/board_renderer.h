@@ -72,7 +72,16 @@ public:
         animatedOverlay_ = marks;
     }
 
+    void setEmphasis(Coord best, double strength)
+    {
+        best_ = best;
+        emphasis_ = strength;
+    }
+
 private:
+    Coord best_;
+    double emphasis_ = 0;
+
     // ── Layer methods (called in order) ─────────────────────────────────────
     void drawGrid(const Cairo::RefPtr<Cairo::Context> &cr);
     /// UX-08: faint row/column line through the hovered EMPTY cell, drawn

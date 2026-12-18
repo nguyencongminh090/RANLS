@@ -8,6 +8,17 @@
 BoardView::BoardView(BoardViewModel &viewModel)
     : vm_(viewModel)
     , renderer_(viewModel)
+    , clock_(*this, [this](double dt) {
+        // Keep PROTO-09's stall cap for the tag animator only.
+        const bool overlay = overlayAnim_.animating() && overlayAnim_.advance(std::min(dt, 0.1));
+        const bool emphasis = emphasis_.advance(dt);
+        queue_draw();
+        return overlay || emphasis;
+    }, [this] {
+        overlayAnim_.snap();
+        emphasis_.snap();
+        queue_draw();
+    })
 {
     add_css_class("board");
     set_hexpand(true);
@@ -17,7 +28,6 @@ BoardView::BoardView(BoardViewModel &viewModel)
 
     // PROTO-09: draw the eased overlay, not the raw one.
     renderer_.setAnimatedSearchOverlay(&overlayAnim_.shown());
-    signal_unmap().connect([this]() { stopAnimationTick(); overlayAnim_.snap(); });
 
     // Drawing callback.
     set_draw_func(sigc::mem_fun(*this, &BoardView::onDraw));
@@ -73,46 +83,28 @@ void BoardView::queueRedraw()
     // Nothing may linger over a stone that was just played on a tagged cell.
     overlayAnim_.dropFading([this](Coord c) { return vm_.isOccupied(c); });
 
-    // Ease only on screen and only if the desktop allows animations (a11y
-    // "reduce motion"); otherwise show the new state at once.
-    bool animate = get_mapped();
-    if (animate) {
-        if (auto settings = get_settings())
-            animate = settings->property_gtk_enable_animations().get_value();
+    // One optional cue beside the overlay. A best mark takes priority
+    // over the move halo, and unchanged snapshots never restart it.
+    Coord best;
+    for (const auto &mark : vm_.searchOverlay) {
+        if (mark.isBest) {
+            best = mark.pos;
+            break;
+        }
     }
-    if (!animate) {
-        stopAnimationTick();
-        overlayAnim_.snap();
-    } else if (overlayAnim_.animating() && animTickId_ == 0) {
-        animLastFrame_ = 0;
-        animTickId_    = add_tick_callback(sigc::mem_fun(*this, &BoardView::onAnimationTick));
+    if (best != best_ || vm_.lastMove != lastMove_) {
+        if (best.isValid(vm_.boardSize)) {
+            if (best != best_) emphasis_.pulse(motion::bestMove);
+        } else if (vm_.lastMove != lastMove_ && vm_.lastMove.isValid(vm_.boardSize)) {
+            emphasis_.pulse(motion::selection);
+        } else {
+            emphasis_.snap();
+        }
+        best_ = best;
+        lastMove_ = vm_.lastMove;
     }
+    clock_.update(overlayAnim_.animating() || emphasis_.active());
     queue_draw();
-}
-
-bool BoardView::onAnimationTick(const Glib::RefPtr<Gdk::FrameClock> &clock)
-{
-    const gint64 now = clock->get_frame_time();
-    // First tick has no previous frame; a long stall (window hidden, debugger)
-    // must not be replayed as one giant step either.
-    const double dt = animLastFrame_ == 0 ? 0.0 : std::min((now - animLastFrame_) / 1e6, 0.1);
-    animLastFrame_ = now;
-
-    const bool more = overlayAnim_.advance(dt);
-    queue_draw();
-    if (!more) {
-        animTickId_ = 0;
-        return false;   // G_SOURCE_REMOVE
-    }
-    return true;
-}
-
-void BoardView::stopAnimationTick()
-{
-    if (animTickId_ != 0) {
-        remove_tick_callback(animTickId_);
-        animTickId_ = 0;
-    }
 }
 
 void BoardView::onDraw(const Cairo::RefPtr<Cairo::Context> &cr, int width, int height)
@@ -129,6 +121,7 @@ void BoardView::onDraw(const Cairo::RefPtr<Cairo::Context> &cr, int width, int h
     // UI-23: coordinate labels in the same family as the rest of the UI.
     renderer_.setLabelFontFamily(get_pango_context()->get_font_description().get_family());
 
+    renderer_.setEmphasis(best_, emphasis_.value());
     renderer_.draw(cr, width, height);
 }
 

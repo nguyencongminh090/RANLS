@@ -1,5 +1,7 @@
 #pragma once
 
+#include "motion.h"
+
 #include "model/config.h"
 
 #include <gtkmm.h>
@@ -21,7 +23,12 @@ public:
     /// Signal emitted when the user clicks on the graph to jump to a move.
     sigc::signal<void(int)> signal_move_jumped;
 
+    void setReducedMotion(bool reduced) { clock_.setReduced(reduced); }
+
 private:
+    friend struct RanlsUir02Probe;  // widget tests
+    motion::Curve halo_;
+    motion::Clock clock_;
     void onDraw(const Cairo::RefPtr<Cairo::Context> &cr, int width, int height);
     Glib::RefPtr<Pango::Layout> captionLayout(const Glib::ustring &text);
 

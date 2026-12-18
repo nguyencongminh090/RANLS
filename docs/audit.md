@@ -37,3 +37,4 @@ row here. Never edit/reorder/delete an existing row — a wrong past entry gets 
 | 2026-11-12 | Promoted at Sprint 27 close: PR #66 board padding/style + session-only collapsible analysis/log panels (no CODE; visibility not persisted to avoid a schema change) | [docs/audit/2026-11-log.md](audit/2026-11-log.md) |
 | 2026-12-13 | Analysis workspace defaults approved, UIR-01 through UIR-08 planned. | [detail](audit/2026-12-13-ui-redesign.md) |
 | 2026-12-13 | UIR-01 shared GTK and Cairo colors, symbolic Analyze icon and theme verification at 1× and 2×. | [detail](audit/2026-12-13-uir01-theme.md) |
+| 2026-12-18 | UIR-02 keeps frame-clock ownership in each view and stores Reduce motion separately from game settings. | [detail](audit/2026-12-18-uir02-motion.md) |
