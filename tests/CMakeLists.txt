@@ -27,6 +27,7 @@ add_executable(ranls-gui-tests
     test_gomocup_protocol.cpp
     test_proto09_stable_rounds.cpp
     test_proto09_overlay_animator.cpp
+    test_uir02_curve.cpp
     test_proto03_protocol_extension.cpp
     test_game_state.cpp
     test_rt01_throttle.cpp
@@ -205,6 +206,7 @@ add_executable(ranls-gui-ui-tests
     test_ui23_monospace_stack.cpp
     test_ui24_gutter_tag_fits.cpp
     test_uir01_theme.cpp
+    test_uir02_motion.cpp
     test_ux07_board_mark_model.cpp
     test_fix_database_marker_winrate.cpp
     test_ux07_board_marks_render.cpp
@@ -238,6 +240,7 @@ add_executable(ranls-gui-ui-tests
     ${CMAKE_SOURCE_DIR}/src/ui/tree_node_view.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/win_graph_view.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/board_view.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/motion.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/board_renderer.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/settings_dialog.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/language_setting.cpp
