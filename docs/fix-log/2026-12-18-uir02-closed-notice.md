@@ -1,6 +1,6 @@
 # Closed notices affect panel measurement (2026-12-18)
 
-**Status:** Active
+**Status:** ✅ FIXED
 **Related:** UIR-02
 
 ## Prompt
@@ -28,3 +28,6 @@ instant dismissal and at the end of an animated dismissal. See the
 
 The Release rebuild and all six CTest targets passed under X11/Xvfb on
 c2a727c. All five UIR-02 widget cases also passed at 2× scale.
+
+The final narrow live window measured 926×560 in both themes. All six Off
+captures matched the original pixels.
