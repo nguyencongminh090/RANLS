@@ -10,7 +10,7 @@
 #include "ui/language_setting.h"
 #include "ui/settings_dialog.h"
 #include "ui/theme.h"
-#include "ui/ui_preferences.h"
+#include "ui/workspace_layout.h"
 
 #include <algorithm>
 #include <cctype>
@@ -100,10 +100,25 @@ MainWindow::MainWindow()
     , bottomPanel_()
 {
     set_title(kAppDisplayName);
-    set_default_size(1280, 800);
+    layout_ = ui_preferences::loadLayout(SettingsStorage::settingsFilePath().parent_path() / "rapfi-gui.ui");
+    // GTK picks the monitor. Bound stale sizes when moving to a smaller display.
+    auto monitors = get_display()->get_monitors();
+    int maxWidth = 0, maxHeight = 0;
+    for (guint i = 0; i < monitors->get_n_items(); ++i) {
+        auto monitor = std::dynamic_pointer_cast<Gdk::Monitor>(monitors->get_object(i));
+        Gdk::Rectangle bounds;
+        monitor->get_geometry(bounds);
+        maxWidth = std::max(maxWidth, bounds.get_width());
+        maxHeight = std::max(maxHeight, bounds.get_height());
+    }
+    if (maxWidth) layout_.width = std::min(maxWidth, layout_.width);
+    if (maxHeight) layout_.height = std::min(maxHeight, layout_.height);
+    set_default_size(layout_.width, layout_.height);
+    if (layout_.maximized) maximize();
 
     buildMenuBar();
     buildToolbar();
+    adaptHeader(layout_.width);
     buildLayout();
 
     commandDispatcher_ = std::make_unique<CommandDispatcher>(CommandContext{
@@ -139,6 +154,8 @@ MainWindow::MainWindow()
     gameState_.setViewConfig(saved.view);
     gameState_.setMatchConfig(saved.match);
     syncEnginePlaysMenu();
+    retranslateToolbar();
+    updateCaption();
     syncAnalyzeModeMenu();  // ANLZ-01: reflect persisted analyzeMode onto both toggle surfaces
     syncSearchOverlayMenu(); // PROTO-06: reflect persisted overlay toggles onto the View menu
 
@@ -182,6 +199,9 @@ MainWindow::MainWindow()
 
 MainWindow::~MainWindow()
 {
+    // Unmapping can emit pointer-leave callbacks that redraw child widgets.
+    // Run them before their C++ wrappers are destroyed.
+    if (get_mapped()) hide();
     i18n::removeLanguageListener(languageListener_);
     analysisTickConn_.disconnect();
 }
@@ -267,9 +287,18 @@ void MainWindow::buildMenuBar()
     };
     searchOverlayAction_ = makeViewToggle("show-search-overlay", &MainWindow::onToggleSearchOverlay);
     searchWinrateAction_ = makeViewToggle("show-search-winrate", &MainWindow::onToggleSearchWinrate);
-    // UI-22: collapsible side/bottom panels (session-only; both start shown).
-    makeViewToggle("show-analysis-panel", &MainWindow::onToggleAnalysisPanel);
-    makeViewToggle("show-bottom-panel",   &MainWindow::onToggleBottomPanel);
+    analysisAction_ = makeViewToggle("show-analysis-panel", &MainWindow::onToggleAnalysisPanel);
+    logAction_ = makeViewToggle("show-bottom-panel", &MainWindow::onToggleBottomPanel);
+    auto logToggle = [this](const char *name, bool engine) {
+        auto action = Gio::SimpleAction::create_bool(name, false);
+        action->signal_change_state().connect([this, engine](const Glib::VariantBase &value) {
+            setLog(engine, Glib::VariantBase::cast_dynamic<Glib::Variant<bool>>(value).get());
+        });
+        add_action(action);
+        return action;
+    };
+    moveAction_ = logToggle("show-move-log", false);
+    engineAction_ = logToggle("show-engine-log", true);
 
     const auto prefs = SettingsStorage::settingsFilePath().parent_path() / "rapfi-gui.ui";
     const bool reduced = ui_preferences::reducedMotion(prefs);
@@ -336,6 +365,8 @@ Glib::RefPtr<Gio::Menu> MainWindow::buildMenuModel()
     viewMenu->append(i18n::tr("Search Overlay"),       "win.show-search-overlay");
     viewMenu->append(i18n::tr("Search Winrate Tags"),  "win.show-search-winrate");
     viewMenu->append(i18n::tr("Analysis Panel"),       "win.show-analysis-panel");
+    viewMenu->append(i18n::tr("Move Log"), "win.show-move-log");
+    viewMenu->append(i18n::tr("Engine Log"), "win.show-engine-log");
     viewMenu->append(i18n::tr("Move/Engine Log Panel"), "win.show-bottom-panel");
     viewMenu->append(i18n::tr("Reduce motion"),       "win.reduce-motion");
     viewMenu->append(i18n::tr("Command Palette…"),     "win.command-palette");
@@ -380,7 +411,7 @@ void MainWindow::buildToolbar()
     // ── Start: hamburger menu, then file group (linked) ─────────────────────
     headerBar_.pack_start(menuButton_);
 
-    auto *fileGroup = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::HORIZONTAL, 0);
+    auto *fileGroup = &files_;
     fileGroup->add_css_class("linked");
 
     btnNew_  = makeIconButton("ranls-new-symbolic");
@@ -420,7 +451,7 @@ void MainWindow::buildToolbar()
     headerBar_.set_title_widget(*analysisGroup);
 
     // ── Right-side: navigation group (linked) ───────────────────────────────
-    auto *navGroup = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::HORIZONTAL, 0);
+    auto *navGroup = &navigation_;
     navGroup->add_css_class("linked");
 
     btnFirst_ = makeIconButton("ranls-first-symbolic");
@@ -439,6 +470,11 @@ void MainWindow::buildToolbar()
     navGroup->append(*btnLast_);
     headerBar_.pack_end(*navGroup);
 
+    morePopover_.set_child(moreBox_);
+    more_.set_popover(morePopover_);
+    more_.set_icon_name("view-more-symbolic");
+    more_.set_visible(false);
+    headerBar_.pack_end(more_);
     set_titlebar(headerBar_);
     retranslateToolbar();
 }
@@ -446,16 +482,27 @@ void MainWindow::buildToolbar()
 void MainWindow::retranslateToolbar()
 {
     setButtonTooltipAndLabel(menuButton_, i18n::tr("Main menu"));
-    setButtonTooltipAndLabel(*btnNew_,   i18n::tr("New game"));
+    const auto &v = gameState_.viewConfig();
+    auto tip = [](Gtk::Button &button, const std::string &label, const std::string &key) {
+        setButtonTooltipAndLabel(button, key.empty() ? label : label + " (" + key + ")");
+    };
+    tip(*btnNew_, i18n::tr("New game"), v.hotkeyNewGame);
+    setButtonTooltipAndLabel(more_, i18n::tr("More controls"));
+    railLabel_.set_text(i18n::tr("Analysis"));
+    setButtonTooltipAndLabel(rail_, i18n::tr("Analysis Panel"));
+    setButtonTooltipAndLabel(dismiss_, i18n::tr("Analysis Panel"));
+    setButtonTooltipAndLabel(collapse_, i18n::tr("Collapse logs"));
+    moveLog_.set_label(i18n::tr("Move Log"));
+    engineLog_.set_label(i18n::tr("Engine Log"));
     setButtonTooltipAndLabel(*btnLoad_,  i18n::tr("Load game"));
     setButtonTooltipAndLabel(*btnSave_,  i18n::tr("Save game"));
     lblStart_->set_text(i18n::tr("Analyze"));
-    lblStop_->set_text(i18n::tr("Stop"));
-    setButtonTooltipAndLabel(*btnStart_, i18n::tr("Start analysis"));
-    setButtonTooltipAndLabel(*btnStop_,  i18n::tr("Stop analysis"));
+    lblStop_->set_text(i18n::tr("Stop analysis"));
+    tip(*btnStart_, i18n::tr("Start analysis"), v.hotkeyAnalyze);
+    tip(*btnStop_, i18n::tr("Stop analysis"), v.hotkeyStop);
     setButtonTooltipAndLabel(*btnFirst_, i18n::tr("Jump to first move"));
-    setButtonTooltipAndLabel(*btnUndo_,  i18n::tr("Undo move"));
-    setButtonTooltipAndLabel(*btnRedo_,  i18n::tr("Redo move"));
+    tip(*btnUndo_, i18n::tr("Undo move"), v.hotkeyUndo);
+    tip(*btnRedo_, i18n::tr("Redo move"), v.hotkeyRedo);
     setButtonTooltipAndLabel(*btnLast_,  i18n::tr("Jump to last move"));
 }
 
@@ -480,99 +527,234 @@ void MainWindow::refreshTranslatedUi()
 // ─── Layout ──────────────────────────────────────────────────────────────────
 void MainWindow::buildLayout()
 {
-    mainHPaned_.set_orientation(Gtk::Orientation::HORIZONTAL);
-    mainHPaned_.set_start_child(boardView_);
-    mainHPaned_.set_end_child(analysisPanel_);
-    mainHPaned_.set_resize_start_child(true);
+    caption_.set_wrap(true);
+    caption_.set_justify(Gtk::Justification::CENTER);
+    caption_.set_margin_bottom(8);
+    boardColumn_.append(boardView_);
+    boardColumn_.append(caption_);
+    mainHPaned_.set_start_child(boardColumn_);
+    mainHPaned_.set_end_child(side_);
     mainHPaned_.set_shrink_start_child(false);
-    mainHPaned_.set_resize_end_child(true);
     mainHPaned_.set_shrink_end_child(false);
-    mainHPaned_.set_position(640);
+    mainHPaned_.set_hexpand(true);
+    row_.append(mainHPaned_);
+    auto *railContent = Gtk::make_managed<Gtk::Overlay>();
+    auto *arrow = Gtk::make_managed<Gtk::Image>();
+    arrow->set_from_icon_name("go-previous-symbolic");
+    arrow->set_margin_bottom(112);
+    railContent->set_child(*arrow);
+    railLabel_.set_halign(Gtk::Align::CENTER);
+    railLabel_.set_valign(Gtk::Align::CENTER);
+    railContent->add_overlay(railLabel_);
+    rail_.set_child(*railContent);
+    rail_.add_css_class("restore-rail");
+    rail_.add_css_class("flat");
+    rail_.signal_clicked().connect([this] { onToggleAnalysisPanel(true); });
+    row_.append(rail_);
+    workspace_.set_child(row_);
+    workspace_.set_vexpand(true);
+    rootBox_.append(workspace_);
 
+    dismiss_.set_icon_name("window-close-symbolic");
+    dismiss_.set_halign(Gtk::Align::END);
+    dismiss_.signal_clicked().connect([this] { onToggleAnalysisPanel(false); });
+    side_.add_css_class("panel");
+    side_.append(dismiss_);
+    analysisScroll_.set_child(analysisPanel_);
+    analysisScroll_.set_vexpand(true);
+    analysisArea_.set_child(analysisScroll_);
     mainVPaned_.set_orientation(Gtk::Orientation::VERTICAL);
-    mainVPaned_.set_start_child(mainHPaned_);
-    mainVPaned_.set_end_child(bottomPanel_);
-    mainVPaned_.set_resize_start_child(true);
+    mainVPaned_.set_start_child(analysisArea_);
     mainVPaned_.set_shrink_start_child(false);
-    mainVPaned_.set_resize_end_child(true);
     mainVPaned_.set_shrink_end_child(false);
-    mainVPaned_.set_position(580);
+    side_.append(mainVPaned_);
 
-    rootBox_.append(mainVPaned_);
-    rootBox_.set_vexpand(true);
+    bottomPanel_.set_show_tabs(false);
+    drawer_.append(bottomPanel_);
+    drawer_.add_css_class("workspace-drawer");
+    moveLog_.set_action_name("win.show-move-log");
+    engineLog_.set_action_name("win.show-engine-log");
+    collapse_.set_icon_name("pan-down-symbolic");
+    collapse_.signal_clicked().connect([this] { onToggleBottomPanel(false); });
+    logBar_.add_css_class("linked");
+    for (auto button : {&moveLog_, &engineLog_}) {
+        button->set_hexpand(true);
+        logBar_.append(*button);
+    }
+    logBar_.append(collapse_);
     set_child(rootBox_);
+    syncWorkspace();
     buildCommandPalette();
 
-    // UX-05: keep hPanedFraction_/vPanedFraction_ in sync with whatever the
-    // divider is actually at (initial value here, profile-preset switches in
-    // connectSignals(), or a live user drag) -- see trackPanedFraction()'s
-    // doc comment in main_window.h for how it tells a genuine change apart
-    // from a GTK-internal clamp during a resize.
-    mainHPaned_.property_position().signal_changed().connect(
-        [this]() { trackPanedFraction(mainHPaned_, hPanedFraction_, hPanedLastExtent_, false); });
-    mainVPaned_.property_position().signal_changed().connect(
-        [this]() { trackPanedFraction(mainVPaned_, vPanedFraction_, vPanedLastExtent_, true); });
+    // GTK reports clamped positions during allocation. Only remember explicit
+    // divider changes, never temporary sizes while hiding or moving a child.
+    auto track = [this](Gtk::Paned &pane, double &fraction, bool vertical) {
+        pane.property_position().signal_changed().connect([this, &pane, &fraction, vertical] {
+            if (allocating_ || !pane.get_mapped() || !pane.get_end_child()
+                || !pane.get_end_child()->get_visible()) return;
+            const int size = vertical ? pane.get_height() : pane.get_width();
+            if (size > 0) fraction = std::clamp(double(pane.get_position()) / size, .15, .85);
+        });
+    };
+    track(mainHPaned_, layout_.board, false);
+    track(mainVPaned_, layout_.content, true);
+    track(analysisPanel_.split(), layout_.upper, true);
 }
 
 void MainWindow::setReducedMotion(bool reduced)
 {
+    side_.setReduced(reduced);
+    drawer_.setReduced(reduced);
     boardView_.setReducedMotion(reduced);
     analysisPanel_.setReducedMotion(reduced);
 }
 
-// ── UI-22: collapsible panels ────────────────────────────────────────────────
+void MainWindow::updateCaption()
+{
+    const auto &board = gameState_.board();
+    std::string text = board.sideToMove() == Stone::Black
+        ? i18n::tr("Black to move") : i18n::tr("White to move");
+    text += "  ·  " + ruleLabel_.get_text().raw();
+    const auto last = gameState_.lastMove();
+    if (last.isValid(board.size())) {
+        text += "  ·  " + i18n::format(i18n::tr("Move %d"), board.plyCount());
+        text += " " + std::string(1, char('A' + last.x)) + std::to_string(board.size() - last.y);
+    }
+    if (gameState_.viewConfig().analyzeMode) text += "  ·  " + i18n::tr("Analyze Mode");
+    const auto side = gameState_.matchConfig().enginePlays;
+    if (side != EnginePlaysSide::Off)
+        text += "  ·  " + i18n::tr("Engine plays") + " "
+              + (side == EnginePlaysSide::Black ? i18n::tr("Black") : i18n::tr("White"));
+    caption_.set_text(text);
+}
+
 void MainWindow::onToggleAnalysisPanel(bool show)
 {
-    analysisPanel_.set_visible(show);
-    if (show) reapplyPanedFractions();
-    boardView_.queueRedraw();
+    if (floating_) overlayOpen_ = show;
+    else layout_.analysis = show;
+    syncWorkspace();
+    if (!show) rail_.grab_focus();
+    else if (floating_) dismiss_.grab_focus();
 }
 
 void MainWindow::onToggleBottomPanel(bool show)
 {
-    bottomPanel_.set_visible(show);
-    if (show) reapplyPanedFractions();
-    boardView_.queueRedraw();
+    setLog(layout_.engineLog, show);
 }
 
-void MainWindow::trackPanedFraction(Gtk::Paned &paned, double &fraction, int &lastExtent, bool vertical)
+void MainWindow::setLog(bool engine, bool open)
 {
-    const int extent = vertical ? paned.get_height() : paned.get_width();
-    // UI-22: a collapsed (hidden) end child makes GTK report a degenerate
-    // divider position; never record that as the user's preferred fraction.
-    const bool endShown = paned.get_end_child() && paned.get_end_child()->get_visible();
-    if (endShown && extent > 0 && extent == lastExtent) {
-        // Extent hasn't moved since we last looked -- this position change
-        // is a genuine user drag (or our own reapplyPanedFractions() call,
-        // which recomputes the same fraction back out, so it's idempotent),
-        // not a GTK-internal clamp caused by the window itself resizing.
-        fraction = static_cast<double>(paned.get_position()) / extent;
-    }
-    lastExtent = extent;
+    layout_.engineLog = engine;
+    layout_.logs = open;
+    syncWorkspace();
+    if (!open) (engine ? engineLog_ : moveLog_).grab_focus();
 }
 
-void MainWindow::reapplyPanedFractions()
+void MainWindow::syncWorkspace()
 {
-    const int hExtent = mainHPaned_.get_width();
-    if (hExtent > 0 && analysisPanel_.get_visible()) {
-        mainHPaned_.set_position(static_cast<int>(hPanedFraction_ * hExtent));
+    const bool shown = floating_ ? overlayOpen_ : layout_.analysis;
+    if (floating_ && side_.get_parent() != &workspace_) {
+        mainHPaned_.unset_end_child();
+        workspace_.add_overlay(side_);
+    } else if (!floating_ && side_.get_parent() != &mainHPaned_) {
+        workspace_.remove_overlay(side_);
+        mainHPaned_.set_end_child(side_);
     }
-    const int vExtent = mainVPaned_.get_height();
-    if (vExtent > 0 && bottomPanel_.get_visible()) {
-        mainVPaned_.set_position(static_cast<int>(vPanedFraction_ * vExtent));
+    side_.reveal(shown);
+    dismiss_.set_visible(floating_);
+    rail_.set_visible(!shown);
+
+    Gtk::Box &host = shown ? side_ : rootBox_;
+    if (logBar_.get_parent() != &host) {
+        if (auto *parent = dynamic_cast<Gtk::Box *>(logBar_.get_parent())) parent->remove(logBar_);
+        host.append(logBar_);
     }
+    // Short windows keep the analysis allocation intact underneath the drawer.
+    const bool dock = shown && !narrow_;
+    auto &overlay = shown ? analysisArea_ : workspace_;
+    Gtk::Widget *target = dock ? static_cast<Gtk::Widget *>(&mainVPaned_) : &overlay;
+    if (drawer_.get_parent() != target) {
+        if (drawer_.get_parent() == &mainVPaned_) mainVPaned_.unset_end_child();
+        else if (auto *parent = dynamic_cast<Gtk::Overlay *>(drawer_.get_parent()))
+            parent->remove_overlay(drawer_);
+        drawer_.set_valign(dock ? Gtk::Align::FILL : Gtk::Align::END);
+        drawer_.set_size_request(-1, dock ? -1 : 180);
+        if (dock) mainVPaned_.set_end_child(drawer_);
+        else overlay.add_overlay(drawer_);
+    }
+    const bool open = layout_.logs;
+    auto state = [](bool active) { return Glib::Variant<bool>::create(active); };
+    analysisAction_->set_state(state(shown));
+    logAction_->set_state(state(open));
+    moveAction_->set_state(state(open && !layout_.engineLog));
+    engineAction_->set_state(state(open && layout_.engineLog));
+    collapse_.set_visible(open);
+    bottomPanel_.set_current_page(layout_.engineLog ? 1 : 0);
+    drawer_.reveal(open);
+    queue_resize();
+}
+
+void MainWindow::adaptHeader(int width)
+{
+    auto minimum = [](Gtk::Widget &widget) {
+        int min, natural, a, b;
+        widget.measure(Gtk::Orientation::HORIZONTAL, -1, min, natural, a, b);
+        return min;
+    };
+    const int required = minimum(files_) + minimum(navigation_)
+        + minimum(*headerBar_.get_title_widget()) + minimum(menuButton_) + 360;
+    const bool compact = width < std::max(1000, required);
+    if (compact == compact_) return;
+    compact_ = compact;
+    morePopover_.popdown();
+    if (compact) {
+        headerBar_.remove(files_);
+        headerBar_.remove(navigation_);
+        moreBox_.append(files_);
+        moreBox_.append(navigation_);
+    } else {
+        moreBox_.remove(files_);
+        moreBox_.remove(navigation_);
+        headerBar_.pack_start(files_);
+        headerBar_.pack_end(navigation_);
+    }
+    ruleLabel_.set_visible(!compact);
+    more_.set_visible(compact);
+}
+
+void MainWindow::restoreSplits()
+{
+    auto restore = [](Gtk::Paned &pane, int size, double fraction) {
+        if (!pane.get_mapped() || !pane.get_end_child() || !pane.get_end_child()->get_visible()) return;
+        const int low = pane.property_min_position(), high = pane.property_max_position();
+        if (high >= low) pane.set_position(std::clamp(int(size * fraction), low, high));
+    };
+    restore(mainHPaned_, mainHPaned_.get_width(),
+            boardFraction(workspaceSize(get_width(), get_height()), layout_.board));
+    if (layout_.logs) restore(mainVPaned_, mainVPaned_.get_height(), layout_.content);
+    auto &split = analysisPanel_.split();
+    if (!narrow_) restore(split, split.get_height(), layout_.upper);
 }
 
 void MainWindow::size_allocate_vfunc(int width, int height, int baseline)
 {
+    allocating_ = true;
+    adaptHeader(width);
+    const auto mode = workspaceSize(width, height);
+    const bool narrow = mode == WorkspaceSize::Narrow;
+    analysisPanel_.setLayout(narrow, mode == WorkspaceSize::Wide);
+    int minimum, natural, a, b;
+    analysisPanel_.measure(Gtk::Orientation::HORIZONTAL, -1, minimum, natural, a, b);
+    const bool floating = width < minimum + 260;
+    if (narrow != narrow_ || floating != floating_) {
+        narrow_ = narrow;
+        floating_ = floating;
+        overlayOpen_ = false;
+        syncWorkspace();
+    }
     Gtk::ApplicationWindow::size_allocate_vfunc(width, height, baseline);
-
-    // Reassert both dividers' proportional positions now that children have
-    // been allocated at the new window size. On a plain resize this is a
-    // no-op (the fraction round-trips to the same pixel value); on a
-    // grow-back-after-shrink this is what restores the board pane instead
-    // of leaving it clamped to whatever the shrink squeezed it down to.
-    reapplyPanedFractions();
+    restoreSplits();
+    allocating_ = false;
 }
 
 // ─── Signal wiring ───────────────────────────────────────────────────────────
@@ -615,6 +797,7 @@ void MainWindow::connectSignals()
             controller_.queryDatabase();
         }
 
+        updateCaption();
         // Update move log.
         auto &hist = gameState_.history();
         Glib::ustring log;
@@ -742,6 +925,8 @@ void MainWindow::connectSignals()
         // UX-06: theme (System/Light/Dark) — driven through GTK Settings
         // (no libadwaita in this build). System leaves the GTK default alone.
         theme::apply(gameState_.viewConfig().theme);
+        retranslateToolbar();
+        updateCaption();
 
         // Apply board view changes (Move numbers, Coordinates). The renderer
         // reads vm_.viewConfig.showCoordinates; refreshing the model here and
@@ -844,6 +1029,12 @@ void MainWindow::connectSignals()
     // second pass fall through to GTK's real close).
     signal_close_request().connect([this]() -> bool {
         if (closeInFlight_) return false; // second pass: let GTK close now.
+        if (get_mapped()) {
+            layout_.maximized = is_maximized();
+            get_default_size(layout_.width, layout_.height);
+            ui_preferences::saveLayout(SettingsStorage::settingsFilePath().parent_path() / "rapfi-gui.ui",
+                                       layout_);
+        }
         closeInFlight_ = true;
         requestGracefulClose();
         return true; // veto this close; the stopEngine() completion re-issues it.
@@ -1047,6 +1238,7 @@ void MainWindow::updateRuleLabel()
         case GameRule::Renju:     name = "Free Renju";       break;
     }
     ruleLabel_.set_text(i18n::format(i18n::tr("Rule: %s"), name));
+    updateCaption();
 }
 
 void MainWindow::onBoardSize()
@@ -1204,6 +1396,9 @@ std::vector<PaletteItem> MainWindow::paletteItems()
         {"act.engine-plays-off",   {str("win.engine-plays", "off"), ""}},
         {"act.view-search-overlay", {act("win.show-search-overlay"), ""}},
         {"act.view-search-winrate", {act("win.show-search-winrate"), ""}},
+        {"act.analysis-panel", {act("win.show-analysis-panel"), ""}},
+        {"act.move-log", {act("win.show-move-log"), ""}},
+        {"act.engine-log", {act("win.show-engine-log"), ""}},
         {"act.nav-first", {[this]() { onUndoAll(); }, ""}},
         {"act.nav-undo",  {[this]() { onUndo(); }, v.hotkeyUndo}},
         {"act.nav-redo",  {[this]() { onRedo(); }, v.hotkeyRedo}},
@@ -1228,6 +1423,7 @@ std::vector<PaletteItem> MainWindow::paletteItems()
                                            [&](const CommandSpec &s) { return s.name == name; });
             const bool args = spec != specs.end() && palette_catalog::commandTakesArguments(*spec);
             item.run = [this, name, args]() {
+                setLog(true, true);
                 if (args) {
                     bottomPanel_.focusCommandEntry("!" + name + " ");
                 } else {

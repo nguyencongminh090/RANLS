@@ -163,5 +163,5 @@ TEST_CASE("I18N-04 catalog-derived search data equals the shared dataset for act
         CHECK_MESSAGE(b.keywordsVi == d.keywordsVi, d.id);
         ++compared;
     }
-    CHECK(compared == 22 + 21);
+    CHECK(compared == 25 + 21);
 }

@@ -224,3 +224,8 @@ notebook > header > tabs > tab:checked {
     border-right: 1px solid @ranls_line;
     padding: 0 4px;
 }
+
+/* A solid surface also backs the console when the drawer covers the tree. */
+.workspace-drawer { background: @ranls_surface; }
+.restore-rail { padding: 4px; min-width: 20px; }
+.restore-rail label { transform: rotate(-90deg); }

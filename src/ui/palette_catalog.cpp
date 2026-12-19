@@ -4,7 +4,7 @@
 
 namespace palette_catalog {
 
-const std::array<ActionMeta, 22> kActions = {{
+const std::array<ActionMeta, 25> kActions = {{
     {"act.new-game", i18n::trcNoop("palette", "New Game"),
      "start;restart;reset;fresh;clear board", "chơi lại;bắt đầu;làm mới;xóa bàn"},
     {"act.load-game", i18n::trcNoop("palette", "Load Game"),
@@ -41,6 +41,12 @@ const std::array<ActionMeta, 22> kActions = {{
      "candidates;markers;engine marks;board overlay", "gợi ý nước;đánh dấu;lớp phủ"},
     {"act.view-search-winrate", i18n::trcNoop("palette", "Search Winrate Tags"),
      "percent;win probability;tags;heatmap", "xác suất thắng;phần trăm;nhãn"},
+    {"act.analysis-panel", i18n::trcNoop("palette", "Analysis Panel"),
+     "view;sidebar;toggle", "xem;bảng"},
+    {"act.move-log", i18n::trcNoop("palette", "Move Log"),
+     "view;history;toggle", "xem;lịch sử"},
+    {"act.engine-log", i18n::trcNoop("palette", "Engine Log"),
+     "view;console;toggle", "xem;lệnh"},
     {"act.nav-first", i18n::trcNoop("palette", "First Move"),
      "start;beginning;rewind;home", "đầu ván;quay về đầu"},
     {"act.nav-undo", i18n::trcNoop("palette", "Undo"),

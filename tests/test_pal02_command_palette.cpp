@@ -171,7 +171,7 @@ TEST_CASE("PAL-02 MainWindow: every catalog action has a handler and Ctrl+K path
         set += it.entry.kind == "set";
         cmd += it.entry.kind == "cmd";
     }
-    CHECK(act == 22);   // no dead rows dropped: every act.* has a handler
+    CHECK(act == 25);   // no dead rows dropped: every act.* has a handler
     CHECK(set == 21);
     CHECK(cmd >= 19);   // built-ins (+ any extension commands)
 

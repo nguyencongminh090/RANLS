@@ -33,3 +33,10 @@ See docs/knowledge/principle-layering-dependency-rule.md, docs/knowledge/ux-rese
 
 - Cross-surface polish and measured performance work only. Run full manual matrix, keyboard and assistive technology walkthrough, contrast, HiDPI and frame measurements. Document unresolved risks.
 - Meet the [verification requirements](../instruction/UIR-08-verification.md).
+
+### Follow-up from UIR-03
+
+Repeat the [workspace frame comparison](../design/ui-redesign/UIR-03/README.md)
+at matched board sizes. Investigate the 188 ms main loop gap and the
+20-line stress drop from 57.3 to 48.1 FPS. Profile board paint, list
+updates and log delivery separately before release.

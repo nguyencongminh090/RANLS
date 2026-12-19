@@ -283,3 +283,14 @@ palette|Hotkey: Redo	Phím tắt: Làm lại
 palette|Hotkey: New Game	Phím tắt: Ván mới
 Yes	Có
 No	Không
+
+# Workspace
+Analysis	Phân tích
+Tree	Cây
+Black to move	Đến lượt Đen
+White to move	Đến lượt Trắng
+More controls	Thêm điều khiển
+Collapse logs	Thu gọn nhật ký
+palette|Analysis Panel	Bảng phân tích
+palette|Move Log	Nhật ký nước đi
+palette|Engine Log	Nhật ký engine
