@@ -58,6 +58,7 @@ private:
 
     Gtk::Entry          entryEnginePath_;
     Gtk::Label          lblEnginePathStatus_;
+    Gtk::Label          applyHint_;
     Gtk::Entry          entryPtcPath_;   ///< PROTO-03: optional .ptc extension file
     Gtk::Notebook      *notebook_ = nullptr;
     struct Target {

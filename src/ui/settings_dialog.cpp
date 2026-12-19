@@ -103,7 +103,8 @@ SettingsDialog::SettingsDialog(Gtk::Window &parent, const EngineConfig &eConfig,
     set_title(i18n::tr("Settings"));
     set_transient_for(parent);
     set_modal(true);
-    set_default_size(480, 520);
+    set_default_size(540, 480);
+    add_css_class("workspace-dialog");
     // UX-06: the dialog was a single ~25-row flat grid, fixed-size. It is now
     // a tabbed Gtk::Notebook (Engine · Time · Search · UI · Hotkeys), each tab
     // scrollable, and the window is resizable.
@@ -114,6 +115,7 @@ SettingsDialog::SettingsDialog(Gtk::Window &parent, const EngineConfig &eConfig,
 
     auto *notebook = Gtk::make_managed<Gtk::Notebook>();
     notebook->set_vexpand(true);
+    notebook->set_scrollable(true);
     notebook_ = notebook;
 
     // Build one tab: a grid of label/widget rows wrapped in a ScrolledWindow.
@@ -124,7 +126,7 @@ SettingsDialog::SettingsDialog(Gtk::Window &parent, const EngineConfig &eConfig,
     };
     auto makeTab = [&](const std::string &title) -> std::shared_ptr<Tab> {
         auto *grid = Gtk::make_managed<Gtk::Grid>();
-        grid->set_row_spacing(8);
+        grid->set_row_spacing(10);
         grid->set_column_spacing(12);
         grid->set_margin(12);
         auto *scroller = Gtk::make_managed<Gtk::ScrolledWindow>();
@@ -146,10 +148,21 @@ SettingsDialog::SettingsDialog(Gtk::Window &parent, const EngineConfig &eConfig,
         g_return_if_fail(reg != nullptr);              // a new setting needs a registry row
         g_return_if_fail(reg->tab == t->index);        // registry tab must match where it is built
         auto *lbl = Gtk::make_managed<Gtk::Label>(settingLabel(*reg));
-        lbl->set_halign(Gtk::Align::END);
-        t->grid->attach(*lbl, 0, t->row, 1, 1);
+        lbl->set_halign(Gtk::Align::START);
+        lbl->set_xalign(0);
+        lbl->set_wrap(true);
+        lbl->set_mnemonic_widget(focus ? *focus : widget);
         widget.set_hexpand(true);
-        t->grid->attach(widget, 1, t->row, 1, 1);
+        // File names and their chooser buttons need the whole line, especially
+        // with translated field names and larger text.
+        if (focus == &entryEnginePath_ || focus == &entryPtcPath_) {
+            lbl->add_css_class("field-heading");
+            t->grid->attach(*lbl, 0, t->row++, 2, 1);
+            t->grid->attach(widget, 0, t->row, 2, 1);
+        } else {
+            t->grid->attach(*lbl, 0, t->row);
+            t->grid->attach(widget, 1, t->row);
+        }
         if (!tooltip.empty()) {
             lbl->set_tooltip_text(tooltip);
             widget.set_tooltip_text(tooltip);
@@ -178,7 +191,8 @@ SettingsDialog::SettingsDialog(Gtk::Window &parent, const EngineConfig &eConfig,
     // dialog popup on Apply, not console-only) — see UX-02.
     lblEnginePathStatus_.set_halign(Gtk::Align::START);
     lblEnginePathStatus_.set_xalign(0.0f);
-    lblEnginePathStatus_.add_css_class("dim-label");
+    lblEnginePathStatus_.set_wrap(true);
+    lblEnginePathStatus_.add_css_class("path-status");
     entryEnginePath_.signal_changed().connect(sigc::mem_fun(*this, &SettingsDialog::onEnginePathChanged));
 
     auto *pathContainer = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::VERTICAL, 2);
@@ -296,7 +310,11 @@ SettingsDialog::SettingsDialog(Gtk::Window &parent, const EngineConfig &eConfig,
     // ── Buttons ─────────────────────────────────────────────────────────────
     auto *btnBox = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::HORIZONTAL, 8);
     btnBox->set_halign(Gtk::Align::END);
-    btnBox->set_margin_top(12);
+    // Keep the effect of Apply visible when navigating to another tab.
+    applyHint_.set_wrap(true);
+    applyHint_.set_xalign(0);
+    applyHint_.add_css_class("apply-hint");
+    root->append(applyHint_);
 
     auto *btnCancel = Gtk::make_managed<Gtk::Button>(i18n::tr("Cancel"));
     auto *btnApply  = Gtk::make_managed<Gtk::Button>(i18n::tr("Apply"));
@@ -370,11 +388,18 @@ void SettingsDialog::updateApplySensitivity()
     if (!btnApply_)
         return;
     btnApply_->set_sensitive(true);
-    if (enginePathValid_)
+    if (!enginePathValid_) {
+        const auto warning = i18n::tr(
+            "The engine path is invalid and will not be saved. Other settings will be applied.");
+        btnApply_->set_tooltip_text(warning);
+        applyHint_.set_text(warning);
+    } else {
         btnApply_->set_tooltip_text(Glib::ustring());
-    else
-        btnApply_->set_tooltip_text(i18n::tr(
-            "The engine path is invalid and will not be saved. Other settings will be applied."));
+        const std::string path = entryEnginePath_.get_text();
+        applyHint_.set_text(path != baseEngineConfig_.enginePath
+            ? i18n::tr("Applying this path will restart the engine.") : "");
+    }
+    applyHint_.set_visible(!applyHint_.get_text().empty());
 }
 
 void SettingsDialog::onApply()

@@ -27,6 +27,7 @@ Search Winrate Tags	Nhãn tỉ lệ thắng
 Analysis Panel	Bảng phân tích
 Move/Engine Log Panel	Bảng nhật ký nước đi/engine
 Command Palette…	Bảng lệnh…
+Search commands and settings	Tìm lệnh và cài đặt
 About	Giới thiệu
 
 # Header / toolbar
@@ -60,6 +61,7 @@ Could not save game	Không lưu được ván cờ
 RANLS only saves games in the .rdb format.	RANLS chỉ lưu ván ở định dạng .rdb.
 Board Size (5–22):	Kích thước bàn (5–22):
 Apply	Áp dụng
+Applying this path will restart the engine.	Áp dụng đường dẫn này sẽ khởi động lại engine.
 
 # Settings dialog
 Settings	Cài đặt
