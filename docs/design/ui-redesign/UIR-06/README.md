@@ -12,16 +12,16 @@ All captures show the drawer folded. The open drawer and the notice are covered 
 
 ## Frame timing
 
-Not completed. The UIR-06 runs on 2026-12-19 received no frames because the desktop session locked and the displays turned off. The method is the one in [UIR-05](../UIR-05/README.md).
+Inconclusive. The method is the one in [UIR-05](../UIR-05/README.md), run in sequence on 2026-12-19 with screen blanking inhibited. A browser was in active use on the same desktop, and the load average rose from 0.65 to above 6. Both builds slowed in bursts. These figures neither clear UIR-06 nor establish a regression.
 
-| Stage | Presented FPS | p95 interval ms | p95 paint ms | Estimated misses |
-|---|---|---|---|---|
-| Before, 4 PV | 60 / 60 / 59.9 | 17.42 / 17.45 / 17.39 | 10.28 / 10.96 / 10.82 | 0 / 0 / 3 |
-| After, 4 PV | not measured | | | |
-| Before, 20 PV | not valid, interrupted after 31 s | | | |
-| After, 20 PV | not measured | | | |
+| Stage | Presented FPS | p95 interval ms | p95 paint ms | Estimated misses | Longest loop gap ms |
+|---|---|---|---|---|---|
+| Before, 4 PV | 60 / 59.93 / 58.63 | 17.5 / 17.52 / 17.67 | 10.39 / 10.13 / 11.54 | 0 / 2 / 39 | 22.27 / 22.27 / 35.31 |
+| After, 4 PV | 52.6 / 52.83 / 58.37 | 33.61 / 33.37 / 20.2 | 15.12 / 18.32 / 12.52 | 223 / 214 / 51 | 62.12 / 113.75 / 28.86 |
+| Before, 20 PV | 41.47 / 55.03 / 51.9 | 35.69 / 32.84 / 33.69 | 24 / 16.93 / 18.1 | 560 / 149 / 244 | 64.57 / 50.28 / 91.78 |
+| After, 20 PV | 44.43 / 51.93 / 43.87 | 34.61 / 33.26 / 34.44 | 22.78 / 19.22 / 23.23 | 469 / 249 / 484 | 66.15 / 59.84 / 171.34 |
 
-An earlier baseline run measured about 30 FPS while other builds were compiling. It was discarded.
+Two earlier attempts were discarded. One overlapped with compilation and the other stopped when the session locked. The comparison needs a repeat on an idle desktop.
 
 ## Checks
 
@@ -30,7 +30,7 @@ An earlier baseline run measured about 30 FPS while other builds were compiling.
 - [x] ./build.sh and RUN_TESTS=1 ./build.sh passed under Xvfb with X11. All six CTest targets passed, including architecture and 319 unit and 159 real GTK cases with zero skips.
 - [x] A [5,002-line burst](../../../audit/2026-12-19-uir06-logs.md) now emits one text-buffer change on an initial load instead of 10,004.
 - [x] The [MSYS2 UCRT64 application build](https://github.com/nguyencongminh090/RANLS/actions/runs/50504233990) passed before extension messages were added to the Engine Log.
-- [ ] Presented FPS before and after, with 4 and 20 lines. See above.
+- [ ] Presented FPS comparison on an idle desktop, with 4 and 20 lines. See above.
 - [ ] Windows test targets remain blocked by [PORT-05](../../../todo/PORT-05-windows-test-target-macro-clashes.md). Speech output and hardware input latency were not measured.
 
 ## Extension messages
