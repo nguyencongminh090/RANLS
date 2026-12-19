@@ -45,5 +45,4 @@ and manual scrolling on live updates. After correcting a first-map timing
 issue, the three widget cases passed 246 assertions per run in six focused
 runs with the default renderer and one with Cairo and fatal GTK criticals.
 The [96-move probe](../fix-log/2026-12-19-uir05-tree.md) measured both
-views before and after. The integration review owns the physical display,
-MSYS2 and screenshot comparisons against UIR-04.
+views before and after. The [integration review](../design/ui-redesign/UIR-05/README.md) records the combined Linux and MSYS2 builds, physical display measurements and screenshot comparisons against UIR-04.
