@@ -166,16 +166,7 @@ Engine Log	Nhật ký engine
 Type command…	Nhập lệnh…
 
 # Engine status
-● OFF	● TẮT
-● STARTING	● ĐANG KHỞI ĐỘNG
-● ON	● BẬT
-● THINKING	● ĐANG NGHĨ
-● STOPPING	● ĐANG DỪNG
-● CRASHED	● BỊ LỖI
-D:	Sâu:
-N:	Nút:
 NPS:	NPS:
-T:	TG:
 Eval:	Đ.giá:
 Best:	Tốt nhất:
 Start Engine	Khởi động engine

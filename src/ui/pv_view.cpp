@@ -88,7 +88,7 @@ struct PVView::Row : Gtk::Box {
         bar.set_fraction(std::clamp(pv.score, 0., 1.));
         depth.set_text("d" + std::to_string(pv.depth) +
                        (pv.selDepth > 0 ? "/" + std::to_string(pv.selDepth) : ""));
-        nodes.set_text(pv.nodes ? analysis_display::compact(pv.nodes) : "—");
+        nodes.set_text(pv.nodes ? "n" + analysis_display::compact(pv.nodes) : "—");
         depth.set_visible(!owner.compact_);
         nodes.set_visible(!owner.compact_);
         std::string chips, full = slot->shared + "  " + depth.get_text().raw();
@@ -166,6 +166,15 @@ void PVView::retranslate()
 void PVView::update(const std::vector<PVLine> &lines, int size, Stone first)
 {
     const auto ranks = analysis_display::ranks(lines);
+    // GTK may defer unbinding a focused row until its next allocation.
+    // Position resets must revoke its board preview synchronously.
+    if (preview_) {
+        const int active = preview_->slot->line.pvIndex;
+        bool present = false;
+        for (const auto &[_, slots] : ranks)
+            if (std::find(slots.begin(), slots.end(), active) != slots.end()) present = true;
+        if (!present) preview_->clear();
+    }
     unsigned pos = 0;
     for (size_t i = 0; i < lines.size(); ++i) {
         const auto &pv = lines[i];

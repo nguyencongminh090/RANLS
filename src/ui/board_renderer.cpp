@@ -580,13 +580,17 @@ void BoardRenderer::drawSearchOverlay(const Cairo::RefPtr<Cairo::Context> &cr)
         text->set_text(value);
         int w, h;
         text->get_pixel_size(w, h);
-        if (w > cellSize_ * 0.96 || h > cellSize_) return false;
+        if (w > cellSize_ * 1.28 || h > cellSize_) return false;
+        cr->save();
+        cr->translate(cx, cy);
+        cr->scale(std::min(1., (cellSize_ - 2.) / std::max(1, w)), 1.);
         cr->set_source_rgba(0.07, 0.08, 0.12, 0.86);
-        cr->rectangle(cx - w / 2. - 1, cy - h / 2., w + 2, h);
+        cr->rectangle(-w / 2. - 1, -h / 2., w + 2, h);
         cr->fill();
         cr->set_source_rgb(1, 1, 1);
-        cr->move_to(cx - w / 2., cy - h / 2.);
+        cr->move_to(-w / 2., -h / 2.);
         text->show_in_cairo_context(cr);
+        cr->restore();
         cr->begin_new_path();
         return true;
     };
@@ -650,9 +654,16 @@ void BoardRenderer::drawSearchOverlay(const Cairo::RefPtr<Cairo::Context> &cr)
         switch (m.kind) {
         case Kind::Tag: {
             drawHeat(cx, cy, strengthOf(m));
+            if (m.isBest) {
+                cr->set_source_rgba(0.03, 0.23, 0.34, 0.96);
+                cr->set_line_width(std::max(1., cellSize_ * 0.05));
+                cr->arc(cx, cy, cellSize_ * 0.47, 0, 2 * std::numbers::pi);
+                cr->stroke();
+            }
             auto it = ranks_.find(m.pos);
             if (it == ranks_.end()) {
-                label(m.label, cx, cy, 0.32);
+                if (!label(m.label, cx, cy, 0.32) && m.label.ends_with(".0%"))
+                    label(m.label.substr(0, m.label.size() - 3) + "%", cx, cy, 0.30);
             } else {
                 const auto rank = analysis_display::rankLabel(it->second, false);
                 // Below two lines of readable type keep the rank. The full
@@ -663,12 +674,6 @@ void BoardRenderer::drawSearchOverlay(const Cairo::RefPtr<Cairo::Context> &cr)
                 } else if (!label(rank, cx, cy, 0.34)) {
                     label(std::to_string(it->second.front()), cx, cy, 0.33);
                 }
-            }
-            if (m.isBest) {
-                cr->set_source_rgba(0.03, 0.23, 0.34, 0.96);
-                cr->set_line_width(std::max(1., cellSize_ * 0.05));
-                cr->arc(cx, cy, cellSize_ * 0.47, 0, 2 * std::numbers::pi);
-                cr->stroke();
             }
             break;
         }
