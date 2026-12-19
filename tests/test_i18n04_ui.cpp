@@ -179,10 +179,19 @@ TEST_CASE("UIR-07 palette keeps the last keyboard selection visible on a short d
     auto *selected = gtk_list_box_get_selected_row(list);
     REQUIRE(selected != nullptr);
     CHECK(gtk_list_box_row_get_index(selected) == 7);
-    GtkAllocation box;
-    gtk_widget_get_allocation(GTK_WIDGET(selected), &box);
-    CHECK(box.y + box.height <= gtk_adjustment_get_value(adjustment)
-                                + gtk_adjustment_get_page_size(adjustment) + 1);
+    graphene_rect_t bounds{};
+    REQUIRE(gtk_widget_compute_bounds(GTK_WIDGET(selected), GTK_WIDGET(list), &bounds));
+    const double bottom = gtk_adjustment_get_value(adjustment) + gtk_adjustment_get_page_size(adjustment);
+    CHECK(bounds.origin.y + bounds.size.height <= bottom + 1);
+    f.palette->setQuery("@ ");
+    pump();
+    REQUIRE(f.palette->resultIds().size() == 8);
+    REQUIRE(gtk_list_box_get_selected_row(list) != nullptr);
+    CHECK(gtk_list_box_row_get_index(gtk_list_box_get_selected_row(list)) == 0);
+    CHECK(gtk_adjustment_get_value(adjustment) == doctest::Approx(0.0));
+    f.palette->moveSelection(7);
+    pump();
+    CHECK(gtk_adjustment_get_value(adjustment) > 0);
     f.palette->moveSelection(-7);
     pump();
     CHECK(gtk_adjustment_get_value(adjustment) == doctest::Approx(0.0));

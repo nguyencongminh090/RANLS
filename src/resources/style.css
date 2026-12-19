@@ -253,7 +253,7 @@ notebook > header > tabs > tab:checked {
     box-shadow: 0 4px 12px alpha(black, 0.18);
 }
 button.log-errors { color: @ranls_error; font-weight: 600; }
- 
+
 /* Dialogs and command search share the workspace palette. */
 .workspace-dialog {
     background-color: @ranls_workspace;

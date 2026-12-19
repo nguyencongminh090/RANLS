@@ -262,7 +262,7 @@ TEST_CASE("UIR-07 board size requires confirmation before discarding a position"
                 return dialog;
         return nullptr;
     };
-    for (auto response : {Gtk::ResponseType::NO, Gtk::ResponseType::YES}) {
+    for (auto response : {Gtk::ResponseType::CANCEL, Gtk::ResponseType::NO, Gtk::ResponseType::YES}) {
         window.lookup_action("board-size")->activate();
         auto *dialog = transient();
         REQUIRE(dialog != nullptr);
@@ -273,6 +273,17 @@ TEST_CASE("UIR-07 board size requires confirmation before discarding a position"
             if (auto *spin = dynamic_cast<Gtk::SpinButton *>(child))
                 size = spin;
         REQUIRE(size != nullptr);
+        if (response == Gtk::ResponseType::CANCEL) {
+            size->set_value(5);
+            CHECK(size->get_value_as_int() == 5);
+            auto *cancel = dynamic_cast<Gtk::Button *>(box->get_last_child()->get_first_child());
+            REQUIRE(cancel != nullptr);
+            g_signal_emit_by_name(cancel->gobj(), "clicked");
+            CHECK(transient() == nullptr);
+            CHECK(probe.gs().boardSize() == original);
+            CHECK(probe.gs().history().moveCount() == 1);
+            continue;
+        }
         size->set_value(22);
         auto *apply = dynamic_cast<Gtk::Button *>(box->get_last_child()->get_last_child());
         REQUIRE(apply != nullptr);
