@@ -17,13 +17,13 @@
 | UIR-02 | Coordinate motion and reduced motion | UIR-01 | — | ✅ Done into feat/ui-redesign ([PR #75](https://github.com/nguyencongminh090/RANLS/pull/75), `cd51e4a`) |
 | UIR-03 | Adapt the workspace and remember layout | UIR-02 | — | ✅ Done into feat/ui-redesign ([PR #76](https://github.com/nguyencongminh090/RANLS/pull/76), `ef11ee4`) |
 | UIR-04 | Present engine states and live candidate lines | UIR-03 | — | ✅ Done into feat/ui-redesign ([PR #77](https://github.com/nguyencongminh090/RANLS/pull/77), `6bfaab0`) |
-| UIR-05 | Keep the selected branch visible across views | UIR-04 | — | Active |
+| UIR-05 | Keep the selected branch visible across views | UIR-04 | — | ✅ Done into feat/ui-redesign ([PR #78](https://github.com/nguyencongminh090/RANLS/pull/78), `e5096d4`) |
 
 On 2026-12-13 the approved workspace design entered implementation. UIR-01 starts the theme work on feat/ui-redesign. UIR-02 through UIR-08 follow in order.
 
 Points have yet to be estimated.
 
-Projects board sync for UX-10 and UIR-02 through UIR-04 is deferred to sprint close because the GitHub token lacks Projects access.
+Projects board sync for UX-10 and UIR-02 through UIR-05 is deferred to sprint close because the GitHub token lacks Projects access.
 
 **Lessons carried in from Sprint 27**
 
