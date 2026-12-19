@@ -34,5 +34,5 @@ index. All the captures here use an initialized search index.
 - [x] I18N-04 and UIR-07 verify live Vietnamese titles, stable result IDs, the selected row bounds, a fresh query and focus return.
 - [x] UX-09 and UIR-07 check path validation, Apply with an invalid path and the restart hint on a different tab.
 - [x] I18N-07 checks translated Yes and No. UIR-07 covers entering 5 and cancelling, retaining a 15×15 game after declining a change, then confirming a new 22×22 board.
-- [x] RDB-02 and RDB-03 exercise legacy input, a branched Renju archive and stored node analysis. The test uses the archive API and checks MainWindow action registration. Native OS file pickers were left unchanged and were not driven.
+- [x] RDB-02 and RDB-03 exercise legacy input, a branched Renju archive and stored node analysis. The test uses the archive API and checks MainWindow action registration. A [separate GTK picker check](../README.md#gtk-file-picker) saved and reopened a branched game and loaded legacy input.
 - [x] UI-03, UI-17 and UX-07 cover Standard overlines, Renju forbidden points and concurrent engine, database and variation marks. UIR-02 covers reduced motion.

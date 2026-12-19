@@ -42,4 +42,4 @@ check, 319 unit cases and 163 GTK cases with zero skips. See the
 [dialog comparisons and capability checks](../design/ui-redesign/UIR-07/dialogs/README.md)
 and [workspace, Windows and frame evidence](../design/ui-redesign/UIR-07/README.md).
 Native file pickers remain unchanged. Legacy and branched files were
-exercised through the archive code.
+exercised through the archive code and the GTK file picker.
