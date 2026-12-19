@@ -26,6 +26,7 @@ public:
     void setReducedMotion(bool reduced) { clock_.setReduced(reduced); }
 
 private:
+    friend struct RanlsUir05Probe;
     friend struct RanlsUir02Probe;  // widget tests
     motion::Curve halo_;
     motion::Clock clock_;

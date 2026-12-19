@@ -24,7 +24,7 @@ Prefix legend: `UIR` analysis workspace redesign · `RT` realtime pipeline · `S
 ## Active
 
 - ✅ **UIR-01.** Unify GTK and Cairo theme roles. [Model: Sonnet 5] [Owner: Codex] — [detail](docs/todo/UIR-01-theme.md) · [instruction](docs/instruction/UIR-01-theme.md)
-- **UIR-05.** Keep the selected branch visible across views. [Model: Sonnet 5] [Owner: Codex] — [detail](docs/todo/UIR-05-tree.md) · [instruction](docs/instruction/UIR-05-tree.md)
+- ✅ **UIR-05.** Keep the selected branch visible across views. [Model: Sonnet 5] [Owner: Codex] — [detail](docs/todo/UIR-05-tree.md) · [instruction](docs/instruction/UIR-05-tree.md)
 
 ## Backlog
 

@@ -306,3 +306,7 @@ Analyze again	Phân tích lại
 Failed to start engine	Không thể khởi động máy
 Reported nodes may include the entire search.	Số nút có thể bao gồm toàn bộ quá trình tìm kiếm.
 Analyze again starts a new search.	Phân tích lại sẽ bắt đầu lượt tìm kiếm mới.
+Line	Nhánh
+Fork · %d lines	Rẽ nhánh · %d nhánh
+Alternate to %d. %s	Thay cho %d. %s
+Selected	Đã chọn

@@ -38,6 +38,7 @@ public:
     Gtk::Paned &split() { return graphTreePaned_; }
 
 private:
+    friend struct RanlsUir05Probe;
     friend struct RanlsUir02Probe;  // widget tests
     void connectSignals();
     void revealBanner(bool show);
@@ -53,8 +54,6 @@ private:
     Gtk::Revealer crashBannerRevealer_;
     Gtk::Label    crashBannerLabel_;
     Gtk::Button  *dismissBtn_ = nullptr;
-    Gtk::Label   *tabVisual_  = nullptr;
-    Gtk::Label   *tabTable_   = nullptr;
     WinGraphView     winGraph_;
     PVView           pvView_;
     TreeNodeView     treeNodeView_;
@@ -65,6 +64,8 @@ private:
     bool narrow_ = false;
     bool wide_ = false;
     Gtk::Paned       graphTreePaned_;   // WinGraph+PV | TreeViews split
-    Gtk::Notebook    treeNotebook_;     // Tab: Visual | Table
+    Gtk::Box         treeBox_{Gtk::Orientation::VERTICAL};
+    Gtk::Stack       treePages_;
+    Gtk::StackSwitcher treeSwitcher_;
     motion::Clock    bannerClock_;
 };

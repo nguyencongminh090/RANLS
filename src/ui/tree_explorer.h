@@ -1,12 +1,11 @@
 #pragma once
 
 #include "model/variation_tree.h"
-#include "empty_state.h"
 
 #include <gtkmm.h>
 
 /// Hierarchical tree explorer using Gtk::ColumnView.
-/// Visualizes GameState::VariationTree with Move | Eval | Nodes | Depth columns.
+/// Visualizes GameState::VariationTree with Move | Eval | Nodes | Depth | Line columns.
 class TreeExplorer : public Gtk::ScrolledWindow {
 public:
     TreeExplorer();
@@ -21,9 +20,11 @@ public:
     sigc::signal<void(std::vector<Coord>)> signal_node_selected;
 
 private:
+    friend struct RanlsUir05Probe;
+    void revealCurrent();
     // Data model for ColumnView.
     struct RowData : public Glib::Object {
-        std::string         noStr;
+        std::string         noStr, line;
         std::string         moveStr;
         std::string         evalStr;
         std::string         nodesStr;
@@ -54,11 +55,7 @@ private:
     Glib::RefPtr<Gio::ListStore<RowData>>     store_;
     Glib::RefPtr<Gtk::SingleSelection>        selection_;
 
-    /// UI-08: thin passthrough wrapper around columnView_ (UX-01 used it to
-    /// show an idle-state placeholder message; that text was removed — an
-    /// empty move list now renders clean).
-    EmptyStateOverlay overlay_{""};
-
+    guint revealTick_ = 0;
     /// Guards selection_->set_selected() calls made by update() itself (to
     /// reflect the current position) from being mistaken for a user click and
     /// re-emitted as signal_node_selected, which would re-trigger gotoPath.

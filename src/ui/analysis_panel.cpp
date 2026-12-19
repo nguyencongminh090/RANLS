@@ -74,21 +74,21 @@ AnalysisPanel::AnalysisPanel(GameState &gameState)
     upperBox_.append(winGraph_);
     upperBox_.append(pvView_);
 
-    // ── Lower section: Tree views in a Notebook (Visual | Table) ────────────
-    // The two tabs show different datasets (UI-02), so the labels say which:
-    // Visual is the whole variation tree (all branches); Table is only the
-    // current line (moves from game start to the current position).
-    tabVisual_ = Gtk::make_managed<Gtk::Label>();
-    tabTable_  = Gtk::make_managed<Gtk::Label>();
-    treeNotebook_.append_page(treeNodeView_, *tabVisual_);
-    treeNotebook_.append_page(treeExplorer_, *tabTable_);
-    treeNotebook_.add_css_class("bottom-panel");
+    treePages_.add(treeNodeView_, "visual", i18n::tr("Visual (All Branches)"));
+    treePages_.add(treeExplorer_, "table", i18n::tr("Table (Current Line)"));
+    treePages_.set_transition_type(Gtk::StackTransitionType::CROSSFADE);
+    treePages_.set_transition_duration(motion::pageChange.milliseconds);
+    treeSwitcher_.set_stack(treePages_);
+    treeSwitcher_.set_halign(Gtk::Align::CENTER);
+    treeBox_.append(treeSwitcher_);
+    treeBox_.append(treePages_);
+    treeBox_.add_css_class("bottom-panel");
     retranslate();
 
     // ── Vertical Paned: upper | lower ───────────────────────────────────────
     graphTreePaned_.set_orientation(Gtk::Orientation::VERTICAL);
     graphTreePaned_.set_start_child(upperBox_);
-    graphTreePaned_.set_end_child(treeNotebook_);
+    graphTreePaned_.set_end_child(treeBox_);
     graphTreePaned_.set_resize_start_child(true);
     graphTreePaned_.set_shrink_start_child(false);
     graphTreePaned_.set_resize_end_child(true);
@@ -106,18 +106,20 @@ void AnalysisPanel::retranslate()
 {
     if (narrow_) {
         pages_.get_page(upperBox_)->set_title(i18n::tr("Analysis"));
-        pages_.get_page(treeNotebook_)->set_title(i18n::tr("Tree"));
+        pages_.get_page(treeBox_)->set_title(i18n::tr("Tree"));
     }
     dismissBtn_->set_label(i18n::tr("Dismiss"));
-    tabVisual_->set_text(i18n::tr("Visual (All Branches)"));
-    tabVisual_->set_tooltip_text(i18n::tr("Shows the full variation tree, including all explored branches."));
-    tabTable_->set_text(i18n::tr("Table (Current Line)"));
-    tabTable_->set_tooltip_text(
+    treePages_.get_page(treeNodeView_)->set_title(i18n::tr("Visual (All Branches)"));
+    treeNodeView_.set_tooltip_text(i18n::tr("Shows the full variation tree, including all explored branches."));
+    treePages_.get_page(treeExplorer_)->set_title(i18n::tr("Table (Current Line)"));
+    treeExplorer_.set_tooltip_text(
         i18n::tr("Shows only the current line: moves from the game start to the current position."));
     engineStatus_.retranslate();
     pvView_.retranslate();
     winGraph_.queue_draw();
     treeExplorer_.retranslate();
+    treeExplorer_.update(gameState_.history(), gameState_.tree(), gameState_.boardSize());
+    treeNodeView_.update(gameState_.tree().root(), gameState_.currentPath(), gameState_.boardSize());
 }
 
 void AnalysisPanel::connectSignals()
@@ -132,12 +134,11 @@ void AnalysisPanel::connectSignals()
                           gameState_.viewConfig().winGraphMode);
     });
 
-    // Tree updates → refresh both tree views.
+    // Analysis ticks only change table metrics. All structural changes,
+    // including archive load, emit board_changed and rebuild the geometry.
     gameState_.signal_tree_updated.connect([this]() {
         // Table shows history of moves up to the current position.
         treeExplorer_.update(gameState_.history(), gameState_.tree(), gameState_.boardSize());
-        // Visual tab shows entire tree.
-        treeNodeView_.update(gameState_.tree().root(), gameState_.currentPath());
     });
 
     // Board changes → update the WinGraph highlight and tree path.
@@ -164,7 +165,7 @@ void AnalysisPanel::connectSignals()
                           gameState_.viewConfig().winGraphMode);
         // Update Table with the new position's history
         treeExplorer_.update(gameState_.history(), gameState_.tree(), gameState_.boardSize());
-        treeNodeView_.update(gameState_.tree().root(), gameState_.currentPath());
+        treeNodeView_.update(gameState_.tree().root(), gameState_.currentPath(), gameState_.boardSize());
     });
 
     gameState_.signal_config_changed.connect([this]() {
@@ -187,7 +188,8 @@ void AnalysisPanel::connectSignals()
     // Table row selection -> jump to that position (UI-02: parity with the
     // Visual tab's click-to-jump).
     treeExplorer_.signal_node_selected.connect([this](std::vector<Coord> path) {
-        gameState_.gotoPath(path);
+        if (!gameState_.gotoPath(path))
+            treeExplorer_.update(gameState_.history(), gameState_.tree(), gameState_.boardSize());
     });
 }
 
@@ -196,6 +198,8 @@ void AnalysisPanel::setReducedMotion(bool reduced)
     pages_.set_transition_type(reduced ? Gtk::StackTransitionType::NONE
                                        : Gtk::StackTransitionType::CROSSFADE);
     engineStatus_.setReducedMotion(reduced);
+    treePages_.set_transition_type(pages_.get_transition_type());
+    treeNodeView_.setReducedMotion(reduced);
     bannerClock_.setReduced(reduced);
     winGraph_.setReducedMotion(reduced);
 }
@@ -251,12 +255,12 @@ void AnalysisPanel::setLayout(bool narrow, bool wide)
         graphTreePaned_.unset_start_child();
         graphTreePaned_.unset_end_child();
         pages_.add(upperBox_, "analysis", i18n::tr("Analysis"));
-        pages_.add(treeNotebook_, "tree", i18n::tr("Tree"));
+        pages_.add(treeBox_, "tree", i18n::tr("Tree"));
     } else {
         pages_.remove(upperBox_);
-        pages_.remove(treeNotebook_);
+        pages_.remove(treeBox_);
         graphTreePaned_.set_start_child(upperBox_);
-        graphTreePaned_.set_end_child(treeNotebook_);
+        graphTreePaned_.set_end_child(treeBox_);
     }
     graphTreePaned_.set_visible(!narrow);
     switcher_.set_visible(narrow);

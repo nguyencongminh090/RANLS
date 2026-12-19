@@ -1,4 +1,5 @@
 #include "tree_explorer.h"
+#include "tree_labels.h"
 
 #include "i18n/i18n.h"
 #include "model/move_history.h"
@@ -8,12 +9,6 @@
 #include <cmath>
 #include <iomanip>
 #include <sstream>
-
-static std::string coordStr(Coord c, int boardSize)
-{
-    if (!c.isValid(boardSize)) return "-";
-    return std::string(1, 'A' + c.x) + std::to_string(boardSize - c.y);
-}
 
 static std::string formatNodes(int64_t n)
 {
@@ -39,10 +34,13 @@ TreeExplorer::TreeExplorer()
 
     // ── Column factories ────────────────────────────────────────────────────
     auto makeColumn = [this](const char *title,
-                             const std::function<std::string(const Glib::RefPtr<RowData>&)> &getter) {
+                             const std::function<std::string(const Glib::RefPtr<RowData>&)> &getter,
+                             bool expand = false) {
         auto factory = Gtk::SignalListItemFactory::create();
-        factory->signal_setup().connect([](const Glib::RefPtr<Gtk::ListItem> &item) {
-            item->set_child(*Gtk::make_managed<Gtk::Label>());
+        factory->signal_setup().connect([expand](const Glib::RefPtr<Gtk::ListItem> &item) {
+            auto *label = Gtk::make_managed<Gtk::Label>();
+            if (expand) label->set_xalign(0);
+            item->set_child(*label);
         });
         factory->signal_bind().connect([getter](const Glib::RefPtr<Gtk::ListItem> &item) {
             auto *label = dynamic_cast<Gtk::Label*>(item->get_child());
@@ -59,6 +57,7 @@ TreeExplorer::TreeExplorer()
         });
         auto col = Gtk::ColumnViewColumn::create(title, factory);
         col->set_resizable(true);
+        col->set_expand(expand);
         columnView_.append_column(col);
         columns_.push_back(col);
     };
@@ -68,6 +67,7 @@ TreeExplorer::TreeExplorer()
     makeColumn("", [](const Glib::RefPtr<RowData> &r) { return r->evalStr; });
     makeColumn("", [](const Glib::RefPtr<RowData> &r) { return r->nodesStr; });
     makeColumn("", [](const Glib::RefPtr<RowData> &r) { return r->depthStr; });
+    makeColumn("", [](const Glib::RefPtr<RowData> &r) { return r->line; }, true);
     retranslate();
 
     // Selecting a row (click or keyboard) jumps to that position — same target
@@ -80,17 +80,39 @@ TreeExplorer::TreeExplorer()
                 signal_node_selected.emit(row->path);
         });
 
-    overlay_.setContent(columnView_);
-    overlay_.setEmpty(true);  // No rows yet at construction.
-    set_child(overlay_);
+    // A direct scrollable child keeps column headers fixed on deep paths.
+    set_child(columnView_);
+    signal_map().connect(sigc::mem_fun(*this, &TreeExplorer::revealCurrent));
+    signal_unmap().connect([this] {
+        if (revealTick_) remove_tick_callback(revealTick_);
+        revealTick_ = 0;
+    });
+}
+
+void TreeExplorer::revealCurrent()
+{
+    if (!get_mapped() || !store_->get_n_items()) return;
+    // The stack can map this page before ColumnView knows its scroll range.
+    // Wait for one allocation. An idle callback can precede that allocation.
+    if (revealTick_) remove_tick_callback(revealTick_);
+    revealTick_ = add_tick_callback([this, allocated = false](const auto &) mutable {
+        if (!allocated) {
+            allocated = true;
+            return true;
+        }
+        revealTick_ = 0;
+        auto adj = get_vadjustment();
+        adj->set_value(adj->get_upper());
+        return false;
+    });
 }
 
 // I18N-02: column titles follow the UI language.
 void TreeExplorer::retranslate()
 {
     const std::string titles[] = {i18n::tr("No."), i18n::tr("Move"), i18n::tr("Eval"), i18n::tr("Nodes"),
-                                  i18n::tr("Depth")};
-    for (size_t i = 0; i < columns_.size() && i < 5; ++i)
+                                  i18n::tr("Depth"), i18n::tr("Line")};
+    for (size_t i = 0; i < columns_.size() && i < std::size(titles); ++i)
         columns_[i]->set_title(titles[i]);
 }
 
@@ -124,7 +146,7 @@ void TreeExplorer::update(const MoveHistory &history, const VariationTree &tree,
         node = nextNode;
 
         std::string noStr   = std::to_string(i + 1) + ".";
-        std::string moveStr = coordStr(playedMove, boardSize);
+        std::string moveStr = tree_labels::coordinate(playedMove, boardSize);
         std::string evalStr = "-";
         std::string nodesStr = "-";
         std::string depthStr = "-";
@@ -149,18 +171,24 @@ void TreeExplorer::update(const MoveHistory &history, const VariationTree &tree,
         bool isCurrent = isCurrentHistoryRow(i, count);
 
         newRows.push_back(RowData::create(
-            noStr,
+            isCurrent ? "▶ " + noStr : noStr,
             moveStr,
             evalStr,
             nodesStr,
             depthStr,
             currentPath,
             isCurrent));
+        if (node) newRows.back()->line = tree_labels::line(*node, i + 1, boardSize);
     }
 
     guint oldSize = store_->get_n_items();
     guint newSize = static_cast<guint>(newRows.size());
     guint common  = std::min(oldSize, newSize);
+
+    const bool moved = oldSize != newSize ||
+        (newSize && store_->get_item(newSize - 1)->path != currentPath);
+    // SingleSelection can change synchronously during a splice.
+    inUpdate_ = true;
 
     // Replace only rows whose data actually differs (e.g. eval/nodes/depth
     // refreshed for the last row on the path) — leaves untouched rows'
@@ -169,6 +197,7 @@ void TreeExplorer::update(const MoveHistory &history, const VariationTree &tree,
         auto existing = store_->get_item(i);
         const auto &fresh = newRows[i];
         bool same = existing
+            && existing->line == fresh->line
             && existing->noStr == fresh->noStr
             && existing->moveStr == fresh->moveStr
             && existing->evalStr == fresh->evalStr
@@ -191,14 +220,11 @@ void TreeExplorer::update(const MoveHistory &history, const VariationTree &tree,
     // Reflect the current position in the selection model too, without
     // re-emitting signal_node_selected (that would re-trigger gotoPath and
     // fight whatever caused this update in the first place).
-    inUpdate_ = true;
     if (count > 0)
         selection_->set_selected(static_cast<guint>(count - 1));
     else
         selection_->unselect_all();
     inUpdate_ = false;
 
-    // UX-01: reacts to whatever cleared the history back to empty (New
-    // Game/undo via STATE-01, or simply nothing played yet).
-    overlay_.setEmpty(newSize == 0);
+    if (moved) revealCurrent();
 }
