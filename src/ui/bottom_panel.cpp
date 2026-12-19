@@ -684,32 +684,30 @@ bool BottomPanel::flushPending()
 
     // Route every queued line through the bounded model first so it is the
     // single source of truth for how many lines are dropped.
-    std::size_t totalDropped = 0;
-    for (const auto &line : toApply)
-        totalDropped += engineLogModel_.push(line);
+    const auto previousErrors = retainedErrors();
+    const auto previousSize = engineLogModel_.size();
+    for (auto &line : toApply)
+        engineLogModel_.push(std::move(line));
+
+    // Only insert survivors, even when one burst exceeds the cap. Separate
+    // logical rows by index so a blank first payload still gets a gutter row.
+    const auto &lines = engineLogModel_.lines();
+    const auto kept = lines.size() - std::min(lines.size(), toApply.size());
+    std::string payload;
+    for (auto i = kept; i < lines.size(); ++i) {
+        if (i) payload += '\n';
+        payload += logLineClipboardText(lines[i]);
+    }
 
     auto buf = engineLogView_.get_buffer();
     buf->begin_user_action();
-
-    for (const auto &line : toApply) {
-        if (buf->get_char_count() > 0)
-            buf->insert(buf->end(), "\n");
-        // Payload only — the SEND/MESSAGE/… tag is painted in the gutter
-        // (drawGutter), never inserted here, so copying selected rows yields
-        // the raw engine text with no prefixes (UI-05).
-        buf->insert(buf->end(), logLineClipboardText(line));
-    }
-
-    // Trim the buffer to match the model's cap: drop exactly as many lines
-    // from the front as the model dropped, so the two never disagree.
-    if (totalDropped > 0) {
-        auto cut = buf->begin();
-        for (std::size_t i = 0; i < totalDropped && cut != buf->end(); ++i)
-            cut.forward_line();
+    if (kept < previousSize) {
+        auto cut = kept ? buf->get_iter_at_line(previousSize - kept) : buf->end();
         buf->erase(buf->begin(), cut);
     }
-
+    buf->insert(buf->end(), payload);
     buf->end_user_action();
+    if (previousErrors != retainedErrors()) signal_errors_changed.emit();
 
     if (wantStick) {
         scrollEngineLogToBottom();  // clears programmaticScroll_ on its idle
@@ -786,7 +784,9 @@ void BottomPanel::retranslate()
 void BottomPanel::clearEngineLog()
 {
     pendingAppend_.clear();
+    const bool hadErrors = retainedErrors() != 0;
     engineLogModel_.clear();
+    if (hadErrors) signal_errors_changed.emit();
     engineLogView_.get_buffer()->set_text("");
     // UI-10: an empty log is trivially "at the bottom" — resume stickiness so
     // the next analysis run follows its output from the first line.

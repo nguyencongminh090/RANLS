@@ -8,6 +8,7 @@
 #include "ui/board_view.h"
 #include "ui/ui_preferences.h"
 #include "ui/workspace_pane.h"
+#include "ui/notice.h"
 #include "ui/analysis_panel.h"
 #include "ui/bottom_panel.h"
 #include "command/command_dispatcher.h"
@@ -38,6 +39,7 @@ public:
 
 private:
     friend struct RanlsUir03Probe;
+    friend struct RanlsUir06Probe;
     friend struct RanlsUir04Probe;
     friend struct RanlsI18n02Probe;  // test seam: menu model / header texts
     // ANLZ-05: the widget-level regression test drives the auto-move /
@@ -151,6 +153,7 @@ private:
     void onToggleSearchOverlay(bool active);
     /// UI-22: show/hide the right analysis panel / bottom log panel.
     void setReducedMotion(bool reduced);
+    void updateLogLabels();
     void onToggleAnalysisPanel(bool show);
     void onToggleBottomPanel(bool show);
     void onToggleSearchWinrate(bool active);
@@ -242,6 +245,7 @@ private:
     Gtk::MenuButton more_;
     Gtk::Popover morePopover_;
     Gtk::Overlay workspace_, analysisArea_;
+    Notice notice_;
     Gtk::ScrolledWindow analysisScroll_;
     Gtk::Label caption_;
     Gtk::Button rail_, collapse_, dismiss_;
