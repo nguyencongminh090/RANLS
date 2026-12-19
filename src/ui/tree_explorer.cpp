@@ -34,10 +34,13 @@ TreeExplorer::TreeExplorer()
 
     // ── Column factories ────────────────────────────────────────────────────
     auto makeColumn = [this](const char *title,
-                             const std::function<std::string(const Glib::RefPtr<RowData>&)> &getter) {
+                             const std::function<std::string(const Glib::RefPtr<RowData>&)> &getter,
+                             bool expand = false) {
         auto factory = Gtk::SignalListItemFactory::create();
-        factory->signal_setup().connect([](const Glib::RefPtr<Gtk::ListItem> &item) {
-            item->set_child(*Gtk::make_managed<Gtk::Label>());
+        factory->signal_setup().connect([expand](const Glib::RefPtr<Gtk::ListItem> &item) {
+            auto *label = Gtk::make_managed<Gtk::Label>();
+            if (expand) label->set_xalign(0);
+            item->set_child(*label);
         });
         factory->signal_bind().connect([getter](const Glib::RefPtr<Gtk::ListItem> &item) {
             auto *label = dynamic_cast<Gtk::Label*>(item->get_child());
@@ -54,6 +57,7 @@ TreeExplorer::TreeExplorer()
         });
         auto col = Gtk::ColumnViewColumn::create(title, factory);
         col->set_resizable(true);
+        col->set_expand(expand);
         columnView_.append_column(col);
         columns_.push_back(col);
     };
@@ -63,7 +67,7 @@ TreeExplorer::TreeExplorer()
     makeColumn("", [](const Glib::RefPtr<RowData> &r) { return r->evalStr; });
     makeColumn("", [](const Glib::RefPtr<RowData> &r) { return r->nodesStr; });
     makeColumn("", [](const Glib::RefPtr<RowData> &r) { return r->depthStr; });
-    makeColumn("", [](const Glib::RefPtr<RowData> &r) { return r->line; });
+    makeColumn("", [](const Glib::RefPtr<RowData> &r) { return r->line; }, true);
     retranslate();
 
     // Selecting a row (click or keyboard) jumps to that position — same target

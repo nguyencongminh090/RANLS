@@ -112,6 +112,7 @@ struct RanlsUir05Probe {
         panel.treePages_.set_visible_child("table");
         settle();
         CHECK(table.get_mapped());
+        CHECK(table.columns_.back()->get_expand());
         CHECK(table.columns_.back()->get_title() == "Nhánh");
         CHECK(table.store_->get_item(0)->line == "Rẽ nhánh · 2 nhánh");
         CHECK(table.store_->get_item(1)->line == "Thay cho 2. I9");

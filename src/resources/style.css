@@ -191,6 +191,7 @@ columnview header {
     padding: 4px 8px;
 }
 columnview row { padding: 4px 8px; }
+.tree-explorer columnview header, .tree-explorer columnview row { padding: 4px 0; }
 .tree-explorer row:selected {
     color: @ranls_ink;
     background: @ranls_selected;
