@@ -253,3 +253,45 @@ notebook > header > tabs > tab:checked {
     box-shadow: 0 4px 12px alpha(black, 0.18);
 }
 button.log-errors { color: @ranls_error; font-weight: 600; }
+
+/* Dialogs and command search share the workspace palette. */
+.workspace-dialog {
+    background-color: @ranls_workspace;
+    color: @ranls_ink;
+}
+.workspace-dialog notebook, .about-info, .apply-hint {
+    background-color: @ranls_surface;
+    border: 1px solid @ranls_line;
+    border-radius: 8px;
+}
+.workspace-dialog notebook > header { background-color: @ranls_workspace; }
+.workspace-dialog tab:checked { color: @ranls_accent; }
+.workspace-dialog .field-heading, .palette-list .field-heading { font-weight: 600; }
+.workspace-dialog .path-status { color: @ranls_ready; }
+.workspace-dialog .path-status.error { color: @ranls_error; }
+.apply-hint {
+    padding: 8px 12px;
+    background-color: @ranls_wash;
+}
+.about-info { padding: 12px; }
+.palette-popover > contents, .palette-list {
+    color: @ranls_ink;
+    background-color: @ranls_surface;
+}
+.palette-list row { border-radius: 6px; }
+.palette-list row:hover { background-color: @ranls_wash; }
+.palette-list row:selected {
+    background-color: @ranls_selected;
+    color: @ranls_ink;
+}
+.palette-list .dim-label, .palette-kind {
+    color: @ranls_muted;
+    opacity: 1;
+    font-size: 0.92em;
+}
+.palette-shortcut {
+    padding: 2px 6px;
+    background-color: @ranls_workspace;
+    border: 1px solid @ranls_line;
+    border-radius: 4px;
+}

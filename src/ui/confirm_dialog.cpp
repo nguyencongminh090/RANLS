@@ -12,9 +12,10 @@ Gtk::MessageDialog *makeDiscardConfirmDialog(Gtk::Window &parent, const Glib::us
         Gtk::MessageType::WARNING,
         Gtk::ButtonsType::NONE,
         /*modal=*/true);
+    dialog->add_css_class("workspace-dialog");
     // No left of Yes, matching GTK's own YES_NO order. Deliberately no default response.
     dialog->add_button(i18n::tr("No"), Gtk::ResponseType::NO);
-    dialog->add_button(i18n::tr("Yes"), Gtk::ResponseType::YES);
+    dialog->add_button(i18n::tr("Yes"), Gtk::ResponseType::YES)->add_css_class("destructive-action");
     dialog->set_secondary_text(i18n::tr("This cannot be undone."));
     return dialog;
 }
