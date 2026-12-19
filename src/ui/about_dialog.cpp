@@ -26,7 +26,6 @@ Gtk::Label *makeKeyLabel(const Glib::ustring &text)
 Gtk::Label *makeValueLabel(const Glib::ustring &text, bool markup = false)
 {
     auto *lbl = Gtk::make_managed<Gtk::Label>();
-    lbl->set_halign(Gtk::Align::START);
     lbl->set_xalign(0.0f);
     lbl->set_wrap(true);
     lbl->set_wrap_mode(Pango::WrapMode::WORD_CHAR);
@@ -74,11 +73,11 @@ AboutDialog::AboutDialog(Gtk::Window &parent)
     set_transient_for(parent);
     set_modal(true);
     set_resizable(true);
-    set_default_size(560, 480);
+    set_default_size(560, 520);
     add_css_class("workspace-dialog");
 
-    auto *outer = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::VERTICAL, 16);
-    outer->set_margin(20);
+    auto *outer = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::VERTICAL, 8);
+    outer->set_margin(12);
     set_child(*outer);
 
     // ── Two-pane row: icon on the left, info column on the right ──────────
@@ -139,7 +138,9 @@ AboutDialog::AboutDialog(Gtk::Window &parent)
         int r = 0;
         auto addRow = [&](const Glib::ustring &k, const Glib::ustring &v) {
             grid->attach(*makeKeyLabel(k), 0, r);
-            grid->attach(*makeValueLabel(v), 1, r);
+            auto *value = makeValueLabel(v);
+            value->set_wrap(false);
+            grid->attach(*value, 1, r);
             ++r;
         };
         addRow("GTK", Glib::ustring::format(GTK_MAJOR_VERSION, '.', GTK_MINOR_VERSION,
