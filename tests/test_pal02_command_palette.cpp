@@ -244,3 +244,47 @@ TEST_CASE("PAL-04 palette: scope prefixes filter by kind, the chip and empty sta
     for (const char *p : {"!  commands", ">  actions", "@  settings"})
         CHECK(hint.find(p) != std::string::npos);
 }
+
+TEST_CASE("UIR-07 board size requires confirmation before discarding a position")
+{
+    if (!gtkReady()) { MESSAGE("no display: skipped"); return; }
+    std::remove(SettingsStorage::settingsFilePath().string().c_str());
+    MainWindow window;
+    window.present();
+    pump(200);
+    RanlsPal02Probe probe{window};
+    REQUIRE(probe.gs().makeMove({2, 2}));
+    const int original = probe.gs().boardSize();
+    auto transient = [&]() -> Gtk::Window * {
+        pump();
+        for (auto *dialog : Gtk::Window::list_toplevels())
+            if (dialog->get_transient_for() == &window && dialog->get_visible())
+                return dialog;
+        return nullptr;
+    };
+    for (auto response : {Gtk::ResponseType::NO, Gtk::ResponseType::YES}) {
+        window.lookup_action("board-size")->activate();
+        auto *dialog = transient();
+        REQUIRE(dialog != nullptr);
+        auto *box = dialog->get_child();
+        REQUIRE(box != nullptr);
+        Gtk::SpinButton *size = nullptr;
+        for (auto *child = box->get_first_child(); child; child = child->get_next_sibling())
+            if (auto *spin = dynamic_cast<Gtk::SpinButton *>(child))
+                size = spin;
+        REQUIRE(size != nullptr);
+        size->set_value(22);
+        auto *apply = dynamic_cast<Gtk::Button *>(box->get_last_child()->get_last_child());
+        REQUIRE(apply != nullptr);
+        g_signal_emit_by_name(apply->gobj(), "clicked");
+        auto *confirm = dynamic_cast<Gtk::MessageDialog *>(transient());
+        REQUIRE(confirm != nullptr);
+        CHECK(probe.gs().boardSize() == original);
+        CHECK(probe.gs().history().moveCount() == 1);
+        confirm->response(static_cast<int>(response));
+        pump();
+    }
+    CHECK(probe.gs().boardSize() == 22);
+    CHECK(probe.gs().history().moveCount() == 0);
+    std::remove(SettingsStorage::settingsFilePath().string().c_str());
+}

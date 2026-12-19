@@ -128,3 +128,63 @@ TEST_CASE("I18N-04 palette: the same query returns the same ids in the same orde
     }
     CHECK_FALSE(f.run("vi", "cài đặt").first.empty());
 }
+
+TEST_CASE("UIR-07 open palette refreshes titles and restores keyboard focus on close")
+{
+    if (!gtkReady()) { MESSAGE("no display: skipped"); return; }
+    Fixture f;
+    auto *opener = Gtk::make_managed<Gtk::Button>("Open");
+    f.root.append(*opener);
+    f.win.set_default_size(420, 320);
+    pump();
+    REQUIRE(opener->grab_focus());
+    auto [ids, titles] = f.run("en", "settings");
+    REQUIRE_FALSE(ids.empty());
+    CHECK(titles.front() == "Settings");
+    i18n::setLanguage("vi");
+    f.palette->retranslate();
+    REQUIRE(f.palette->resultIds() == ids);
+    CHECK(f.palette->resultTitles().front() == "Cài đặt");
+    f.palette->close();
+    pump();
+    CHECK(f.win.get_focus() == opener);
+}
+
+TEST_CASE("UIR-07 palette keeps the last keyboard selection visible on a short display")
+{
+    if (!gtkReady()) { MESSAGE("no display: skipped"); return; }
+    Fixture f;
+    f.win.set_default_size(420, 320);
+    pump();
+    const auto [ids, titles] = f.run("vi", "@");
+    REQUIRE(ids.size() == 8);
+    pump(150);
+
+    // Inspect the actual viewport rather than relying on the selected index.
+    auto findList = [](auto &&find, GtkWidget *widget) -> GtkListBox * {
+        if (GTK_IS_LIST_BOX(widget)) return GTK_LIST_BOX(widget);
+        for (auto *c = gtk_widget_get_first_child(widget); c; c = gtk_widget_get_next_sibling(c))
+            if (auto *list = find(find, c)) return list;
+        return nullptr;
+    };
+    auto *list = findList(findList, GTK_WIDGET(f.root.gobj()));
+    REQUIRE(list != nullptr);
+    auto *scroller = gtk_widget_get_ancestor(GTK_WIDGET(list), GTK_TYPE_SCROLLED_WINDOW);
+    REQUIRE(scroller != nullptr);
+    auto *adjustment = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(scroller));
+    REQUIRE(gtk_adjustment_get_upper(adjustment) > gtk_adjustment_get_page_size(adjustment));
+    for (int i = 0; i < 7; ++i)
+        f.palette->moveSelection(1);
+    pump();
+    auto *selected = gtk_list_box_get_selected_row(list);
+    REQUIRE(selected != nullptr);
+    CHECK(gtk_list_box_row_get_index(selected) == 7);
+    GtkAllocation box;
+    gtk_widget_get_allocation(GTK_WIDGET(selected), &box);
+    CHECK(box.y + box.height <= gtk_adjustment_get_value(adjustment)
+                                + gtk_adjustment_get_page_size(adjustment) + 1);
+    f.palette->moveSelection(-7);
+    pump();
+    CHECK(gtk_adjustment_get_value(adjustment) == doctest::Approx(0.0));
+    f.palette->close();
+}
