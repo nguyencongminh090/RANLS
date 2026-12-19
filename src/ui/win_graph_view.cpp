@@ -33,6 +33,19 @@ WinGraphView::WinGraphView()
         queue_draw();
     })
 {
+    set_focusable(true);
+    set_focus_on_click(false);
+    property_accessible_role() = Gtk::Accessible::Role::BUTTON;
+    auto keys = Gtk::EventControllerKey::create();
+    keys->signal_key_pressed().connect(sigc::mem_fun(*this, &WinGraphView::navigate), false);
+    add_controller(keys);
+    property_has_focus().signal_changed().connect([this] {
+        cursor_ = currentIndex_;
+        hoverIndex_ = -1;
+        describe();
+        queue_draw();
+    });
+    retranslate();
     set_hexpand(true);
     set_vexpand(false);
     set_size_request(-1, 120);
@@ -72,6 +85,61 @@ WinGraphView::WinGraphView()
     add_controller(motion);
 }
 
+void WinGraphView::retranslate()
+{
+    gtk_accessible_update_property(GTK_ACCESSIBLE(gobj()), GTK_ACCESSIBLE_PROPERTY_DESCRIPTION,
+        i18n::tr("Use arrows to inspect moves. Press Enter to jump.").c_str(), -1);
+    describe();
+    queue_draw();
+}
+
+std::string WinGraphView::sample(int index) const
+{
+    std::ostringstream tip;
+    tip << i18n::format(i18n::tr("Move %d"), index + 1) << "  ";
+    if (std::isfinite(blackData_[index]))
+        tip << i18n::tr("Black") << " " << std::fixed << std::setprecision(1)
+            << blackData_[index] * 100.0 << "%";
+    else
+        tip << i18n::tr("(no eval)");
+    return tip.str();
+}
+
+void WinGraphView::describe()
+{
+    auto name = i18n::tr("Win rate graph");
+    if (has_focus() && !blackData_.empty()) {
+        cursor_ = std::clamp(cursor_, 0, int(blackData_.size()) - 1);
+        name += " · " + sample(cursor_);
+    }
+    if (name == accessibleName_) return;
+    accessibleName_ = name;
+    gtk_accessible_update_property(GTK_ACCESSIBLE(gobj()),
+        GTK_ACCESSIBLE_PROPERTY_LABEL, name.c_str(), -1);
+}
+
+bool WinGraphView::navigate(guint key, guint, Gdk::ModifierType modifiers)
+{
+    if (blackData_.empty() ||
+        (modifiers & Gtk::Accelerator::get_default_mod_mask()) != Gdk::ModifierType{})
+        return false;
+    switch (key) {
+    case GDK_KEY_Left:
+    case GDK_KEY_Down: --cursor_; break;
+    case GDK_KEY_Right:
+    case GDK_KEY_Up: ++cursor_; break;
+    case GDK_KEY_Return:
+    case GDK_KEY_KP_Enter:
+        signal_move_jumped.emit(cursor_);
+        return true;
+    default: return false;
+    }
+    hoverIndex_ = -1;
+    describe();
+    queue_draw();
+    return true;
+}
+
 void WinGraphView::setData(const std::vector<double> &blackSeries,
                            const std::vector<double> &whiteSeries,
                            int currentMoveIndex,
@@ -86,7 +154,11 @@ void WinGraphView::setData(const std::vector<double> &blackSeries,
         halo_.pulse(motion::graphSample);
     blackData_    = blackSeries;
     whiteData_    = whiteSeries;
+    // Do not announce streaming changes. Re-read on focus or deliberate navigation.
+    const bool moved = currentIndex_ != currentMoveIndex || blackSeries.empty();
+    if (moved) cursor_ = currentMoveIndex;
     currentIndex_ = currentMoveIndex;
+    if (has_focus() && (moved || cursor_ < 0 || cursor_ >= int(blackSeries.size()))) describe();
     mode_         = mode;
     clock_.update(halo_.active());
     queue_draw();
@@ -160,6 +232,12 @@ void WinGraphView::onDraw(const Cairo::RefPtr<Cairo::Context> &cr, int width, in
     // structural, not instructional) but the idle state renders with no
     // placeholder text — just a clean empty chart.
     if (blackData_.empty()) {
+        if (has_focus()) {
+            theme::source(cr, theme::color(*this, "ranls_focus"));
+            cr->set_line_width(2);
+            cr->rectangle(2, 2, width - 4, height - 4);
+            cr->stroke();
+        }
         return;
     }
 
@@ -301,12 +379,21 @@ void WinGraphView::onDraw(const Cairo::RefPtr<Cairo::Context> &cr, int width, in
         }
     }
 
+    if (has_focus() && cursor_ >= 0 && cursor_ < n) {
+        theme::source(cr, theme::color(*this, "ranls_focus"));
+        cr->set_line_width(2);
+        cr->set_dash(std::vector<double>{4, 3}, 0);
+        cr->rectangle(padL_ + cursor_ * step - 4, kPadT, 8, graphH);
+        cr->stroke();
+        cr->unset_dash();
+    }
+    const int inspected = has_focus() && hoverIndex_ < 0 ? cursor_ : hoverIndex_;
     // Hover tooltip.
-    if (hoverIndex_ >= 0 && hoverIndex_ < n) {
-        double x = padL_ + hoverIndex_ * step;
-        bool hasEval = !std::isnan(blackData_[hoverIndex_]);
+    if (inspected >= 0 && inspected < n) {
+        double x = padL_ + inspected * step;
+        bool hasEval = !std::isnan(blackData_[inspected]);
         double y = hasEval
-                        ? kPadT + graphH * (1.0 - std::clamp(blackData_[hoverIndex_], 0.0, 1.0))
+                        ? kPadT + graphH * (1.0 - std::clamp(blackData_[inspected], 0.0, 1.0))
                         : kPadT + graphH * 0.5;
 
         // Vertical guideline.
@@ -317,13 +404,7 @@ void WinGraphView::onDraw(const Cairo::RefPtr<Cairo::Context> &cr, int width, in
         cr->stroke();
 
         // Tooltip box.
-        std::ostringstream tip;
-        tip << i18n::format(i18n::tr("Move %d"), hoverIndex_ + 1) << "  ";
-        if (hasEval)
-            tip << i18n::tr("Black") << " " << std::fixed << std::setprecision(1) << (blackData_[hoverIndex_] * 100.0) << "%";
-        else
-            tip << i18n::tr("(no eval)");
-        std::string text = tip.str();
+        const auto text = sample(inspected);
 
         // UI-23: Pango caption text (widget font) on a rounded inverse chip.
         auto layout = captionLayout(text);

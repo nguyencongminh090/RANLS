@@ -21,6 +21,7 @@ struct PVView::Row : Gtk::Box {
 
     explicit Row(PVView &parent) : Gtk::Box(Gtk::Orientation::VERTICAL), owner(parent)
     {
+        property_accessible_role() = Gtk::Accessible::Role::GROUP;
         add_css_class("pv-line");
         set_focusable(true);
         rank.add_css_class("pv-index");
@@ -83,7 +84,12 @@ struct PVView::Row : Gtk::Box {
     void refresh()
     {
         const auto &pv = slot->line;
-        rank.set_text(i18n::format(i18n::tr("PV #%d"), pv.pvIndex));
+        const auto title = i18n::format(i18n::tr("PV #%d"), pv.pvIndex);
+        if (rank.get_text().raw() != title) {
+            rank.set_text(title);
+            gtk_accessible_update_property(GTK_ACCESSIBLE(gobj()),
+                GTK_ACCESSIBLE_PROPERTY_LABEL, title.c_str(), -1);
+        }
         score.set_text(analysis_display::evaluation(pv.score, pv.mateStep, pv.evalText));
         bar.set_fraction(std::clamp(pv.score, 0., 1.));
         depth.set_text("d" + std::to_string(pv.depth) +

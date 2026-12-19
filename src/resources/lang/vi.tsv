@@ -316,3 +316,8 @@ Selected	Đã chọn
 %d errors	%d lỗi
 Game loaded	Đã mở ván
 Game saved	Đã lưu ván
+Game board	Bàn cờ
+Empty	Trống
+Win rate graph	Biểu đồ tỷ lệ thắng
+Use arrows to explore. Press Enter to play.	Dùng phím mũi tên để xem các ô. Nhấn Enter để đi quân.
+Use arrows to inspect moves. Press Enter to jump.	Dùng phím mũi tên để xem các nước. Nhấn Enter để chuyển đến nước đã chọn.

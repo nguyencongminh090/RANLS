@@ -116,7 +116,7 @@ void AnalysisPanel::retranslate()
         i18n::tr("Shows only the current line: moves from the game start to the current position."));
     engineStatus_.retranslate();
     pvView_.retranslate();
-    winGraph_.queue_draw();
+    winGraph_.retranslate();
     treeExplorer_.retranslate();
     treeExplorer_.update(gameState_.history(), gameState_.tree(), gameState_.boardSize());
     treeNodeView_.update(gameState_.tree().root(), gameState_.currentPath(), gameState_.boardSize());

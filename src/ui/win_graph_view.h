@@ -25,7 +25,15 @@ public:
 
     void setReducedMotion(bool reduced) { clock_.setReduced(reduced); }
 
+    void retranslate();
+
 private:
+    bool navigate(guint key, guint, Gdk::ModifierType modifiers);
+    void describe();
+    std::string accessibleName_;
+    int cursor_ = -1;
+    std::string sample(int index) const;
+
     friend struct RanlsUir05Probe;
     friend struct RanlsUir02Probe;  // widget tests
     motion::Curve halo_;
