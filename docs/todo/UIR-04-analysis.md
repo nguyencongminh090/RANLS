@@ -1,6 +1,6 @@
 # UIR-04 — Present engine states and live candidate lines
 
-**Status:** 🔲 OPEN (Backlog)
+**Status:** Active
 **Area:** src/ui, window composition, resources and tests
 **Priority:** P2
 **Source:** User approval, 2026-12-13
