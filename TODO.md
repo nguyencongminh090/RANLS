@@ -24,7 +24,6 @@ Prefix legend: `UIR` analysis workspace redesign · `RT` realtime pipeline · `S
 ## Active
 
 - ✅ **UIR-01.** Unify GTK and Cairo theme roles. [Model: Sonnet 5] [Owner: Codex] — [detail](docs/todo/UIR-01-theme.md) · [instruction](docs/instruction/UIR-01-theme.md)
-- ✅ **UIR-04.** Present engine states and live candidate lines. [Model: Opus 5] [Owner: Codex] — [detail](docs/todo/UIR-04-analysis.md) · [instruction](docs/instruction/UIR-04-analysis.md)
 - **UIR-05.** Keep the selected branch visible across views. [Model: Sonnet 5] [Owner: Codex] — [detail](docs/todo/UIR-05-tree.md) · [instruction](docs/instruction/UIR-05-tree.md)
 
 ## Backlog
@@ -206,3 +205,4 @@ Sprint 28:
 - ✅ **UX-10.** Design the analysis workspace for a new game and live analysis. [Model: Sonnet 5] — [detail](docs/todo/UX-10-analysis-workspace-design.md) · [instruction](docs/instruction/UX-10-analysis-workspace-design.md) (PR #72)
 - ✅ **UIR-02.** Coordinate motion and reduced motion. [Model: Sonnet 5] [Owner: Codex] — [detail](docs/todo/UIR-02-motion.md) · [instruction](docs/instruction/UIR-02-motion.md) (PR #75)
 - ✅ **UIR-03.** Adapt the workspace and remember layout. [Model: Opus 5] [Owner: Codex] — [detail](docs/todo/UIR-03-shell.md) · [instruction](docs/instruction/UIR-03-shell.md) (PR #76)
+- ✅ **UIR-04.** Present engine states and live candidate lines. [Model: Opus 5] [Owner: Codex] — [detail](docs/todo/UIR-04-analysis.md) · [instruction](docs/instruction/UIR-04-analysis.md) (PR #77)
