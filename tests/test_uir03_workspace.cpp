@@ -154,3 +154,20 @@ TEST_CASE("UIR-03: invalid stored dimensions and fractions default independently
     CHECK(ui_preferences::loadLayout(path).logs);
     CHECK_FALSE(ui_preferences::saveLayout(path / "nested", layout));
 }
+
+TEST_CASE("UIR-03: destroying a mapped window unmaps it while child wrappers are alive")
+{
+    if (!gtk_init_check()) return;
+    bool unmappedWithChild = false;
+    {
+        MainWindow window;
+        window.present();
+        settle();
+        REQUIRE(window.get_mapped());
+        // A slot tracked by the root box disconnects when its C++ wrapper dies.
+        // This checks ordering independently of where the pointer happens to be.
+        window.signal_unmap().connect(sigc::track_obj(
+            [&] { unmappedWithChild = true; }, *window.get_child()));
+    }
+    CHECK(unmappedWithChild);
+}

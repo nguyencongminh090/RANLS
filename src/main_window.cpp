@@ -199,6 +199,9 @@ MainWindow::MainWindow()
 
 MainWindow::~MainWindow()
 {
+    // Unmapping can emit pointer-leave callbacks that redraw child widgets.
+    // Run them before their C++ wrappers are destroyed.
+    if (get_mapped()) hide();
     i18n::removeLanguageListener(languageListener_);
     analysisTickConn_.disconnect();
 }

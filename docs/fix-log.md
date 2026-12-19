@@ -99,3 +99,4 @@ delete an existing row — a wrong past entry gets a new correcting entry, not a
 | 2026-12-13 | PORT-04 follow-up: native MSYS2 UCRT64 strict build verified — the three widgets compile without `M_PI` errors and `ranls-gui.exe` links. Test targets still fail on Windows (`windows.h` macro clashes), filed as PORT-05. | [detail](fix-log/2026-12-13-port-04-windows-native-verification.md) |
 | 2026-12-18 | UIR-02 removes closed notices from analysis panel measurement. | [detail](fix-log/2026-12-18-uir02-closed-notice.md) |
 | 2026-12-18 | UIR-03 keeps reparented log buttons focusable when analysis folds. | [detail](fix-log/2026-12-18-uir03-workspace.md) |
+| 2026-12-19 | UIR-03 unmaps the window while child wrappers can still handle pointer leave. | [detail](fix-log/2026-12-19-uir03-teardown.md) |
