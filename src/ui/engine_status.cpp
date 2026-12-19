@@ -3,8 +3,40 @@
 
 #include "i18n/i18n.h"
 
+#include <glibmm/extraclassinit.h>
 #include <iomanip>
 #include <sstream>
+
+namespace {
+// FlowBox normally navigates selectable wrapper rows. With selection disabled
+// it can report success on a non-focusable wrapper without moving focus.
+// Route Tab through the actual controls, skipping hidden buttons and labels.
+// gtkmm does not expose GtkWidgetClass::focus as a C++ virtual.
+class ControlFlow : private Glib::ExtraClassInit, public Gtk::FlowBox {
+public:
+    ControlFlow()
+        : Glib::ObjectBase("RanlsControlFlow")
+        , Glib::ExtraClassInit([](void *klass, void *) { GTK_WIDGET_CLASS(klass)->focus = focus; })
+    {}
+
+private:
+    static gboolean focus(GtkWidget *self, GtkDirectionType direction)
+    {
+        if (direction != GTK_DIR_TAB_FORWARD && direction != GTK_DIR_TAB_BACKWARD)
+            return GTK_WIDGET_CLASS(g_type_class_peek_parent(GTK_WIDGET_GET_CLASS(self)))
+                ->focus(self, direction);
+        const bool forward = direction == GTK_DIR_TAB_FORWARD;
+        auto *row = gtk_widget_get_focus_child(self);
+        if (!row) row = forward ? gtk_widget_get_first_child(self) : gtk_widget_get_last_child(self);
+        for (; row; row = forward ? gtk_widget_get_next_sibling(row) : gtk_widget_get_prev_sibling(row)) {
+            auto *control = gtk_flow_box_child_get_child(GTK_FLOW_BOX_CHILD(row));
+            if (control && gtk_widget_get_mapped(control) && gtk_widget_child_focus(control, direction))
+                return TRUE;
+        }
+        return FALSE;
+    }
+};
+}
 
 static std::string formatTime(int64_t ms)
 {
@@ -27,6 +59,7 @@ static std::string coordStr(Coord c, int boardSize)
 // ═════════════════════════════════════════════════════════════════════════════
 EngineStatusView::EngineStatusView()
     : Gtk::Box(Gtk::Orientation::VERTICAL, 6)
+    , statsFlow_(*Gtk::make_managed<ControlFlow>())
     , clock_(*this, [this](double dt) {
         const bool active = emphasis_.advance(dt);
         labelState_.set_opacity(1. - 0.16 * emphasis_.value());
@@ -39,7 +72,7 @@ EngineStatusView::EngineStatusView()
     add_css_class("engine-status");
 
     // ── Engine state indicator + controls ────────────────────────────────────
-    auto *stateBox = Gtk::make_managed<Gtk::FlowBox>();
+    auto *stateBox = Gtk::make_managed<ControlFlow>();
     stateBox->set_selection_mode(Gtk::SelectionMode::NONE);
     stateBox->set_min_children_per_line(1);
     stateBox->set_max_children_per_line(6);

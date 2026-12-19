@@ -96,7 +96,7 @@ private:
     /// so they wrap onto further lines when the analysis panel is narrow,
     /// instead of a one-line row's width becoming the panel's minimum width
     /// (which squeezed the board, worst with the longer Vietnamese labels).
-    Gtk::FlowBox                          statsFlow_;
+    Gtk::FlowBox                         &statsFlow_;
     // PROTO-03: name -> value label of each dynamic set_status_field pair.
     std::map<std::string, Gtk::Label *>   dynValues_;
     motion::Curve emphasis_;
