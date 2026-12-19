@@ -1,6 +1,6 @@
 # UIR-06 — Integrate log drawers, console and notices
 
-**Status:** 🔲 OPEN (Backlog)
+**Status:** Active (Sprint 28)
 **Area:** src/ui, window composition, resources and tests
 **Priority:** P2
 **Source:** User approval, 2026-12-13

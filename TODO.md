@@ -24,6 +24,9 @@ Prefix legend: `UIR` analysis workspace redesign · `RT` realtime pipeline · `S
 ## Active
 
 - ✅ **UIR-01.** Unify GTK and Cairo theme roles. [Model: Sonnet 5] [Owner: Codex] — [detail](docs/todo/UIR-01-theme.md) · [instruction](docs/instruction/UIR-01-theme.md)
+- **UIR-06.** Integrate log drawers, console and notices. [Model: Sonnet 5] [Owner: Codex] — [detail](docs/todo/UIR-06-logs.md) · [instruction](docs/instruction/UIR-06-logs.md)
+- **UIR-07.** Refresh settings, palette and dialogs. [Model: Sonnet 5] [Owner: Codex] — [detail](docs/todo/UIR-07-dialogs.md) · [instruction](docs/instruction/UIR-07-dialogs.md)
+- **UIR-08.** Verify accessibility and live frame pacing. [Model: Opus 5] [Owner: Codex] — [detail](docs/todo/UIR-08-verification.md) · [instruction](docs/instruction/UIR-08-verification.md)
 
 ## Backlog
 
@@ -33,9 +36,6 @@ Prefix legend: `UIR` analysis workspace redesign · `RT` realtime pipeline · `S
 
 - **PORT-05.** Fix Windows test-target compile failures (`windows.h` macro clashes). [Model: Sonnet 5] — [detail](docs/todo/PORT-05-windows-test-target-macro-clashes.md)
 
-- **UIR-06.** Integrate log drawers, console and notices. [Model: Sonnet 5] — [detail](docs/todo/UIR-06-logs.md) · [instruction](docs/instruction/UIR-06-logs.md)
-- **UIR-07.** Refresh settings, palette and dialogs. [Model: Sonnet 5] — [detail](docs/todo/UIR-07-dialogs.md) · [instruction](docs/instruction/UIR-07-dialogs.md)
-- **UIR-08.** Verify accessibility and live frame pacing. [Model: Opus 5] — [detail](docs/todo/UIR-08-verification.md) · [instruction](docs/instruction/UIR-08-verification.md)
 
 - 🔲 **PROTO-08.** `.ptc` v2: basic functions for extension authors (pure functions, narrow arithmetic, board sinks; design gate — `features/protocol-extension-v2/` Q10–Q18 OPEN). [Model: Opus] — [detail](docs/todo/PROTO-08-ptc-v2-basic-functions.md)
 
