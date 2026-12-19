@@ -1,6 +1,6 @@
 # UIR-06 — Integrate log drawers, console and notices
 
-**Status:** Active (Sprint 28)
+**Status:** ✅ DONE — folded counts, bounded batch updates and independent notices.
 **Area:** src/ui, window composition, resources and tests
 **Priority:** P2
 **Source:** User approval, 2026-12-13
@@ -33,3 +33,11 @@ See docs/knowledge/principle-layering-dependency-rule.md, docs/knowledge/ux-rese
 
 - Drawer contents, console and notices. Check folded counts, switching, 5000-line default cap, copy, sticky scroll, clear, completion, custom commands and error dismissal.
 - Meet the [verification requirements](../instruction/UIR-06-logs.md).
+
+## Verification
+
+- [x] Linux Release build with ./build.sh. X11 under Xvfb with WAYLAND_DISPLAY unset and RUN_TESTS=1 ./build.sh passed six CTest targets, including the architecture guard, 319 unit cases and 159 GTK cases with zero skips.
+- [x] UIR-06 exercised folded counts, switching, focus, eviction, raw clipboard reads, clear, Vietnamese, reduced motion, extension toasts and engine error dismissal. Existing UI-10, UI-12, UI-14, CONS and protocol tests cover scroll, completion, correction and custom commands.
+- [x] A separate GTK probe observed full opacity at 500 ms, dismissal at 3,350 ms and immediate cleanup on unmap. The [batch measurement](../audit/2026-12-19-uir06-logs.md) compares synchronous text updates before and after.
+- [x] [Workspace captures, AT-SPI and native Windows build](../design/ui-redesign/UIR-06/README.md). The GTK suite used Xvfb. AT-SPI ran separately in a private D-Bus session.
+- [ ] Physical frame timing is inconclusive because other desktop activity overlapped the runs. Repeat it on an idle desktop before merge.

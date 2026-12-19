@@ -28,8 +28,7 @@ public:
     void hideEngineCrashBanner();
     void setReducedMotion(bool reduced);
 
-    /// PROTO-03: the `toast(message)` sink. Reuses the crash-banner widget
-    /// (no libadwaita Adw::Toast in this build) to show an arbitrary message.
+    /// Persistent, dismissible engine failure details.
     void showInfoBanner(const std::string &message);
 
     /// I18N-02: re-apply translated texts after a language change.
@@ -39,6 +38,7 @@ public:
 
 private:
     friend struct RanlsUir05Probe;
+    friend struct RanlsUir06Probe;
     friend struct RanlsUir02Probe;  // widget tests
     void connectSignals();
     void revealBanner(bool show);

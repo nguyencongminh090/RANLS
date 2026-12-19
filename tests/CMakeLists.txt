@@ -213,6 +213,7 @@ add_executable(ranls-gui-ui-tests
     test_uir03_workspace.cpp
     test_uir04_controls.cpp
     test_uir05_tree.cpp
+    test_uir06_logs.cpp
     test_ux07_board_mark_model.cpp
     test_fix_database_marker_winrate.cpp
     test_ux07_board_marks_render.cpp

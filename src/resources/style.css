@@ -243,3 +243,13 @@ notebook > header > tabs > tab:checked {
 .pv-view columnview row, .pv-view columnview cell { padding: 2px 4px; }
 .pv-bar trough, .pv-bar progress { min-height: 3px; }
 .pv-line:focus-visible, .engine-status label:focus-visible { outline: 2px solid @ranls_accent; }
+
+.workspace-notice {
+    background-color: @ranls_surface;
+    color: @ranls_ink;
+    border: 1px solid @ranls_line;
+    border-radius: 12px;
+    padding: 8px 16px;
+    box-shadow: 0 4px 12px alpha(black, 0.18);
+}
+button.log-errors { color: @ranls_error; font-weight: 600; }
