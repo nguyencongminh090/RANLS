@@ -18,7 +18,7 @@
 | UIR-03 | Adapt the workspace and remember layout | UIR-02 | — | ✅ Done into feat/ui-redesign ([PR #76](https://github.com/nguyencongminh090/RANLS/pull/76), `ef11ee4`) |
 | UIR-04 | Present engine states and live candidate lines | UIR-03 | — | ✅ Done into feat/ui-redesign ([PR #77](https://github.com/nguyencongminh090/RANLS/pull/77), `6bfaab0`) |
 | UIR-05 | Keep the selected branch visible across views | UIR-04 | — | ✅ Done into feat/ui-redesign ([PR #78](https://github.com/nguyencongminh090/RANLS/pull/78), `e5096d4`) |
-| UIR-06 | Integrate log drawers, console and notices | UIR-05 | — | Active |
+| UIR-06 | Integrate log drawers, console and notices | UIR-05 | — | ✅ Done into feat/ui-redesign ([PR #79](https://github.com/nguyencongminh090/RANLS/pull/79), `ddd880c`) |
 | UIR-07 | Refresh settings, palette and dialogs | UIR-06 | — | Active |
 | UIR-08 | Verify accessibility and live frame pacing | UIR-07 | — | Active |
 
@@ -26,7 +26,7 @@ On 2026-12-13 the approved workspace design entered implementation. UIR-01 start
 
 Points have yet to be estimated.
 
-Projects board sync for UX-10 and UIR-02 through UIR-05 is deferred to sprint close because the GitHub token lacks Projects access.
+Projects board sync for UX-10 and UIR-02 through UIR-06 is deferred to sprint close because the GitHub token lacks Projects access.
 
 **Lessons carried in from Sprint 27**
 
