@@ -1,0 +1,29 @@
+name: UIR-06 temporary MSYS2 build
+on:
+  push:
+    branches: [verify/uir-06-msys2-head]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-gtkmm-4.0
+            mingw-w64-ucrt-x86_64-zlib
+      - shell: msys2 {0}
+        run: |
+          cmake -S . -B build_cmd -G Ninja -DCMAKE_BUILD_TYPE=Release -DRANLS_GUI_BUILD_TESTS=OFF
+          bash ./build_msys2.sh
+          build_cmd/ranls-gui.exe --version
