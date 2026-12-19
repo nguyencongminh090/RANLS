@@ -37,7 +37,7 @@ See docs/knowledge/principle-layering-dependency-rule.md, docs/knowledge/ux-rese
 ## Verification
 
 Both Linux Release builds ran under X11/Xvfb. All six CTest targets
-passed, including the architecture check, 314 unit cases and 151 real
+passed, including the architecture check, 314 unit cases and 152 real
 widget cases with zero skips. The focused tests covered two Vietnamese
 resize cycles, keyboard focus, switching and folding both logs, menu and
 palette actions, split retention, invalid preferences and reopening at

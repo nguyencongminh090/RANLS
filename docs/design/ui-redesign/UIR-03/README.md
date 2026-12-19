@@ -51,11 +51,11 @@ All requested window sizes held in both themes.
   and database information.
 - [x] Both Linux Release build commands under Xvfb and GDK_BACKEND=x11.
   All six CTest targets passed, including architecture, 314 unit cases
-  and 151 real-widget cases with no skips. The focused workspace tests
-  passed 94 assertions. The test binary reported its usual missing
+  and 152 real-widget cases with no skips. The focused workspace tests
+  passed 96 assertions. The test binary reported its usual missing
   palette lexicon resource. The application palette worked normally.
-- [x] The [MSYS2 UCRT64 application build](https://github.com/nguyencongminh090/RANLS/actions/runs/50297247009)
-  passed in 2m13s.
+- [x] The [MSYS2 UCRT64 application build](https://github.com/nguyencongminh090/RANLS/actions/runs/50492033662)
+  passed in 2m37s.
 - [ ] Windows GUI execution and tests. Test targets were excluded due to [PORT-05](../../../todo/PORT-05-windows-test-target-macro-clashes.md).
 - [ ] Screen reader review, complete keyboard walkthrough and sustained
   frame budget remain with UIR-08. UIR-04 through UIR-06 cover analysis
@@ -104,3 +104,29 @@ can receive desktop input, so these figures cannot isolate the effect of
 board size, list updates or incidental interaction. UIR-08 should repeat
 with controlled input and matched board area, profile the Cairo board
 and PV binding separately and investigate input stalls before release.
+
+### Board drawing follow-up · 2026-12-19
+
+A separate CPU probe varied the size passed to the unchanged Release
+BoardRenderer. It used a Cairo ARGB32 image surface, the five stones at
+the fork, a moving hover cell and fixed 50% test labels. Each size had
+50 warm-up draws and 300 measured draws, repeated in reverse order.
+
+| Test labels | Median CPU ms at 461 px | Median CPU ms at 557 px |
+|---|---|---|
+| 4 | 1.07 / 1.08 | 1.43 / 1.45 |
+| 20 | 2.31 / 2.48 | 3.02 / 3.01 |
+
+Larger wood adds about 0.4–0.7 ms per draw in isolation. This accounts
+for only part of the stress difference in the live measurements above.
+The probe excludes GTK composition, list binding, log delivery and engine
+load. UIR-08 still needs to measure those paths and the long input stall.
+
+### Final verification · 2026-12-19
+
+Review exposed two GTK redraw errors during mapped window destruction.
+The [teardown regression](../../../fix-log/2026-12-19-uir03-teardown.md)
+failed before the correction. Both the default Xvfb renderer and Cairo
+passed the complete suite with fatal GTK criticals enabled afterward.
+The screenshot and live frame samples above predate the teardown change,
+which only runs when destroying the window.
