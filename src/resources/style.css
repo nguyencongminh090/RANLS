@@ -284,6 +284,7 @@ button.log-errors { color: @ranls_error; font-weight: 600; }
     background-color: @ranls_selected;
     color: @ranls_ink;
 }
+.about-info .dim-label { color: @ranls_muted; opacity: 1; }
 .palette-list .dim-label, .palette-kind {
     color: @ranls_muted;
     opacity: 1;
