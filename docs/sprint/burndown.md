@@ -181,7 +181,7 @@ points at sprint start to 0 at the end date.
 | 2026-12-13 | 1 / 2 items | — | UIR-01 added to Sprint 28 after design approval. |
 | 2026-12-18 | 0 / 3 items | — | UIR-02 joined Sprint 28 and merged into feat/ui-redesign (PR #75, `cd51e4a`). UIR-03 remains in the backlog. |
 | 2026-12-19 | 0 / 6 items | — | UIR-03 merged into feat/ui-redesign (PR #76, `ef11ee4`). UIR-04 merged into the same branch (PR #77, `6bfaab0`). UIR-05 merged into the same branch (PR #78, `e5096d4`). UIR-08 tracks the live frame budget. |
-| 2026-12-20 | 2 / 6 items | — | UIR-06 merged into feat/ui-redesign (PR #79, `ddd880c`). UIR-07 and UIR-08 remain. |
+| 2026-12-20 | 2 / 9 items | — | UIR-06 merged into feat/ui-redesign (PR #79, `ddd880c`). UIR-07 and UIR-08 remain. |
 
 To render this as a chart, ask for it explicitly (Artifact, on request — see `/CLAUDE.md` "Sprint
 cadence": don't auto-render on every update).
