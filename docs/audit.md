@@ -42,3 +42,4 @@ row here. Never edit/reorder/delete an existing row — a wrong past entry gets 
 | 2026-12-19 | UIR-04 separates process controls from search and keeps candidate identity by slot. | [detail](audit/2026-12-19-uir04-analysis.md) |
 | 2026-12-19 | UIR-05 keeps the keyboard cursor local to Visual and follows the game's selected path in both views. | [detail](audit/2026-12-19-uir05-tree.md) |
 | 2026-12-19 | UIR-06 counts retained errors and separates transient confirmations from engine failures. | [detail](audit/2026-12-19-uir06-logs.md) |
+| 2026-12-19 | UIR-07 keeps the effect of Apply visible across Settings tabs and preserves palette search focus. | [detail](audit/2026-12-19-uir07-dialogs.md) |

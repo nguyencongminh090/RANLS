@@ -29,6 +29,10 @@ internal tracking files for traceability.
 
 ### Changed
 
+- Settings explains when Apply restarts the engine or keeps a previous
+  path. Ctrl+K keeps the selected result in view on short displays. Board
+  Size now includes Cancel, and About wraps long translated text (UIR-07).
+
 - The variation tree labels each move and marks forks. Both views bring
   the selected move into view when you switch pages or navigate. Use the
   arrow keys in Visual to explore a branch and Enter to select it (UIR-05).

@@ -1137,6 +1137,7 @@ void MainWindow::showErrorDialog(const Glib::ustring &primary, const Glib::ustri
     auto *dialog = new Gtk::MessageDialog(*this, primary, /*use_markup=*/false,
                                           Gtk::MessageType::ERROR,
                                           Gtk::ButtonsType::OK, /*modal=*/true);
+    dialog->add_css_class("workspace-dialog");
     if (!detail.empty()) dialog->set_secondary_text(detail);
     dialog->signal_response().connect([dialog](int) { delete dialog; });
     dialog->set_visible(true);
@@ -1305,7 +1306,8 @@ void MainWindow::onBoardSize()
     dialog->set_title(i18n::tr("Board Size"));
     dialog->set_transient_for(*this);
     dialog->set_modal(true);
-    dialog->set_default_size(250, -1);
+    dialog->add_css_class("workspace-dialog");
+    dialog->set_default_size(300, -1);
     dialog->set_hide_on_close(true);
     dialog->signal_hide().connect([dialog]() { delete dialog; });
 
@@ -1332,9 +1334,19 @@ void MainWindow::onBoardSize()
         dialog->close();
     });
 
-    box->append(*Gtk::make_managed<Gtk::Label>(i18n::tr("Board Size (5–22):")));
+    auto *label = Gtk::make_managed<Gtk::Label>(i18n::tr("Board Size (5–22):"));
+    label->set_halign(Gtk::Align::START);
+    label->set_mnemonic_widget(*spin);
+    label->add_css_class("field-heading");
+    box->append(*label);
     box->append(*spin);
-    box->append(*btn);
+    auto *actions = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::HORIZONTAL, 8);
+    actions->set_halign(Gtk::Align::END);
+    auto *cancel = Gtk::make_managed<Gtk::Button>(i18n::tr("Cancel"));
+    cancel->signal_clicked().connect([dialog]() { dialog->close(); });
+    actions->append(*cancel);
+    actions->append(*btn);
+    box->append(*actions);
     dialog->set_child(*box);
     dialog->set_visible(true);
 }

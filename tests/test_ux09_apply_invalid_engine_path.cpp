@@ -17,6 +17,7 @@
 struct RanlsUx09Probe {
     SettingsDialog &d;
     explicit RanlsUx09Probe(SettingsDialog &dialog) : d(dialog) {}
+    std::string applyHint() { return d.applyHint_.get_visible() ? d.applyHint_.get_text().raw() : ""; }
     bool applySensitive() { return d.btnApply_->get_sensitive(); }
     std::string applyTooltip() { return d.btnApply_->get_tooltip_text(); }
     void setEnginePath(const std::string &p) { d.entryEnginePath_.set_text(p); }
@@ -114,4 +115,31 @@ TEST_CASE("UX-09 valid typed path is applied and clears the tooltip")
     probe.clickApply();
     REQUIRE(got.count == 1);
     CHECK(got.e.enginePath == MOCK_ENGINE_PATH);
+}
+
+TEST_CASE("UIR-07 settings explain Apply across tabs only when the path needs attention")
+{
+    if (!gtkReady()) { MESSAGE("no display: skipped"); return; }
+    Gtk::Window parent;
+    EngineConfig ec;
+    ec.enginePath = MOCK_ENGINE_PATH;
+    SettingsDialog dialog(parent, ec, ViewConfig{});
+    RanlsUx09Probe probe(dialog);
+    CHECK(probe.applyHint().empty());
+    probe.setEnginePath("/nonexistent/engine");
+    REQUIRE(dialog.showSetting("set.threads"));
+    CHECK_FALSE(probe.applyHint().empty());
+    CHECK(probe.applyHint() == probe.applyTooltip());
+    probe.setEnginePath(MOCK_ENGINE_PATH);
+    CHECK(probe.applyHint().empty());
+
+    SettingsDialog changed(parent, EngineConfig{}, ViewConfig{});
+    RanlsUx09Probe other(changed);
+    other.setEnginePath(MOCK_ENGINE_PATH);
+    REQUIRE(changed.showSetting("set.language"));
+    CHECK_FALSE(other.applyHint().empty());
+    CHECK(other.applyTooltip().empty());
+    other.setEnginePath("");
+    CHECK_FALSE(other.applyTooltip().empty());
+    CHECK(other.applyHint() == other.applyTooltip());
 }
