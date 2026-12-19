@@ -40,3 +40,4 @@ row here. Never edit/reorder/delete an existing row — a wrong past entry gets 
 | 2026-12-18 | UIR-02 keeps frame-clock ownership in each view and stores Reduce motion separately from game settings. | [detail](audit/2026-12-18-uir02-motion.md) |
 | 2026-12-18 | UIR-03 stores explicit workspace choices separately from temporary responsive changes. | [detail](audit/2026-12-18-uir03-shell.md) |
 | 2026-12-19 | UIR-04 separates process controls from search and keeps candidate identity by slot. | [detail](audit/2026-12-19-uir04-analysis.md) |
+| 2026-12-19 | UIR-05 keeps the keyboard cursor local to Visual and follows the game's selected path in both views. | [detail](audit/2026-12-19-uir05-tree.md) |

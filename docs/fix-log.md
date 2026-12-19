@@ -101,3 +101,4 @@ delete an existing row — a wrong past entry gets a new correcting entry, not a
 | 2026-12-18 | UIR-03 keeps reparented log buttons focusable when analysis folds. | [detail](fix-log/2026-12-18-uir03-workspace.md) |
 | 2026-12-19 | UIR-03 unmaps the window while child wrappers can still handle pointer leave. | [detail](fix-log/2026-12-19-uir03-teardown.md) |
 | 2026-12-19 | UIR-04 displays reported nodes and refreshes a preview as the line changes. | [detail](fix-log/2026-12-19-uir04-candidate-details.md) |
+| 2026-12-19 | UIR-05 reveals the selected branch on navigation and page entry and guards programmatic selection. | [detail](fix-log/2026-12-19-uir05-tree.md) |

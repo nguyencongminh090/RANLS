@@ -27,6 +27,10 @@ internal tracking files for traceability.
 
 ### Changed
 
+- The variation tree labels each move and marks forks. Both views bring
+  the selected move into view when you switch pages or navigate. Use the
+  arrow keys in Visual to explore a branch and Enter to select it (UIR-05).
+
 - The board coordinates, win-rate graph, variation tree and engine log now share
   the workspace's light and dark colors. Analyze has a chart icon to distinguish
   it from starting the engine (UIR-01).
