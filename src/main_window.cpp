@@ -938,6 +938,8 @@ void MainWindow::connectSignals()
             analysisPanel_.engineStatus().setStatusField(a.args[0], a.args[1]);
         } else if (a.sink == "toast" && a.args.size() == 1) {
             notice_.post(a.args[0]);
+            // The notice expires and may be truncated. Keep the full text.
+            bottomPanel_.appendRecv("Message", a.args[0]);
         } else if (a.sink == "log" && a.args.size() == 1) {
             bottomPanel_.appendRecv("Output", a.args[0]);
         }

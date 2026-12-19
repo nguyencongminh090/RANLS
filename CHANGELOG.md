@@ -13,7 +13,7 @@ internal tracking files for traceability.
 
 ### Added
 
-- See move and engine error counts with the logs folded. Successful game loads and saves now show brief confirmations (UIR-06).
+- See move and engine error counts with the logs folded. Successful game loads and saves now show brief confirmations. Extension messages appear briefly and stay in the Engine Log (UIR-06).
 
 - Distinguish starting the engine from analyzing a position. Retry failed
   launches from the engine strip. Match candidate ranks to board tags and

@@ -29,10 +29,10 @@ An earlier baseline run measured about 30 FPS while other builds were compiling.
 - [x] AT-SPI in a private D-Bus session exposed both log counts, the analysis controls and the live candidate rows.
 - [x] ./build.sh and RUN_TESTS=1 ./build.sh passed under Xvfb with X11. All six CTest targets passed, including architecture and 319 unit and 159 real GTK cases with zero skips.
 - [x] A [5,002-line burst](../../../audit/2026-12-19-uir06-logs.md) now emits one text-buffer change on an initial load instead of 10,004.
-- [x] The [MSYS2 UCRT64 application build](https://github.com/nguyencongminh090/RANLS/actions/runs/50504233990) passed on the same src tree.
+- [x] The [MSYS2 UCRT64 application build](https://github.com/nguyencongminh090/RANLS/actions/runs/50504233990) passed before extension messages were added to the Engine Log.
 - [ ] Presented FPS before and after, with 4 and 20 lines. See above.
 - [ ] Windows test targets remain blocked by [PORT-05](../../../todo/PORT-05-windows-test-target-macro-clashes.md). Speech output and hardware input latency were not measured.
 
-## Behavior to confirm
+## Extension messages
 
-Extension `toast(message)` previously used the persistent banner, as described in [PROTO-03](../../../todo/PROTO-03-open-protocol-extension.md). It now uses the three-second notice, limited to three lines. It no longer overwrites an engine failure, but an extension that reports a problem through toast loses the persistent message.
+Extension `toast(message)` previously used the persistent banner, as described in [PROTO-03](../../../todo/PROTO-03-open-protocol-extension.md). It now uses the three-second notice, limited to three lines, and writes the full message to the Engine Log. The user approved this on 2026-12-19. The captures and the MSYS2 build precede the log entry.

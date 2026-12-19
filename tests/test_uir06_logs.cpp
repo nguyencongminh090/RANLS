@@ -88,6 +88,10 @@ struct RanlsUir06Probe {
         const auto failure = analysis.crashBannerLabel_.get_text();
         w.controller_.signal_custom_action.emit({"toast", {"Strong move"}});
         CHECK(w.notice_.get_text() == "Strong move");
+        // The notice expires, so the message must also stay in the log.
+        panel.flushPending();
+        CHECK(panel.engineLogView_.get_buffer()->get_text() == "Strong move");
+        CHECK(panel.retainedErrors() == 0);
         CHECK(analysis.crashBannerLabel_.get_text() == failure);
         CHECK(analysis.crashBannerRevealer_.get_visible());
         g_signal_emit_by_name(analysis.dismissBtn_->gobj(), "clicked");
