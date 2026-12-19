@@ -167,6 +167,13 @@ void WinGraphView::onDraw(const Cairo::RefPtr<Cairo::Context> &cr, int width, in
     const auto white = theme::color(*this, "ranls_graph_white");
     const auto marker = theme::color(*this, "ranls_error");
 
+    // Legend below the axis, in the same perspectives as the plotted data.
+    auto legend = captionLayout("━━ " + i18n::tr("Black") +
+        (mode_ == WinGraphMode::BothSide ? "    ┄┄ " + i18n::tr("White") : ""));
+    cr->move_to(padL_, kPadT + graphH + 2);
+    legend->show_in_cairo_context(cr);
+    cr->begin_new_path();
+
     // Plot line.
     int n = static_cast<int>(blackData_.size());
     double step = (n > 1) ? graphW / (n - 1) : 0;
@@ -313,7 +320,7 @@ void WinGraphView::onDraw(const Cairo::RefPtr<Cairo::Context> &cr, int width, in
         std::ostringstream tip;
         tip << i18n::format(i18n::tr("Move %d"), hoverIndex_ + 1) << "  ";
         if (hasEval)
-            tip << std::fixed << std::setprecision(1) << (blackData_[hoverIndex_] * 100.0) << "%";
+            tip << i18n::tr("Black") << " " << std::fixed << std::setprecision(1) << (blackData_[hoverIndex_] * 100.0) << "%";
         else
             tip << i18n::tr("(no eval)");
         std::string text = tip.str();

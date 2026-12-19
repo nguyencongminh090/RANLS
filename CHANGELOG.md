@@ -13,6 +13,11 @@ internal tracking files for traceability.
 
 ### Added
 
+- Distinguish starting the engine from analyzing a position. Retry failed
+  launches from the engine strip. Match candidate ranks to board tags and
+  inspect full lines and reported node counts with the pointer or keyboard.
+  The graph identifies each side's perspective (UIR-04).
+
 - Hide and restore analysis or either log from View or Ctrl+K. The workspace
   remembers window size, split positions and panel choices. Short windows
   switch between Analysis and Tree and keep the logs within reach (UIR-03).

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "motion.h"
 #include "model/game_state.h"
 #include "engine/engine_controller.h"
 
@@ -12,6 +13,12 @@
 class EngineStatusView : public Gtk::Box {
 public:
     EngineStatusView();
+    void requestPause() { pauseRequested_ = state_ == EngineController::EngineState::Analyzing; }
+    void positionChanged();
+    void setReducedMotion(bool reduced) { clock_.setReduced(reduced); }
+    bool paused() const { return paused_; }
+    bool disconnected() const { return disconnected_; }
+    sigc::signal<void()> signal_settings;
 
     /// Update displayed values from an EngineStatus snapshot. `boardSize`
     /// must be the real current board size (PROTO-02) -- it drives the
@@ -57,6 +64,14 @@ private:
     void applyStateText(EngineController::EngineState state);
     EngineController::EngineState state_ = EngineController::EngineState::NotStarted;
 
+    struct Readout {
+        std::string compact, exact;
+        void bind(Gtk::Label &label);
+        void update(Gtk::Label &label, std::string shortValue, std::string fullValue);
+    };
+    Readout nodes_, speed_, time_;
+    bool pauseRequested_ = false, paused_ = false, disconnected_ = false;
+    Gtk::Button settings_;
     Gtk::Label labelState_;
     Gtk::Button btnStart_;
     Gtk::Button btnStop_;
@@ -84,4 +99,6 @@ private:
     Gtk::FlowBox                          statsFlow_;
     // PROTO-03: name -> value label of each dynamic set_status_field pair.
     std::map<std::string, Gtk::Label *>   dynValues_;
+    motion::Curve emphasis_;
+    motion::Clock clock_;
 };

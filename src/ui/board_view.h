@@ -17,6 +17,7 @@ public:
     /// Request a redraw of the board. Call after every BoardViewModel::update():
     /// it is also where the eased search overlay picks up its new target.
     void queueRedraw();
+    void setCandidates(const std::vector<PVLine> &lines) { renderer_.setCandidates(lines); }
 
     /// Signal emitted when the user clicks a valid board coordinate.
     sigc::signal<void(Coord)> signal_move_clicked;

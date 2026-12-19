@@ -38,6 +38,7 @@ public:
 
 private:
     friend struct RanlsUir03Probe;
+    friend struct RanlsUir04Probe;
     friend struct RanlsI18n02Probe;  // test seam: menu model / header texts
     // ANLZ-05: the widget-level regression test drives the auto-move /
     // analyze-restart idle callbacks against real engine + controller state,
@@ -60,6 +61,7 @@ private:
     /// I18N-02: the hamburger menu model, built from the current language.
     Glib::RefPtr<Gio::Menu> buildMenuModel();
     /// I18N-02: (re)apply every translated tooltip / label of the header bar.
+    void updateAnalysisButtons();
     void retranslateToolbar();
     /// I18N-02: language-changed refresh (see applyLanguage()).
     void refreshTranslatedUi();

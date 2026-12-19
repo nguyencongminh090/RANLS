@@ -229,3 +229,16 @@ notebook > header > tabs > tab:checked {
 .workspace-drawer { background: @ranls_surface; }
 .restore-rail { padding: 4px; min-width: 20px; }
 .restore-rail label { transform: rotate(-90deg); }
+
+/* UIR-04 */
+.engine-disconnected { color: @ranls_warning; font-weight: 700; }
+.engine-status flowboxchild { padding: 0 2px; }
+.pv-view columnview header, .pv-view columnview header button {
+    padding: 0;
+    min-height: 0;
+    border: none;
+    font-size: 0;
+}
+.pv-view columnview row, .pv-view columnview cell { padding: 2px 4px; }
+.pv-bar trough, .pv-bar progress { min-height: 3px; }
+.pv-line:focus-visible, .engine-status label:focus-visible { outline: 2px solid @ranls_accent; }

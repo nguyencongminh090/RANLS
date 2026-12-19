@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <pangomm/layout.h>
 
 // ── Board colors ─────────────────────────────────────────────────────────────
 static constexpr double kBoardR = 0.87, kBoardG = 0.72, kBoardB = 0.53; // Wood
@@ -542,6 +543,16 @@ void BoardRenderer::drawVariantMarkers(const Cairo::RefPtr<Cairo::Context> &cr)
 // The winrate tag keeps the HSV heat colour (hue red→cyan by win%, like the
 // reference winrate2colorstr); the other marks use fixed, shape-distinct
 // glyphs so they read without relying on colour alone.
+std::string BoardRenderer::rankDetail(Coord c) const
+{
+    auto it = ranks_.find(c);
+    if (it != ranks_.end())
+        for (const auto &mark : vm_.searchOverlay)
+            if (mark.pos == c && mark.kind == BoardViewModel::SearchOverlayMark::Kind::Tag)
+                return analysis_display::rankLabel(it->second, true);
+    return {};
+}
+
 void BoardRenderer::drawSearchOverlay(const Cairo::RefPtr<Cairo::Context> &cr)
 {
     // PROTO-09: the eased copy when BoardView animates, else the model's own.
@@ -559,8 +570,30 @@ void BoardRenderer::drawSearchOverlay(const Cairo::RefPtr<Cairo::Context> &cr)
 
     using Kind = BoardViewModel::SearchOverlayMark::Kind;
     const double rMark = stoneRadius() * 0.42;
-    const double labelFont = std::max(8.0, cellSize_ * 0.36);
-    cr->set_font_size(labelFont);
+    auto text = Pango::Layout::create(cr);
+    Pango::FontDescription font;
+    font.set_family(labelFamily_);
+    font.set_weight(Pango::Weight::BOLD);
+    auto label = [&](const std::string &value, double cx, double cy, double scale) {
+        font.set_absolute_size(std::max(8., cellSize_ * scale) * PANGO_SCALE);
+        text->set_font_description(font);
+        text->set_text(value);
+        int w, h;
+        text->get_pixel_size(w, h);
+        if (w > cellSize_ * 1.28 || h > cellSize_) return false;
+        cr->save();
+        cr->translate(cx, cy);
+        cr->scale(std::min(1., (cellSize_ - 2.) / std::max(1, w)), 1.);
+        cr->set_source_rgba(0.07, 0.08, 0.12, 0.86);
+        cr->rectangle(-w / 2. - 1, -h / 2., w + 2, h);
+        cr->fill();
+        cr->set_source_rgb(1, 1, 1);
+        cr->move_to(-w / 2., -h / 2.);
+        text->show_in_cairo_context(cr);
+        cr->restore();
+        cr->begin_new_path();
+        return true;
+    };
 
     // Sabaki heatmap (Shudan `.shudan-heat_N`): each analysed move is a soft,
     // blurred blob -- not a hard disc -- whose colour/size/opacity come from a
@@ -621,21 +654,26 @@ void BoardRenderer::drawSearchOverlay(const Cairo::RefPtr<Cairo::Context> &cr)
         switch (m.kind) {
         case Kind::Tag: {
             drawHeat(cx, cy, strengthOf(m));
-            if (!m.label.empty()) {
-                // Sabaki label: bold, white, centred, soft dark shadow.
-                cr->select_font_face("sans-serif", Cairo::ToyFontFace::Slant::NORMAL,
-                                     Cairo::ToyFontFace::Weight::BOLD);
-                Cairo::TextExtents ext;
-                cr->get_text_extents(m.label, ext);
-                const double tx = cx - ext.width / 2.0 - ext.x_bearing;
-                const double ty = cy - ext.height / 2.0 - ext.y_bearing;
-                cr->set_source_rgba(0.0, 0.0, 0.0, 0.55);
-                cr->move_to(tx + 1, ty + 1);
-                cr->show_text(m.label);
-                cr->set_source_rgba(1.0, 1.0, 1.0, 0.95);
-                cr->move_to(tx, ty);
-                cr->show_text(m.label);
-                cr->begin_new_path();
+            if (m.isBest) {
+                cr->set_source_rgba(0.03, 0.23, 0.34, 0.96);
+                cr->set_line_width(std::max(1., cellSize_ * 0.05));
+                cr->arc(cx, cy, cellSize_ * 0.47, 0, 2 * std::numbers::pi);
+                cr->stroke();
+            }
+            auto it = ranks_.find(m.pos);
+            if (it == ranks_.end()) {
+                if (!label(m.label, cx, cy, 0.32) && m.label.ends_with(".0%"))
+                    label(m.label.substr(0, m.label.size() - 3) + "%", cx, cy, 0.30);
+            } else {
+                const auto rank = analysis_display::rankLabel(it->second, false);
+                // Below two lines of readable type keep the rank. The full
+                // tag and all matching slots remain in the cell tooltip.
+                if (cellSize_ >= 26) {
+                    label(m.label, cx, cy + cellSize_ * 0.21, 0.27);
+                    label(rank, cx, cy - cellSize_ * 0.21, 0.27);
+                } else if (!label(rank, cx, cy, 0.34)) {
+                    label(std::to_string(it->second.front()), cx, cy, 0.33);
+                }
             }
             break;
         }
