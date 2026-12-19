@@ -509,8 +509,7 @@ void MainWindow::retranslateToolbar()
     setButtonTooltipAndLabel(rail_, i18n::tr("Analysis Panel"));
     setButtonTooltipAndLabel(dismiss_, i18n::tr("Analysis Panel"));
     setButtonTooltipAndLabel(collapse_, i18n::tr("Collapse logs"));
-    moveLog_.set_label(i18n::tr("Move Log"));
-    engineLog_.set_label(i18n::tr("Engine Log"));
+    updateLogLabels();
     setButtonTooltipAndLabel(*btnLoad_,  i18n::tr("Load game"));
     setButtonTooltipAndLabel(*btnSave_,  i18n::tr("Save game"));
     updateAnalysisButtons();
@@ -532,6 +531,7 @@ bool MainWindow::applyLanguage(const std::string &code)
 
 void MainWindow::refreshTranslatedUi()
 {
+    notice_.dismiss();
     menuButton_.set_menu_model(buildMenuModel());
     retranslateToolbar();
     updateRuleLabel();
@@ -569,6 +569,7 @@ void MainWindow::buildLayout()
     rail_.signal_clicked().connect([this] { onToggleAnalysisPanel(true); });
     row_.append(rail_);
     workspace_.set_child(row_);
+    workspace_.add_overlay(notice_);
     workspace_.set_vexpand(true);
     rootBox_.append(workspace_);
 
@@ -586,6 +587,7 @@ void MainWindow::buildLayout()
     mainVPaned_.set_shrink_end_child(false);
     side_.append(mainVPaned_);
 
+    bottomPanel_.signal_errors_changed.connect(sigc::mem_fun(*this, &MainWindow::updateLogLabels));
     bottomPanel_.set_show_tabs(false);
     drawer_.append(bottomPanel_);
     drawer_.add_css_class("workspace-drawer");
@@ -618,10 +620,22 @@ void MainWindow::buildLayout()
     track(analysisPanel_.split(), layout_.upper, true);
 }
 
+void MainWindow::updateLogLabels()
+{
+    const int moves = gameState_.history().moveCount();
+    const int errors = static_cast<int>(bottomPanel_.retainedErrors());
+    moveLog_.set_label(i18n::tr("Move Log") + " · " + std::to_string(moves));
+    engineLog_.set_label(i18n::tr("Engine Log") + " · " +
+                         i18n::format(errors == 1 ? i18n::tr("%d error") : i18n::tr("%d errors"), errors));
+    if (errors) engineLog_.add_css_class("log-errors");
+    else engineLog_.remove_css_class("log-errors");
+}
+
 void MainWindow::setReducedMotion(bool reduced)
 {
     side_.setReduced(reduced);
     drawer_.setReduced(reduced);
+    notice_.setReduced(reduced);
     boardView_.setReducedMotion(reduced);
     analysisPanel_.setReducedMotion(reduced);
 }
@@ -699,6 +713,8 @@ void MainWindow::syncWorkspace()
         if (dock) mainVPaned_.set_end_child(drawer_);
         else overlay.add_overlay(drawer_);
     }
+    // Floating panels are added after the notice when the window changes size.
+    if (workspace_.get_last_child() != &notice_) notice_.insert_at_end(workspace_);
     const bool open = layout_.logs;
     auto state = [](bool active) { return Glib::Variant<bool>::create(active); };
     analysisAction_->set_state(state(shown));
@@ -834,6 +850,7 @@ void MainWindow::connectSignals()
         }
         bottomPanel_.clear();
         bottomPanel_.appendMoveLog(log);
+        updateLogLabels();
 
         // UI-06: a position change may hand the turn to the side the engine
         // plays — check if an auto-move is now due.
@@ -920,7 +937,9 @@ void MainWindow::connectSignals()
         if (a.sink == "set_status_field" && a.args.size() == 2) {
             analysisPanel_.engineStatus().setStatusField(a.args[0], a.args[1]);
         } else if (a.sink == "toast" && a.args.size() == 1) {
-            analysisPanel_.showInfoBanner(a.args[0]);
+            notice_.post(a.args[0]);
+            // The notice expires and may be truncated. Keep the full text.
+            bottomPanel_.appendRecv("Message", a.args[0]);
         } else if (a.sink == "log" && a.args.size() == 1) {
             bottomPanel_.appendRecv("Output", a.args[0]);
         }
@@ -1174,6 +1193,7 @@ void MainWindow::onLoadGame()
                 return;
             }
             controller_.sendConfig();
+            notice_.post(i18n::tr("Game loaded"));
         });
     });
 }
@@ -1211,6 +1231,8 @@ void MainWindow::onSaveGame()
         const auto res = GameFileService::save(gameState_, path, kAppDisplayName);
         if (!res.ok)
             showErrorDialog(i18n::tr("Could not save game"), res.error);
+        else
+            notice_.post(i18n::tr("Game saved"));
     });
 }
 

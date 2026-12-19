@@ -24,7 +24,7 @@ Prefix legend: `UIR` analysis workspace redesign · `RT` realtime pipeline · `S
 ## Active
 
 - ✅ **UIR-01.** Unify GTK and Cairo theme roles. [Model: Sonnet 5] [Owner: Codex] — [detail](docs/todo/UIR-01-theme.md) · [instruction](docs/instruction/UIR-01-theme.md)
-- **UIR-06.** Integrate log drawers, console and notices. [Model: Sonnet 5] [Owner: Codex] — [detail](docs/todo/UIR-06-logs.md) · [instruction](docs/instruction/UIR-06-logs.md)
+- ✅ **UIR-06.** Integrate log drawers, console and notices. [Model: Sonnet 5] [Owner: Codex] — [detail](docs/todo/UIR-06-logs.md) · [instruction](docs/instruction/UIR-06-logs.md)
 - **UIR-07.** Refresh settings, palette and dialogs. [Model: Sonnet 5] [Owner: Codex] — [detail](docs/todo/UIR-07-dialogs.md) · [instruction](docs/instruction/UIR-07-dialogs.md)
 - **UIR-08.** Verify accessibility and live frame pacing. [Model: Opus 5] [Owner: Codex] — [detail](docs/todo/UIR-08-verification.md) · [instruction](docs/instruction/UIR-08-verification.md)
 
