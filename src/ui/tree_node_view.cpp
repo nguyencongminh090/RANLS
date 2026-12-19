@@ -33,6 +33,7 @@ TreeNodeView::TreeNodeView()
     set_vexpand(true);
     set_hexpand(true);
     drawArea_.set_draw_func(sigc::mem_fun(*this, &TreeNodeView::onDraw));
+    drawArea_.property_accessible_role() = Gtk::Accessible::Role::BUTTON;
     drawArea_.set_focusable(true);
     drawArea_.set_focus_on_click(false);
     drawArea_.property_has_focus().signal_changed().connect([this] {
@@ -159,7 +160,7 @@ void TreeNodeView::update(const TreeNode *root, const std::vector<Coord> &path, 
     drawArea_.set_size_request(std::max(220, (maxCol_ + 1) * cellW_),
                                std::max(90, (maxRow_ + 1) * cellH_));
     cursor_ = nodes_.empty() ? -1 : std::max(0, selected_);
-    if (cursor_ < 0) {
+    if (cursor_ < 0 || !drawArea_.has_focus()) {
         gtk_accessible_update_property(GTK_ACCESSIBLE(drawArea_.gobj()),
             GTK_ACCESSIBLE_PROPERTY_LABEL, i18n::tr("Visual (All Branches)").c_str(), -1);
     }
@@ -207,7 +208,15 @@ void TreeNodeView::layoutTree(const TreeNode &node, int parent, int boardSize,
 
 void TreeNodeView::onDraw(const Cairo::RefPtr<Cairo::Context> &cr, int, int)
 {
-    if (nodes_.empty()) return;
+    if (nodes_.empty()) {
+        if (drawArea_.has_focus()) {
+            theme::source(cr, theme::color(drawArea_, "ranls_focus"));
+            cr->set_line_width(2);
+            cr->rectangle(2, 2, drawArea_.get_width() - 4, drawArea_.get_height() - 4);
+            cr->stroke();
+        }
+        return;
+    }
     const auto accent = theme::color(drawArea_, "ranls_accent");
     const auto branch = theme::color(drawArea_, "ranls_muted");
     const auto black = theme::color(drawArea_, "ranls_black_stone");

@@ -207,6 +207,11 @@ void EngineStatusView::setEngineState(EngineController::EngineState state)
     clock_.update(emphasis_.active());
     state_ = state;
     applyStateText(state);
+#if GTK_CHECK_VERSION(4, 14, 0)
+    // Only real state transitions reach here, never metric ticks or language refreshes.
+    gtk_accessible_announce(GTK_ACCESSIBLE(labelState_.gobj()), labelState_.get_text().c_str(),
+                            GTK_ACCESSIBLE_ANNOUNCEMENT_PRIORITY_MEDIUM);
+#endif
     if (state == EngineController::EngineState::Crashed)
         signal_crashed.emit();
 }

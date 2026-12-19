@@ -24,7 +24,14 @@ public:
 
     void setReducedMotion(bool reduced) { clock_.setReduced(reduced); }
 
+    void retranslate();
+
 private:
+    bool navigate(guint key, guint, Gdk::ModifierType modifiers);
+    void describe();
+    std::string accessibleName_;
+    Coord cursor_;
+
     friend struct RanlsUir02Probe;  // widget tests
     void onDraw(const Cairo::RefPtr<Cairo::Context> &cr, int width, int height);
 
