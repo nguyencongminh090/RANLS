@@ -208,8 +208,6 @@ void CommandPalette::refresh()
     std::vector<std::size_t> shown;
     if (!index_) {
         rebuildRows(shown);
-    // Every new query selects row zero, even if the new list is just as long.
-    scroller_.get_vadjustment()->set_value(0);
         return;
     }
     const std::string q = entry_.get_text();
