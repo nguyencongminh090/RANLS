@@ -70,6 +70,8 @@ BoardView::BoardView(BoardViewModel &viewModel)
             Coord c = pixelToCoord(x, y, get_width(), get_height());
             if (!c.isValid(vm_.boardSize)) return false;
             std::string text = vm_.tooltipFor(c);
+            auto ranks = renderer_.rankDetail(c);
+            if (!ranks.empty()) text += "\n" + ranks;
             if (text.empty()) return false;
             tooltip->set_text(text);
             return true;

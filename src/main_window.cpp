@@ -479,6 +479,23 @@ void MainWindow::buildToolbar()
     retranslateToolbar();
 }
 
+void MainWindow::updateAnalysisButtons()
+{
+    using State = EngineController::EngineState;
+    auto state = controller_.engineState();
+    const bool analyzing = state == State::Analyzing;
+    const bool busy = state == State::Starting || state == State::Stopping;
+    lblStart_->set_text(state == State::Starting ? i18n::tr("Starting…") :
+                        state == State::Stopping ? i18n::tr("Stopping…") :
+                        analyzing ? i18n::tr("Analyzing…") :
+                        analysisPanel_.engineStatus().paused() ? i18n::tr("Analyze again") :
+                        i18n::tr("Analyze"));
+    btnStart_->set_sensitive(!busy && !analyzing);
+    if (analyzing) btnStart_->remove_css_class("suggested-action");
+    else btnStart_->add_css_class("suggested-action");
+    btnStop_->set_sensitive(analyzing || gameState_.matchConfig().enginePlays != EnginePlaysSide::Off);
+}
+
 void MainWindow::retranslateToolbar()
 {
     setButtonTooltipAndLabel(menuButton_, i18n::tr("Main menu"));
@@ -496,7 +513,7 @@ void MainWindow::retranslateToolbar()
     engineLog_.set_label(i18n::tr("Engine Log"));
     setButtonTooltipAndLabel(*btnLoad_,  i18n::tr("Load game"));
     setButtonTooltipAndLabel(*btnSave_,  i18n::tr("Save game"));
-    lblStart_->set_text(i18n::tr("Analyze"));
+    updateAnalysisButtons();
     lblStop_->set_text(i18n::tr("Stop analysis"));
     tip(*btnStart_, i18n::tr("Start analysis"), v.hotkeyAnalyze);
     tip(*btnStop_, i18n::tr("Stop analysis"), v.hotkeyStop);
@@ -780,6 +797,11 @@ void MainWindow::connectSignals()
 
     // Board state changed → refresh view.
     gameState_.signal_board_changed.connect([this]() {
+        boardView_.setCandidates(gameState_.pvLines());
+        if (analysisPanel_.engineStatus().paused()) {
+            analysisPanel_.engineStatus().positionChanged();
+            updateAnalysisButtons();
+        }
         // Clear the hover preview overlay when a new move is placed (not tied to
         // state_.pvLines(), so update() below can't refresh it on its own).
         // The engine overlays are intentionally NOT cleared here: GameState
@@ -855,6 +877,7 @@ void MainWindow::connectSignals()
 
     // Engine analysis updated → refresh board-derived render state in realtime.
     gameState_.signal_engine_analysis.connect([this]() {
+        boardView_.setCandidates(gameState_.pvLines());
         boardViewModel_.update();
         boardView_.queueRedraw();
     });
@@ -917,7 +940,14 @@ void MainWindow::connectSignals()
 
     // Engine state changes → update indicator.
     controller_.signal_state_changed.connect([this](EngineController::EngineState state) {
-        analysisPanel_.engineStatus().setEngineState(state);
+        auto &strip = analysisPanel_.engineStatus();
+        if (state == EngineController::EngineState::Starting)
+            analysisPanel_.hideEngineCrashBanner();
+        strip.setEngineState(state);
+        if (strip.disconnected())
+            analysisPanel_.showInfoBanner(i18n::tr("Failed to start engine") + std::string(": ") +
+                                          gameState_.engineConfig().enginePath);
+        updateAnalysisButtons();
     });
 
     // Config changes → update view and theme.
@@ -995,6 +1025,7 @@ void MainWindow::connectSignals()
     });
 
     // Start/Stop/Reload buttons in EngineStatusView.
+    analysisPanel_.engineStatus().signal_settings.connect([this] { onSettings(); });
     analysisPanel_.engineStatus().signal_start.connect([this]() {
         auto &cfg = gameState_.engineConfig();
         if (!cfg.enginePath.empty()) {
@@ -1481,6 +1512,7 @@ void MainWindow::onStopAnalysis()
 {
     // ENG-02: Stop (toolbar button or hotkey) is a manual intervention — the
     // coordinator cancels any armed auto-play, then stops the search.
+    analysisPanel_.engineStatus().requestPause();
     coordinator_.stopAnalysis();
 }
 

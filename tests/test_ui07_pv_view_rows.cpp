@@ -46,46 +46,36 @@ namespace {
 bool                            g_gtkReady = false;
 Glib::RefPtr<Gtk::Application>  g_app;
 
-/// First GtkListBox in `root`'s widget subtree (depth-first). PVView keeps its
-/// Gtk::ListBox private and wraps it in an EmptyStateOverlay inside a
-/// ScrolledWindow, so the test reaches it through the widget tree rather than
-/// by widening the production API for tests.
-GtkWidget *findListBox(GtkWidget *root)
+GtkWidget *firstRow(GtkWidget *widget)
 {
-    if (!root) return nullptr;
-    if (GTK_IS_LIST_BOX(root)) return root;
-    for (GtkWidget *c = gtk_widget_get_first_child(root); c;
-         c = gtk_widget_get_next_sibling(c)) {
-        if (GtkWidget *found = findListBox(c)) return found;
-    }
+    if (gtk_widget_has_css_class(widget, "pv-line")) return widget;
+    for (auto *c = gtk_widget_get_first_child(widget); c; c = gtk_widget_get_next_sibling(c))
+        if (auto *row = firstRow(c)) return row;
     return nullptr;
 }
 
-/// One string per GtkListBoxRow actually present in the list box, built by
-/// concatenating that row's label texts. This is what the user sees.
-std::vector<std::string> renderedRows(Gtk::Widget &pvViewWidget)
+void collectRows(GtkWidget *widget, std::vector<std::string> &rows, std::string *text = nullptr)
 {
-    std::vector<std::string> out;
-    GtkWidget *lb = findListBox(GTK_WIDGET(pvViewWidget.gobj()));
-    if (!lb) return out;
+    if (gtk_widget_has_css_class(widget, "pv-line")) text = &rows.emplace_back();
+    if (text && GTK_IS_LABEL(widget)) *text += std::string(gtk_label_get_text(GTK_LABEL(widget))) + " ";
+    for (auto *c = gtk_widget_get_first_child(widget); c; c = gtk_widget_get_next_sibling(c))
+        collectRows(c, rows, text);
+}
 
-    for (GtkWidget *row = gtk_widget_get_first_child(lb); row;
-         row = gtk_widget_get_next_sibling(row)) {
-        std::string text;
-        GtkWidget *content = GTK_IS_LIST_BOX_ROW(row)
-                                 ? gtk_list_box_row_get_child(GTK_LIST_BOX_ROW(row))
-                                 : row;
-        if (!content) { out.push_back(text); continue; }
-        for (GtkWidget *l = gtk_widget_get_first_child(content); l;
-             l = gtk_widget_get_next_sibling(l)) {
-            if (GTK_IS_LABEL(l)) {
-                text += gtk_label_get_text(GTK_LABEL(l));
-                text += " ";
-            }
-        }
-        out.push_back(text);
-    }
-    return out;
+// ColumnView creates its row widgets only once rooted.
+std::vector<std::string> renderedRows(Gtk::Widget &pv)
+{
+    Gtk::Window window;
+    auto *root = &pv;
+    while (root->get_parent()) root = root->get_parent();
+    window.set_default_size(700, 700);
+    window.set_child(*root);
+    window.present();
+    while (Glib::MainContext::get_default()->iteration(false)) {}
+    std::vector<std::string> rows;
+    collectRows(GTK_WIDGET(pv.gobj()), rows);
+    window.unset_child();
+    return rows;
 }
 
 PVLine makePV(std::vector<Coord> moves, int depth, int pvIndex = 1)
@@ -238,6 +228,92 @@ TEST_CASE("UI-07: real AnalysisPanel, real MESSAGE-depth log, two positions -> o
     CHECK(anyRowContains(rows, "d22/44"));
     CHECK_FALSE(anyRowContains(rows, "d21/38"));
     CHECK(rows[0].rfind("PV #1", 0) == 0);
+}
+
+TEST_CASE("UIR-04: slot refresh keeps the preview and clears it on removal")
+{
+    if (!g_gtkReady) return;
+    Gtk::Window window;
+    PVView view;
+    window.set_child(view);
+    window.set_default_size(650, 300);
+    window.present();
+    std::vector<Coord> preview;
+    view.signal_pv_hovered.connect([&](auto line) { preview = line; });
+    view.signal_pv_hover_left.connect([&] { preview.clear(); });
+    std::vector<PVLine> lines;
+    for (int count : {1, 4, 8, 20}) {
+        while (int(lines.size()) < count)
+            lines.push_back(makePV({{7,7}, {6,6}}, 20, int(lines.size()) + 1));
+        view.update(lines, 15, Stone::White);
+        while (Glib::MainContext::get_default()->iteration(false)) {}
+        auto *column = GTK_COLUMN_VIEW(gtk_scrolled_window_get_child(view.gobj()));
+        CHECK(g_list_model_get_n_items(G_LIST_MODEL(gtk_column_view_get_model(column))) == count);
+    }
+    auto *row = firstRow(GTK_WIDGET(view.gobj()));
+    REQUIRE(row);
+    GListModel *controllers = gtk_widget_observe_controllers(row);
+    bool entered = false;
+    for (guint i = 0; i < g_list_model_get_n_items(controllers); ++i) {
+        auto *controller = g_list_model_get_item(controllers, i);
+        if (GTK_IS_EVENT_CONTROLLER_MOTION(controller)) {
+            g_signal_emit_by_name(controller, "enter", 10., 10.);
+            entered = true;
+        }
+        g_object_unref(controller);
+    }
+    g_object_unref(controllers);
+    CHECK(entered);
+    CHECK(preview == lines.front().moves);
+    CHECK(gtk_widget_grab_focus(row));
+    CHECK(preview == lines.front().moves);
+    lines.front().moves.push_back({4,4});
+    lines.front().mateStep = -3;
+    lines.front().nodes = 1234567;
+    view.update(lines, 15, Stone::White);
+    CHECK(firstRow(GTK_WIDGET(view.gobj())) == row);
+    CHECK(preview == lines.front().moves);
+    std::vector<std::string> rows;
+    collectRows(row, rows);
+    CHECK(anyRowContains(rows, "-M3"));
+    CHECK(anyRowContains(rows, "1234567"));
+    CHECK(anyRowContains(rows, "#20"));
+    CHECK(anyRowContains(rows, "○ H8"));
+    view.update({}, 15);
+    CHECK(preview.empty());
+    window.unset_child();
+}
+
+TEST_CASE("UIR-04: failed launch, retry, pause, crash and clean shutdown are distinct")
+{
+    if (!g_gtkReady) return;
+    EngineStatusView strip;
+    using S = EngineController::EngineState;
+    int crashes = 0;
+    strip.signal_crashed.connect([&] { ++crashes; });
+    strip.setEngineState(S::Starting);
+    strip.setEngineState(S::NotStarted);
+    CHECK(strip.disconnected());
+    strip.setEngineState(S::Starting);
+    strip.setEngineState(S::Idle);
+    CHECK_FALSE(strip.disconnected());
+    strip.setEngineState(S::Analyzing);
+    strip.requestPause();
+    strip.setEngineState(S::Idle);
+    CHECK(strip.paused());
+    strip.positionChanged();
+    CHECK_FALSE(strip.paused());
+    strip.setEngineState(S::Analyzing);
+    strip.requestPause();
+    strip.setEngineState(S::Crashed);
+    CHECK_FALSE(strip.paused());
+    CHECK(crashes == 1);
+    strip.setEngineState(S::Starting);
+    strip.setEngineState(S::Idle);
+    strip.setEngineState(S::Stopping);
+    strip.setEngineState(S::NotStarted);
+    CHECK_FALSE(strip.disconnected());
+    CHECK(crashes == 1);
 }
 
 int main(int argc, char **argv)

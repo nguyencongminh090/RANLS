@@ -294,3 +294,24 @@ Collapse logs	Thu gọn nhật ký
 palette|Analysis Panel	Bảng phân tích
 palette|Move Log	Nhật ký nước đi
 palette|Engine Log	Nhật ký engine
+
+# UIR-04
+Start engine	Khởi động máy
+Stop engine	Dừng máy
+Restart	Khởi động lại
+Reconnect	Kết nối lại
+◌ Off	◌ Tắt
+⊘ Disconnected	⊘ Mất kết nối
+⌛ Starting…	⌛ Đang khởi động…
+Ⅱ Paused	Ⅱ Tạm dừng
+✓ Idle	✓ Sẵn sàng
+◔ Analyzing	◔ Đang phân tích
+■ Stopping…	■ Đang dừng…
+ϟ Crashed	ϟ Máy bị lỗi
+Starting…	Đang khởi động…
+Stopping…	Đang dừng…
+Analyzing…	Đang phân tích…
+Analyze again	Phân tích lại
+Failed to start engine	Không thể khởi động máy
+Reported nodes may include the entire search.	Số nút có thể bao gồm toàn bộ quá trình tìm kiếm.
+Analyze again starts a new search.	Phân tích lại sẽ bắt đầu lượt tìm kiếm mới.

@@ -45,6 +45,7 @@ AnalysisPanel::AnalysisPanel(GameState &gameState)
     crashBannerLabel_.set_hexpand(true);
     crashBannerLabel_.set_xalign(0.0f);
     crashBannerLabel_.set_wrap(true);
+    crashBannerLabel_.set_wrap_mode(Pango::WrapMode::WORD_CHAR);
     auto *dismissBtn = Gtk::make_managed<Gtk::Button>();
     dismissBtn_ = dismissBtn;
     dismissBtn->signal_clicked().connect([this]() { hideEngineCrashBanner(); });
@@ -114,6 +115,8 @@ void AnalysisPanel::retranslate()
     tabTable_->set_tooltip_text(
         i18n::tr("Shows only the current line: moves from the game start to the current position."));
     engineStatus_.retranslate();
+    pvView_.retranslate();
+    winGraph_.queue_draw();
     treeExplorer_.retranslate();
 }
 
@@ -122,7 +125,7 @@ void AnalysisPanel::connectSignals()
     // Engine analysis → update all sub-panels.
     gameState_.signal_engine_analysis.connect([this]() {
         engineStatus_.update(gameState_.engineStatus(), gameState_.pvLines(), gameState_.boardSize());
-        pvView_.update(gameState_.pvLines(), gameState_.boardSize());
+        pvView_.update(gameState_.pvLines(), gameState_.boardSize(), gameState_.board().sideToMove());
         auto data = toDisplayWinrate(gameState_.evalHistory(), gameState_.viewConfig().winGraphMode,
                                      gameState_.matchConfig().enginePlays);
         winGraph_.setData(data.black, data.white, gameState_.history().currentIndex(),
@@ -151,7 +154,7 @@ void AnalysisPanel::connectSignals()
         // guaranteed empty by the time this fires; this call then guarantees
         // the panel drops to zero rows. In-place row reuse in PVView::update
         // keeps RT-03's hover preservation intact.
-        pvView_.update(gameState_.pvLines(), gameState_.boardSize());
+        pvView_.update(gameState_.pvLines(), gameState_.boardSize(), gameState_.board().sideToMove());
         engineStatus_.update(gameState_.engineStatus(), gameState_.pvLines(),
                              gameState_.boardSize());
 
@@ -192,6 +195,7 @@ void AnalysisPanel::setReducedMotion(bool reduced)
 {
     pages_.set_transition_type(reduced ? Gtk::StackTransitionType::NONE
                                        : Gtk::StackTransitionType::CROSSFADE);
+    engineStatus_.setReducedMotion(reduced);
     bannerClock_.setReduced(reduced);
     winGraph_.setReducedMotion(reduced);
 }
@@ -242,6 +246,7 @@ void AnalysisPanel::setLayout(bool narrow, bool wide)
     }
     if (narrow_ == narrow) return;
     narrow_ = narrow;
+    pvView_.setCompact(narrow);
     if (narrow) {
         graphTreePaned_.unset_start_child();
         graphTreePaned_.unset_end_child();

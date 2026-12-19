@@ -1,5 +1,6 @@
 #pragma once
 
+#include "analysis_display.h"
 #include <string>
 #include <vector>
 
@@ -12,6 +13,9 @@
 class BoardRenderer {
 public:
     explicit BoardRenderer(const BoardViewModel &viewModel);
+
+    void setCandidates(const std::vector<PVLine> &lines) { ranks_ = analysis_display::ranks(lines); }
+    std::string rankDetail(Coord c) const;
 
     /// Draw the full board into the given Cairo context.
     /// @param cr      Cairo context.
@@ -79,6 +83,7 @@ public:
     }
 
 private:
+    analysis_display::Ranks ranks_;
     Coord best_;
     double emphasis_ = 0;
 
