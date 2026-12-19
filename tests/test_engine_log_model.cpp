@@ -63,3 +63,22 @@ TEST_CASE("EngineLogModel: clear empties the model but preserves the cap") {
     CHECK(model.empty());
     CHECK(model.maxLines() == 10);
 }
+
+TEST_CASE("UIR-06: error count follows retained rows through eviction, resize and clear")
+{
+    EngineLogModel model;
+    CHECK(model.maxLines() == 5000);
+    model.push({"ERROR", "bad path", LogTagKind::RecvError});
+    for (int i = 0; i < 4999; ++i)
+        model.push({"OUTPUT", "Error in a payload", LogTagKind::RecvOutput});
+    CHECK(model.errors() == 1);
+    model.push({"SEND", "START", LogTagKind::Send});
+    CHECK(model.errors() == 0);
+    model.push({"ERROR", "a", LogTagKind::RecvError});
+    model.push({"ERROR", "b", LogTagKind::RecvError});
+    CHECK(model.errors() == 2);
+    model.setMaxLines(1);
+    CHECK(model.errors() == 1);
+    model.clear();
+    CHECK(model.errors() == 0);
+}

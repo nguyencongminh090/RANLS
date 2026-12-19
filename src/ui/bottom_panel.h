@@ -41,6 +41,8 @@ public:
 
     /// Clear only the engine log (gutter + content), keeping move log intact.
     void clearEngineLog();
+    std::size_t retainedErrors() const { return engineLogModel_.errors(); }
+    sigc::signal<void()> signal_errors_changed;
 
     /// I18N-02: re-apply tab titles / placeholder after a language change.
     void retranslate();
@@ -64,6 +66,7 @@ public:
     void setCommandUsageProvider(std::function<std::string(const std::string &)> provider);
 
 private:
+    friend struct RanlsUir06Probe;
     friend struct ::RanlsCons01Probe;
     friend struct ::RanlsCons02Probe;
 
