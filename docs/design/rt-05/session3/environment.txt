@@ -1,0 +1,35 @@
+Sun Dec 20 05:45:13 PM +07 2026
+ 17:45:13 up 21:57,  1 user,  load average: 1.68, 0.95, 0.80
+performance
+[01;32mOutput: [0;0m1 eDP-1 44ac69f2-f0df-4d41-b43a-45aa79f91d3d
+	[01;32menabled[0;0m
+	[01;32mconnected[0;0m
+	[01;32mpriority 1[0;0m
+	[01;33mPanel[0;0m
+	[01;33mreplication source:[0;0m0
+	[01;34mModes: [0;0m 1:[01;32m1920x1080@60.00*[0;0m!  2:1920x1080@40.00  3:1280x1024@59.90  4:1280x1024@59.90  5:1024x768@59.92  6:1024x768@59.92  7:1280x800@59.81  8:1280x800@59.81  9:1600x900@59.95  10:1600x900@59.95  11:1368x768@59.88  12:1368x768@59.88  13:1280x720@59.85  14:1280x720@59.85 
+[01;33m	Custom modes:[0;0m None
+[01;33m	Geometry: [0;0m0,0 1920x1080
+[01;33m	Scale: [0;0m1
+[01;33m	Rotation: [0;0m1
+[01;33m	Overscan: [0;0m0
+[01;33m	Vrr: [0;0mincapable
+[01;33m	RgbRange: [0;0mFull
+[01;33m	HDR: [0;0mincapable
+[01;33m	Wide Color Gamut: [0;0mincapable
+[01;33m	ICC profile: [0;0mnone
+[01;33m	Color profile source: [0;0mEDID
+[01;33m	Color power preference: [0;0mprefer accuracy
+[01;33m	Brightness control: [0;0msupported, set to 100% and dimming to 100%
+[01;33m	Color resolution: [0;0m12 bits per color, range: [6; 12] bits per color
+[01;33m	Allow EDR: [0;0malways
+[01;33m	Sharpness control: [0;0munsupported
+[01;33m	Automatic brightness: [0;0munsupported
+run new-4 17:45:13 load 1.68 0.95 0.80
+run head-20 17:46:55 load 3.14 1.69 1.09
+run uir08-4 17:48:37 load 3.30 2.21 1.34
+run uir07-20 17:50:19 load 2.67 2.35 1.49
+run uir07-4 17:52:01 load 2.35 2.34 1.58
+run uir08-20 17:53:43 load 2.55 2.45 1.70
+run head-4 17:55:25 load 2.51 2.49 1.80
+run new-20 17:57:06 load 2.50 2.53 1.89

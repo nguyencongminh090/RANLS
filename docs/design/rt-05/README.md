@@ -89,11 +89,48 @@ lines in session 1 to 42 here, so the environment differed. Two browsers were
 open and the 120 Hz HDR monitor stayed connected. Each configuration ran once,
 and every four-line run again came before every twenty-line run.
 
+## Session 3 · 2026-12-20
+
+Same probe binaries, engine settings and GL renderer as session 2, with the HDMI
+monitor disconnected and both browsers closed. `run_session.sh` now alternates
+line count run by run and reverses build order in the second pass; run times and
+load are in `environment.txt`. Logs and report in [session3](session3/). All 24
+windows were complete and none was discarded. Units as in session 2:
+
+| Build | 4 lines: FPS | Work | 20 lines: FPS | Work |
+|---|---|---|---|---|
+| new | 56.1 | 6.0 / 10.1 | 52.7 | 8.4 / 13.2 |
+| head | 44.8 | 11.1 / 18.2 | 35.8 | 14.3 / 22.0 |
+| UIR-08 | 56.4 | 6.3 / 10.6 | 36.1 | 9.3 / 15.2 |
+| UIR-07 | 58.3 | 6.4 / 10.8 | 35.2 | 9.8 / 15.7 |
+
+Refreshes `new` missed in 90 s, session 2 to session 3:
+
+| Kind | 4 lines | 20 lines |
+|---|---|---|
+| `present` | 352 to 17 | 328 to 128 |
+| `late_tick` | 250 to 0 | 148 to 0 |
+| `overrun` | 50 to 1 | 167 to 5 |
+| `no_paint` | 0 to 337 | 25 to 624 |
+
+Findings:
+
+- The fixes again cut median work by over 40%. At twenty lines `new` is about
+  17 FPS ahead of UIR-07 and UIR-08; at four lines the three are close.
+- Sustained 60 FPS is still not met. Frames over budget are now rare in `new`;
+  most misses are cycles that end without painting.
+- Those cycles are back in every build, old ones included, with no second
+  monitor and no browser. Neither is needed to cause them. They tend to be more
+  frequent where frames cost more. The mechanism is unknown.
+
+Limits: each configuration ran once and windows vary widely (`head` at four
+lines went from 33 to 56 FPS). The monitor and browsers were removed together,
+so their effects are not separated.
+
 ## Still to do
 
-1. Rerun with the HDMI monitor disconnected and browsers closed, to see whether
-   the `present` and `late_tick` misses drop. Alternate line count as well as
-   build order, and also test GTK's default renderer.
-2. Find why presentation slips when frames are ready in time, and why cycles
-   ended without painting in session 1.
+1. Find why cycles end without painting. First hypothesis to test, not yet
+   checked: GTK skips the paint while it waits for the compositor to report the
+   previous frame.
+2. Repeat on GTK's default renderer.
 3. Meet the RT-05 acceptance criteria.
