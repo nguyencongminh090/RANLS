@@ -127,10 +127,56 @@ Limits: each configuration ran once and windows vary widely (`head` at four
 lines went from 33 to 56 FPS). The monitor and browsers were removed together,
 so their effects are not separated.
 
+## Cause of the unpainted cycles · 2026-12-20
+
+Cycles end without painting when a tooltip or popover is mapped while the main
+window still waits for the compositor's frame callback.
+
+Mechanism, from the GTK 4.22.4 source: after each frame the Wayland surface
+freezes until the callback arrives (`on_frame_clock_after_paint` in
+`gdksurface-wayland.c`). The window and its popups share one frame clock, which
+stops only when every surface on it is frozen
+(`_gdk_frame_clock_uninhibit_freeze`). A mapped, idle popup keeps it running, so
+cycles start while the main surface can neither lay out nor paint.
+
+Checks with the `new` build at 20 lines:
+
+| Display | Popup | Unpainted cycles | Paints/s |
+|---|---|---|---|
+| eDP-1, two runs per row | popover shown | 40%, 44% | 36, 31 |
+| | none | 0%, 0% | 45, 44 |
+| | popover shown, then hidden | 0%, 0% | 46, 47 |
+| Virtual KWin, one run | board tooltip, during its 1.9 s | 26.9% | 45 |
+| | same run without it | 0.1% | 58 |
+
+Consequences for the sessions above:
+
+- With a popup mapped the clock ticks through the wait, so `report.py` charges
+  the same late callback to `no_paint` instead of `late_tick` or `present`. The
+  session 2 to 3 drop in `present` and `late_tick` therefore does not show an
+  effect of the HDMI monitor or of the browsers. Comparing totals does not show
+  one either: for `new` they fell from 652 to 355 at four lines but rose from 668
+  to 757 at twenty, and popup state was not recorded.
+- The logs fit a popup being mapped in sessions 1 and 3, except session 1
+  `head-4`, and not in session 2. A pointer parked over the probe window would
+  explain it. This is inferred from tick intervals, not observed.
+- The popup is not the whole problem. Without one the real display still gave
+  only 44 to 47 paints/s at twenty lines, with the HDMI monitor connected.
+
+`frame_probe.cpp` now ignores the pointer unless `PROBE_POINTER` is set, and logs
+popups as `N` lines. `report.py` warns when one was mapped and says when a log
+predates the `N` lines. Figures for sessions 1 to 3 are unchanged.
+
+Short check of both, virtual KWin, 37 s per run at 20 lines, same pointer path over
+the board and toolbar. Ignoring the pointer: no popup, 0 `no_paint`. Pointer
+active: tooltip mapped for 3.3 s, flagged by the report, 46 `no_paint`.
+
+Raw logs and the diagnostic probe are in the
+[handoff folder](../../notes/2026-12-20-rt05-handoff/).
+
 ## Still to do
 
-1. Find why cycles end without painting. First hypothesis to test, not yet
-   checked: GTK skips the paint while it waits for the compositor to report the
-   previous frame.
-2. Repeat on GTK's default renderer.
-3. Meet the RT-05 acceptance criteria.
+1. Rerun the session with the new probe, so no popup can affect it.
+2. Find why the frame callback comes late when no popup is mapped.
+3. Repeat on GTK's default renderer. Every run so far used `GSK_RENDERER=gl`.
+4. Meet the RT-05 acceptance criteria.

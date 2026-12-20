@@ -1,11 +1,14 @@
 // RT-05 live frame pacing probe (workload of the UIR-08 measurements).
 // Build with scripts/perf/build_probe.sh. PROBE_FLAGS for old revisions:
 //   -DPROBE_FRIEND=<friend of MainWindow in that revision> -DPROBE_SPLIT=<fixed split, px>
-// Env: STRESS=1 adds the 96-move branch.
+// Env: STRESS=1 adds the 96-move branch. PROBE_SECONDS overrides the 96 s run (report.py needs 95).
+//   PROBE_POINTER=1 leaves the pointer active; by default the window ignores it, because a
+//   mapped tooltip or popover keeps the frame clock running and changes the measurement.
 // Output (stdout, monotonic microseconds):
 //   F counter update layout paint after_paint loop_gap pv_lines analyzing board_w board_h
 //   P counter presentation predicted refresh_interval   (counter is 5 frames old)
 //   E kind time        kind: pv = RT-01 delivery, overlay, log = text buffer change
+//   N time popups      on change, polled every 100 ms: "none" or Type:mapped / Type:hidden ...
 #include "application.h"
 #include "main_window.h"
 
@@ -13,6 +16,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <random>
+#include <string>
 
 #ifndef PROBE_FRIEND
 #define PROBE_FRIEND RanlsUir03Probe
@@ -29,6 +33,16 @@ void watchLogs(Gtk::Widget &widget)
     if (auto *text = dynamic_cast<Gtk::TextView *>(&widget))
         text->get_buffer()->signal_changed().connect([] { event("log"); });
     for (auto *c = widget.get_first_child(); c; c = c->get_next_sibling()) watchLogs(*c);
+}
+
+// Every other GtkNative below the window: these share its frame clock.
+void popups(GtkWidget *w, std::string &out)
+{
+    for (auto *c = gtk_widget_get_first_child(w); c; c = gtk_widget_get_next_sibling(c)) {
+        if (GTK_IS_NATIVE(c) && gtk_widget_get_realized(c))
+            out += std::string(" ") + G_OBJECT_TYPE_NAME(c) + (gtk_widget_get_mapped(c) ? ":mapped" : ":hidden");
+        popups(c, out);
+    }
 }
 } // namespace
 
@@ -58,6 +72,19 @@ struct PROBE_FRIEND {
         w.get_application()->inhibit(w, Gtk::Application::InhibitFlags::IDLE, "frame measurement");
         w.onStartAnalysis();
 
+        if (!std::getenv("PROBE_POINTER"))
+            for (auto *part : {gtk_window_get_child(GTK_WINDOW(w.gobj())), gtk_window_get_titlebar(GTK_WINDOW(w.gobj()))})
+                if (part) gtk_widget_set_can_target(part, FALSE);
+        Glib::signal_timeout().connect([this] {
+            static std::string last;
+            std::string now;
+            popups(GTK_WIDGET(w.gobj()), now);
+            if (now.empty()) now = " none";
+            if (now != last) std::printf("N %ld%s\n", g_get_monotonic_time(), now.c_str());
+            last = now;
+            return true;
+        }, 100);
+
         w.add_tick_callback([this](auto const &) {
             update = g_get_monotonic_time();
             if (!start) start = update;
@@ -72,7 +99,9 @@ struct PROBE_FRIEND {
             w.boardView_.queue_draw();
             if (frame % 60 == 0 && !w.gameState_.isAnalyzing()) w.onStartAnalysis();
             ++frame;
-            if (update - start > 96000000) {
+            static const char *seconds = std::getenv("PROBE_SECONDS");
+            static const gint64 length = (seconds ? std::atoll(seconds) : 96) * 1000000;
+            if (update - start > length) {
                 Glib::signal_idle().connect_once([this] { w.close(); });
                 return false;
             }

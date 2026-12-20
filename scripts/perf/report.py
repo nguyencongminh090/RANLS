@@ -5,6 +5,9 @@ Missed refreshes come from gaps between distinct presentation timestamps:
   overrun    update to after-paint took longer than one period
   late_tick  an update phase started over 1.5 periods after the previous one
   present    the frames were ready in time but presentation still slipped
+
+A mapped popup (N lines) keeps the frame clock running while the window waits for its
+frame callback, which moves misses to no_paint. Such runs are flagged as POPUP.
 """
 import sys
 
@@ -13,7 +16,7 @@ def p95(values):
 
 
 def load(path):
-    frames, shown, refresh = {}, {}, []
+    frames, shown, refresh, popups = {}, {}, [], []
     for line in open(path):
         parts = line.split()
         if len(parts) == 11 and parts[0] == "F":
@@ -21,17 +24,36 @@ def load(path):
         elif len(parts) == 5 and parts[0] == "P":
             shown[int(parts[1])] = int(parts[2])
             refresh.append(int(parts[4]))
+        elif len(parts) > 2 and parts[0] == "N":
+            popups.append((int(parts[1]), [p[:-7] for p in parts[2:] if p.endswith(":mapped")]))
     period = sorted(refresh)[len(refresh) // 2] if refresh else 1e6 / 60
-    return frames, shown, period
+    return frames, shown, period, popups
+
+
+def mapped(popups, lo, hi):
+    """Seconds with a popup mapped inside [lo, hi), and the popup types."""
+    seconds, kinds = 0.0, set()
+    for (start, names), (end, _) in zip(popups, popups[1:] + [(hi, [])]):
+        overlap = min(end, hi) - max(start, lo)
+        if names and overlap > 0:
+            seconds += overlap / 1e6
+            kinds.update(names)
+    return seconds, sorted(kinds)
 
 
 for path in sys.argv[1:]:
-    frames, shown, PERIOD = load(path)
+    frames, shown, PERIOD, popups = load(path)
     print(f"{path} (refresh {1e6 / PERIOD:.0f} Hz)")
     if not frames:
         print("  no frames")
         continue
     t0 = min(f[0] for f in frames.values())
+    if not popups:
+        print("  popups not recorded (old probe)")
+    else:
+        seconds, kinds = mapped(popups, t0, max(f[3] for f in frames.values()))
+        if kinds:
+            print(f"  WARNING: popup mapped for {seconds:.1f} s of the run: {', '.join(kinds)}")
     for window in range(3):
         lo, hi = t0 + 5e6 + 30e6 * window, t0 + 35e6 + 30e6 * window
         ids = sorted(i for i, f in frames.items() if lo <= f[0] < hi)
@@ -73,6 +95,9 @@ for path in sys.argv[1:]:
         note = ""
         if lost > 0.05 or longest > 5:
             note = f"  DISCARD: {lost:.0%} painted without feedback, longest run {longest}"
+        seconds, kinds = mapped(popups, lo, hi)
+        if kinds:
+            note += f"  POPUP {seconds:.1f} s: {', '.join(kinds)}"
         unpainted = sum(r[2] == 0 for r in rows) / len(rows)
         print(
             f"  window {window + 1}: fps {fps:.2f} | interval p95 "
