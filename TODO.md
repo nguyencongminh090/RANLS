@@ -24,7 +24,6 @@ Prefix legend: `UIR` analysis workspace redesign · `RT` realtime pipeline · `S
 ## Active
 
 - ✅ **UIR-01.** Unify GTK and Cairo theme roles. [Model: Sonnet 5] [Owner: Codex] — [detail](docs/todo/UIR-01-theme.md) · [instruction](docs/instruction/UIR-01-theme.md)
-- ✅ **UIR-08.** Verify accessibility and live frame pacing. [Model: Opus 5] [Owner: Codex] — [detail](docs/todo/UIR-08-verification.md) · [instruction](docs/instruction/UIR-08-verification.md)
 
 ## Backlog
 
@@ -208,3 +207,4 @@ Sprint 28:
 - ✅ **UIR-05.** Keep the selected branch visible across views. [Model: Sonnet 5] [Owner: Codex] — [detail](docs/todo/UIR-05-tree.md) · [instruction](docs/instruction/UIR-05-tree.md) (PR #78)
 - ✅ **UIR-06.** Integrate log drawers, console and notices. [Model: Sonnet 5] [Owner: Codex] — [detail](docs/todo/UIR-06-logs.md) · [instruction](docs/instruction/UIR-06-logs.md) (PR #79)
 - ✅ **UIR-07.** Refresh settings, palette and dialogs. [Model: Sonnet 5] [Owner: Codex] — [detail](docs/todo/UIR-07-dialogs.md) · [instruction](docs/instruction/UIR-07-dialogs.md) (PR #80)
+- ✅ **UIR-08.** Verify accessibility and live frame pacing. [Model: Opus 5] [Owner: Codex] — [detail](docs/todo/UIR-08-verification.md) · [instruction](docs/instruction/UIR-08-verification.md) (PR #81)
