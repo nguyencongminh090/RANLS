@@ -21,6 +21,7 @@
 | UIR-06 | Integrate log drawers, console and notices | UIR-05 | — | ✅ Done into feat/ui-redesign ([PR #79](https://github.com/nguyencongminh090/RANLS/pull/79), `ddd880c`) |
 | UIR-07 | Refresh settings, palette and dialogs | UIR-06 | — | ✅ Done into feat/ui-redesign ([PR #80](https://github.com/nguyencongminh090/RANLS/pull/80), `dfe8e3d`) |
 | UIR-08 | Verify accessibility and live frame pacing | UIR-07 | — | ✅ Done into feat/ui-redesign ([PR #81](https://github.com/nguyencongminh090/RANLS/pull/81), `8437826`). Release gated by [RT-05](../todo/RT-05-live-frame-pacing.md) |
+| UI-26 | Remove dark plates from board PV labels and restyle the board | UIR-04 | — | ✅ Done into feat/ui-redesign ([PR #82](https://github.com/nguyencongminh090/RANLS/pull/82), `6f08394`). Added mid-sprint on user request |
 
 On 2026-12-13 the approved workspace design entered implementation. UIR-01 starts the theme work on feat/ui-redesign. UIR-02 through UIR-08 follow in order.
 

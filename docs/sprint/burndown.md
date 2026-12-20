@@ -184,6 +184,7 @@ points at sprint start to 0 at the end date.
 | 2026-12-20 | 2 / 9 items | — | UIR-06 merged into feat/ui-redesign (PR #79, `ddd880c`). UIR-07 and UIR-08 remain. |
 | 2026-12-20 | 1 / 9 items | — | UIR-07 merged into feat/ui-redesign (PR #80, `dfe8e3d`). UIR-08 remains. |
 | 2026-12-20 | 0 / 9 items | — | UIR-08 merged into feat/ui-redesign (PR #81, `8437826`). All Sprint 28 items landed. The 60 FPS target is unmet, so RT-05 in the backlog gates release. |
+| 2026-12-20 | 0 / 10 items | — | UI-26 added on user request and merged into feat/ui-redesign (PR #82, `6f08394`). RT-05 still gates release. |
 
 To render this as a chart, ask for it explicitly (Artifact, on request — see `/CLAUDE.md` "Sprint
 cadence": don't auto-render on every update).
