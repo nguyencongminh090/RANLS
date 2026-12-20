@@ -54,9 +54,46 @@ Details: [fix log](../../fix-log/2026-12-20-rt05-overlay-cost.md).
 Rejected: moving the overlay to its own widget. Background and stones together
 cost 0.3 ms (7 stones) to 0.6 ms (80 stones), which is all it could save.
 
+## Session 2 · 2026-12-20
+
+Same script, machine, window and engine settings, after both fixes. Builds:
+`new` (`f6e1c50`), `head` (`c9f7aa8`, before the fixes), UIR-08 and UIR-07. The
+last three are the session 1 probe binaries. Logs and report in
+[session2](session2/). All 24 windows were complete and none was discarded.
+
+FPS is the mean of three 30 s windows. Work is update to after-paint over the
+90 s, median / p95 in ms:
+
+| Build | 4 lines: FPS | Work | 20 lines: FPS | Work |
+|---|---|---|---|---|
+| new | 52.8 | 7.9 / 12.9 | 52.6 | 9.8 / 15.9 |
+| head | 42.4 | 14.6 / 23.2 | 32.6 | 19.1 / 30.2 |
+| UIR-08 | 52.5 | 8.4 / 12.8 | 47.5 | 11.7 / 18.2 |
+| UIR-07 | 54.0 | 8.8 / 13.7 | 45.0 | 11.5 / 18.6 |
+
+Findings:
+
+- The two fixes cut median work by almost half. Sustained 60 FPS is still not
+  met, so RT-05 stays open.
+- `new` missed about 650 refreshes in 90 s at either line count. At four lines
+  the report charges 50 to `overrun`, 352 to `present` and 250 to `late_tick`.
+  UIR-07 and UIR-08 show the same pattern, so cheaper drawing alone is unlikely
+  to close the gap. Cause unknown: compositor, GPU and scheduling are not
+  separated.
+- The unpainted cycles of session 1 were almost absent in every build, old ones
+  included (at most 2% in one window). The fixes did not remove them, and their
+  cause is still unknown.
+
+Limits: compare builds within a session only. `head` fell from 58 FPS at four
+lines in session 1 to 42 here, so the environment differed. Two browsers were
+open and the 120 Hz HDR monitor stayed connected. Each configuration ran once,
+and every four-line run again came before every twenty-line run.
+
 ## Still to do
 
-1. Rerun on the display with line count and build order alternated, HEAD with
-   the background fix, also on GTK's default renderer.
-2. Find why cycles end without painting.
+1. Rerun with the HDMI monitor disconnected and browsers closed, to see whether
+   the `present` and `late_tick` misses drop. Alternate line count as well as
+   build order, and also test GTK's default renderer.
+2. Find why presentation slips when frames are ready in time, and why cycles
+   ended without painting in session 1.
 3. Meet the RT-05 acceptance criteria.
