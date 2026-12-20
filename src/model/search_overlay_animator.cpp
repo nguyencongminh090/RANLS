@@ -35,10 +35,7 @@ void SearchOverlayAnimator::setTarget(const std::vector<Mark> &target)
         it.shown         = t;
         it.targetWinrate = t.winrate;
         it.percentLabel  = t.kind == Mark::Kind::Tag && isPercentLabel(t.label);
-        if (old == items_.end()) {
-            it.shown.alpha = 0.0;   // new on this cell: fade in
-        } else {
-            it.shown.alpha = old->shown.alpha;   // (re)appearing mid-fade continues from there
+        if (old != items_.end()) {
             // Count from the value on screen only between two percent tags;
             // a mate/draw tag or another kind of mark has no number to ease.
             if (it.percentLabel && old->percentLabel && old->shown.kind == Mark::Kind::Tag) {
@@ -47,16 +44,6 @@ void SearchOverlayAnimator::setTarget(const std::vector<Mark> &target)
             }
         }
         next.push_back(std::move(it));
-    }
-
-    for (Item &old : items_) {
-        const bool kept = std::any_of(target.begin(), target.end(),
-                                      [&](const Mark &t) { return t.pos == old.shown.pos; });
-        if (kept || old.shown.alpha <= 0.0) continue;
-        old.leaving       = true;
-        old.shown.isBest  = false;   // the best-move glow belongs to live marks only
-        old.targetWinrate = old.shown.winrate;
-        next.push_back(std::move(old));
     }
 
     items_ = std::move(next);
@@ -69,17 +56,11 @@ bool SearchOverlayAnimator::advance(double dtSeconds)
     const double blend = 1.0 - std::exp(-dtSeconds / kValueTauSeconds);
 
     for (Item &it : items_) {
-        if (it.leaving) {
-            it.shown.alpha = std::max(0.0, it.shown.alpha - dtSeconds / kFadeOutSeconds);
-            continue;
-        }
-        it.shown.alpha = std::min(1.0, it.shown.alpha + dtSeconds / kFadeInSeconds);
         const double diff = it.targetWinrate - it.shown.winrate;
         if (std::fabs(diff) <= kValueSnap) it.shown.winrate = it.targetWinrate;
         else it.shown.winrate += diff * blend;
         if (it.percentLabel) it.shown.label = percentLabel(it.shown.winrate);
     }
-    std::erase_if(items_, [](const Item &it) { return it.leaving && it.shown.alpha <= 0.0; });
 
     rebuild();
     return animating_;
@@ -87,9 +68,7 @@ bool SearchOverlayAnimator::advance(double dtSeconds)
 
 void SearchOverlayAnimator::snap()
 {
-    std::erase_if(items_, [](const Item &it) { return it.leaving; });
     for (Item &it : items_) {
-        it.shown.alpha   = 1.0;
         it.shown.winrate = it.targetWinrate;
         if (it.percentLabel) it.shown.label = percentLabel(it.shown.winrate);
     }
@@ -102,7 +81,7 @@ void SearchOverlayAnimator::rebuild()
     animating_ = false;
     for (const Item &it : items_) {
         shown_.push_back(it.shown);
-        if (it.leaving || it.shown.alpha < 1.0 || it.shown.winrate != it.targetWinrate)
+        if (it.shown.winrate != it.targetWinrate)
             animating_ = true;
     }
 }
