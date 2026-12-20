@@ -31,6 +31,7 @@ BoardView::BoardView(BoardViewModel &viewModel)
     // The window can retain the focused GObject beyond this C++ wrapper.
     property_has_focus().signal_changed().connect(sigc::track_object([this] {
         if (has_focus()) cursor_ = vm_.lastMove;
+        cursorShown_ = false;
         describe();
         queue_draw();
     }, *this));
@@ -52,6 +53,7 @@ BoardView::BoardView(BoardViewModel &viewModel)
     clickCtrl->signal_released().connect(
         [this](int /*nPress*/, double x, double y) {
             Coord c = pixelToCoord(x, y, get_width(), get_height());
+            cursorShown_ = false;
             if (c.isValid(vm_.boardSize)) {
                 if (has_focus()) {
                     cursor_ = c;
@@ -70,6 +72,7 @@ BoardView::BoardView(BoardViewModel &viewModel)
             Coord c = pixelToCoord(x, y, get_width(), get_height());
             if (c != vm_.hoverMove) {
                 vm_.hoverMove = c;
+                cursorShown_ = false;
                 queue_draw();
             }
         });
@@ -117,10 +120,13 @@ bool BoardView::navigate(guint key, guint, Gdk::ModifierType modifiers)
     case GDK_KEY_Down:  cursor_.y = std::min(vm_.boardSize - 1, cursor_.y + 1); break;
     case GDK_KEY_Return:
     case GDK_KEY_KP_Enter:
+        // Never play on a point the user cannot see.
+        if (!cursorShown_) return false;
         signal_move_clicked.emit(cursor_);
         return true;
     default: return false;
     }
+    cursorShown_ = true;
     describe();
     queue_draw();
     return true;
@@ -194,7 +200,7 @@ void BoardView::onDraw(const Cairo::RefPtr<Cairo::Context> &cr, int width, int h
     renderer_.setScaleFactor(get_scale_factor());
     renderer_.setEmphasis(best_, emphasis_.value());
     renderer_.draw(cr, width, height);
-    if (has_focus() && cursor_.isValid(vm_.boardSize)) {
+    if (cursorShown_ && has_focus() && cursor_.isValid(vm_.boardSize)) {
         // Dual outline remains distinct over wood, either stone and the last-move ring.
         const auto geo = renderer_.computeGeometry(width, height);
         cr->rectangle(geo.marginLeft + cursor_.x * geo.cellSize,

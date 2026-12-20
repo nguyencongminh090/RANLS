@@ -11,6 +11,26 @@
 #include <limits>
 #include <sstream>
 
+/// Draws the board through BoardView and looks at the top edge of a cell.
+struct RanlsUi27Probe {
+    static bool square(BoardView &board, Coord c)
+    {
+        constexpr int size = 600;
+        auto surface = Cairo::ImageSurface::create(Cairo::ImageSurface::Format::ARGB32, size, size);
+        board.onDraw(Cairo::Context::create(surface), size, size);
+        surface->flush();
+        const auto geo = board.renderer_.computeGeometry(size, size);
+        const int x = static_cast<int>(geo.marginLeft + (c.x + 0.25) * geo.cellSize);
+        const int y = static_cast<int>(geo.marginTop + c.y * geo.cellSize);
+        for (int dy = -2; dy <= 2; ++dy) {
+            const auto *row = surface->get_data() + (y + dy) * surface->get_stride();
+            const auto pixel = reinterpret_cast<const uint32_t *>(row)[x] & 0xFFFFFF;
+            if (pixel == 0) return true;   // the black stroke; nothing else there is black
+        }
+        return false;
+    }
+};
+
 namespace {
 bool press(Gtk::Widget &widget, guint key, GdkModifierType modifiers = {})
 {
@@ -122,6 +142,58 @@ TEST_CASE("UIR-08: arrow exploration and activation share the mounted board and 
     CHECK(jump == 0);
     graph.setData({}, {}, -1, WinGraphMode::SingleSide);
     CHECK_FALSE(press(graph, GDK_KEY_Left));
+    window.hide();
+}
+
+TEST_CASE("UI-27: the board cursor appears with arrow keys and hides for the mouse")
+{
+    if (!gtk_init_check()) return;
+    GameState game(15);
+    BoardViewModel model(game);
+    model.update();
+    Gtk::Window window;
+    Gtk::Box box;
+    BoardView board(model);
+    Gtk::Button other("Other");
+    board.setReducedMotion(true);
+    window.set_child(box);
+    box.append(board);
+    box.append(other);
+    int plays = 0;
+    board.signal_move_clicked.connect([&](Coord) { ++plays; });
+    window.present();
+    settleKeyboard();
+    REQUIRE(board.grab_focus());
+    REQUIRE(board.has_focus());
+
+    // Focus alone (the state right after startup): nothing drawn, nothing played.
+    CHECK_FALSE(RanlsUi27Probe::square(board, {7, 7}));
+    press(board, GDK_KEY_Return);
+    CHECK(plays == 0);
+
+    CHECK(press(board, GDK_KEY_Right));
+    CHECK(RanlsUi27Probe::square(board, {8, 7}));
+    CHECK(press(board, GDK_KEY_Return));
+    CHECK(plays == 1);
+
+    // Moving the pointer to another cell hands the board back to the mouse.
+    auto *controllers = gtk_widget_observe_controllers(GTK_WIDGET(board.gobj()));
+    for (guint i = 0; i < g_list_model_get_n_items(controllers); ++i) {
+        auto *controller = g_list_model_get_item(controllers, i);
+        if (GTK_IS_EVENT_CONTROLLER_MOTION(controller))
+            g_signal_emit_by_name(controller, "motion", board.get_width() / 2., board.get_height() / 2.);
+        g_object_unref(controller);
+    }
+    g_object_unref(controllers);
+    CHECK_FALSE(RanlsUi27Probe::square(board, {8, 7}));
+    press(board, GDK_KEY_Return);
+    CHECK(plays == 1);
+
+    // Losing focus hides it too, and returning does not bring it back.
+    CHECK(press(board, GDK_KEY_Left));
+    REQUIRE(other.grab_focus());
+    REQUIRE(board.grab_focus());
+    CHECK_FALSE(RanlsUi27Probe::square(board, {7, 7}));
     window.hide();
 }
 

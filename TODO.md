@@ -209,3 +209,4 @@ Sprint 28:
 - ✅ **UIR-06.** Integrate log drawers, console and notices. [Model: Sonnet 5] [Owner: Codex] — [detail](docs/todo/UIR-06-logs.md) · [instruction](docs/instruction/UIR-06-logs.md) (PR #79)
 - ✅ **UIR-07.** Refresh settings, palette and dialogs. [Model: Sonnet 5] [Owner: Codex] — [detail](docs/todo/UIR-07-dialogs.md) · [instruction](docs/instruction/UIR-07-dialogs.md) (PR #80)
 - ✅ **UIR-08.** Verify accessibility and live frame pacing. [Model: Opus 5] [Owner: Codex] — [detail](docs/todo/UIR-08-verification.md) · [instruction](docs/instruction/UIR-08-verification.md) (PR #81)
+- ✅ **UI-27.** The board keyboard cursor stays hidden until an arrow key is used. [Model: Opus 5.5] — [detail](docs/todo/UI-27-idle-cursor.md)
