@@ -36,10 +36,11 @@ TreeNodeView::TreeNodeView()
     drawArea_.property_accessible_role() = Gtk::Accessible::Role::BUTTON;
     drawArea_.set_focusable(true);
     drawArea_.set_focus_on_click(false);
-    drawArea_.property_has_focus().signal_changed().connect([this] {
+    // The window can retain the focused GObject beyond this C++ wrapper.
+    drawArea_.property_has_focus().signal_changed().connect(sigc::track_object([this] {
         if (drawArea_.has_focus()) focusNode(selected_ >= 0 ? selected_ : 0);
         drawArea_.queue_draw();
-    });
+    }, *this, drawArea_));
 
     auto keys = Gtk::EventControllerKey::create();
     keys->signal_key_pressed().connect(sigc::mem_fun(*this, &TreeNodeView::navigate), false);

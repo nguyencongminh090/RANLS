@@ -50,6 +50,10 @@ Captures precede the callback lifetime fix, which only changes teardown.
   direct label checks. The full suite passed at 1×. The UIR-01 and UIR-08
   subset passed 216 assertions at each of 1× and 2×, including mounted
   [focus teardown](../../../fix-log/2026-12-19-uir08-keyboard.md).
+- [x] Independent rerun before merge. It found the same teardown fault
+  in the focused Visual tree, [fixed with a regression](../../../fix-log/2026-12-20-uir08-tree-teardown.md).
+  The frame measurements below precede that fix, which only tracks the
+  lifetime of the focus callback.
 - [x] [MSYS2 UCRT64](https://github.com/nguyencongminh090/RANLS/actions/runs/50567646314) built the application and ran `--version`.
 - [ ] Human screen-reader speech, hardware input latency, desktop
   portal and Windows UI testing. [PORT-05](../../../todo/PORT-05-windows-test-target-macro-clashes.md)

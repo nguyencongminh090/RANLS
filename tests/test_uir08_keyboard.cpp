@@ -4,6 +4,7 @@
 #include "model/game_state.h"
 #include "ui/board_view.h"
 #include "ui/engine_status.h"
+#include "ui/tree_node_view.h"
 #include "ui/win_graph_view.h"
 
 #include <fstream>
@@ -160,23 +161,30 @@ TEST_CASE("UIR-08: Tab crosses wrapped controls and skips hidden engine actions"
     window.hide();
 }
 
-TEST_CASE("UIR-08: the window can outlive a focused board or graph wrapper")
+TEST_CASE("UIR-08: the window can outlive a focused board, graph or tree wrapper")
 {
     if (!gtk_init_check()) return;
     GameState game(15);
+    game.makeMove({7, 7});
     BoardViewModel model(game);
     model.update();
-    for (bool boardFocused : {true, false}) {
+    for (int focused : {0, 1, 2}) {
+        CAPTURE(focused);
         Gtk::Window window;
         Gtk::Box box;
         BoardView board(model);
         WinGraphView graph;
+        TreeNodeView tree;
+        tree.update(game.tree().root(), game.currentPath(), 15);
         box.append(board);
         box.append(graph);
+        box.append(tree);
         window.set_child(box);
         window.present();
         settleKeyboard();
-        REQUIRE((boardFocused ? board.grab_focus() : graph.grab_focus()));
+        if (focused == 0) REQUIRE(board.grab_focus());
+        else if (focused == 1) REQUIRE(graph.grab_focus());
+        else REQUIRE(tree.child_focus(Gtk::DirectionType::TAB_FORWARD));
         // Leave the window mapped. GTK notifies the last focused widget on
         // unmap, after the stack-allocated child wrappers have been destroyed.
     }
