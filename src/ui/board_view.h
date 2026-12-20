@@ -31,8 +31,12 @@ private:
     void describe();
     std::string accessibleName_;
     Coord cursor_;
+    /// UI-27: the keyboard cursor is drawn, and Enter plays, only after an arrow
+    /// key. Pointer movement, a click or losing focus hides it again.
+    bool cursorShown_ = false;
 
     friend struct RanlsUir02Probe;  // widget tests
+    friend struct RanlsUi27Probe;
     void onDraw(const Cairo::RefPtr<Cairo::Context> &cr, int width, int height);
 
     // ── Input ───────────────────────────────────────────────────────────────
