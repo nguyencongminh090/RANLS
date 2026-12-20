@@ -24,9 +24,11 @@ Prefix legend: `UIR` analysis workspace redesign · `RT` realtime pipeline · `S
 ## Active
 
 - ✅ **UIR-01.** Unify GTK and Cairo theme roles. [Model: Sonnet 5] [Owner: Codex] — [detail](docs/todo/UIR-01-theme.md) · [instruction](docs/instruction/UIR-01-theme.md)
-- **UIR-08.** Verify accessibility and live frame pacing. [Model: Opus 5] [Owner: Codex] — [detail](docs/todo/UIR-08-verification.md) · [instruction](docs/instruction/UIR-08-verification.md)
+- ✅ **UIR-08.** Verify accessibility and live frame pacing. [Model: Opus 5] [Owner: Codex] — [detail](docs/todo/UIR-08-verification.md) · [instruction](docs/instruction/UIR-08-verification.md)
 
 ## Backlog
+
+- **RT-05.** Restore sustained live frame pacing. [Model: Opus 5] — [detail](docs/todo/RT-05-live-frame-pacing.md)
 
 - **UX-11.** Check stale board tooltips during live search. [Model: Sonnet 5] — [detail](docs/todo/UX-11-live-board-tooltip.md)
 

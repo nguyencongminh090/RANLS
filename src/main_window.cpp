@@ -535,6 +535,7 @@ void MainWindow::refreshTranslatedUi()
     menuButton_.set_menu_model(buildMenuModel());
     retranslateToolbar();
     updateRuleLabel();
+    boardView_.retranslate();
     analysisPanel_.retranslate();
     bottomPanel_.retranslate();
     if (palette_)

@@ -85,6 +85,7 @@ TEST_CASE("UIR-01: GTK and Cairo share legible colors through live theme changes
         CHECK(contrast(board.get_color(), workspace) >= 4.5);
         CHECK(contrast(accent, workspace) >= 4.5);
         CHECK(contrast(graph.get_color(), surface) >= 4.5);
+        double weakest = 21.0;
         for (auto role : {"ranls_focus", "ranls_graph_black", "ranls_graph_white",
                           "ranls_muted", "ranls_accent", "ranls_ready", "ranls_pending",
                           "ranls_error", "ranls_warning", "ranls_message",
@@ -92,8 +93,12 @@ TEST_CASE("UIR-01: GTK and Cairo share legible colors through live theme changes
             CAPTURE(role);
             Gdk::RGBA resolved;
             REQUIRE(graph.get_style_context()->lookup_color(role, resolved));
+            weakest = std::min(weakest, contrast(resolved, surface));
             CHECK(contrast(resolved, surface) >= 4.5);
         }
+        MESSAGE("minimum surface contrast " << weakest << ", focus "
+                << contrast(theme::color(graph, "ranls_focus"), surface));
+        CHECK(contrast(theme::color(graph, "ranls_ink"), surface) >= 4.5);
         CHECK(contrast(theme::color(graph, "ranls_action"),
                        theme::color(graph, "ranls_on_action")) >= 4.5);
     }
