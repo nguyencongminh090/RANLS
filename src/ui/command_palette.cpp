@@ -65,6 +65,8 @@ CommandPalette::CommandPalette(Gtk::Widget &anchor, const std::string &lexiconTs
     box_.set_margin(8);
     box_.append(entryRow_);
     box_.append(scroller_);
+    hintLabel_.add_css_class("caption");
+    box_.append(hintLabel_);
     popover_.set_child(box_);
 
     entry_.signal_changed().connect([this]() {
@@ -157,9 +159,10 @@ void CommandPalette::setQuery(const std::string &text)
 // The open list also needs new primary and secondary labels after a language change.
 void CommandPalette::retranslate()
 {
-    entry_.set_placeholder_text(i18n::tr("Search…   ! commands · > actions · @ settings"));
+    entry_.set_placeholder_text(i18n::tr("Search…"));
     gtk_accessible_update_property(GTK_ACCESSIBLE(entry_.gobj()), GTK_ACCESSIBLE_PROPERTY_LABEL,
                                    i18n::tr("Search commands and settings").c_str(), -1);
+    hintLabel_.set_text(prefixHelp());
     scopeChip_.set_text(scopeText());
     if (isOpen()) {
         // Only labels change. Keep the active query, ordering and keyboard target.
@@ -239,6 +242,7 @@ void CommandPalette::rebuildRows(const std::vector<std::size_t> &itemIndexes)
         list_.remove(*child);
     rowItem_ = itemIndexes;
     rowTitle_.clear();
+    hintLabel_.set_visible(!itemIndexes.empty());  // the empty state lists the prefixes itself
 
     if (itemIndexes.empty()) {
         auto *lbl = Gtk::make_managed<Gtk::Label>(emptyStateText());

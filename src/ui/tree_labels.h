@@ -14,7 +14,7 @@ inline std::string coordinate(Coord c, int boardSize)
 inline std::string fork(const TreeNode &node)
 {
     if (!node.hasBranches()) return {};
-    return i18n::format(i18n::tr("Fork · %d lines"), int(node.children.size()));
+    return i18n::format(i18n::tr("Fork (%d lines)"), int(node.children.size()));
 }
 
 inline std::string line(const TreeNode &node, int ply, int boardSize)
@@ -26,7 +26,7 @@ inline std::string line(const TreeNode &node, int ply, int boardSize)
         text = i18n::format(i18n::tr("Alternate to %d. %s"), ply, first);
     }
     if (node.hasBranches()) {
-        if (!text.empty()) text += " · ";
+        if (!text.empty()) text += ", ";
         text += fork(node);
     }
     return text;

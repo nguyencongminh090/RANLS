@@ -114,7 +114,7 @@ void TreeNodeView::focusNode(int index)
     if (nodes_.empty()) return;
     cursor_ = index;
     reveal(index);
-    auto description = i18n::tr("Visual (All Branches)") + " · " + nodes_[index].label;
+    auto description = i18n::tr("Visual (All Branches)") + ", " + nodes_[index].label;
     gtk_accessible_update_property(GTK_ACCESSIBLE(drawArea_.gobj()),
                                    GTK_ACCESSIBLE_PROPERTY_LABEL, description.c_str(), -1);
     drawArea_.queue_draw();

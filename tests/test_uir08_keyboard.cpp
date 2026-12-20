@@ -96,7 +96,7 @@ TEST_CASE("UIR-08: arrow exploration and activation share the mounted board and 
     CHECK(press(board, GDK_KEY_Right));
     CHECK(press(board, GDK_KEY_Up));
     CHECK(plays == 0);
-    checkName(board, "Game board · I9 · Empty");
+    checkName(board, "Game board, I9, Empty");
     CHECK(press(board, GDK_KEY_Return));
     CHECK(plays == 1);
     CHECK(played == Coord{8, 6});
@@ -119,7 +119,7 @@ TEST_CASE("UIR-08: arrow exploration and activation share the mounted board and 
     graph.setData({0.4, gap, 0.9}, {}, 2, WinGraphMode::SingleSide);
     settleKeyboard();
     CHECK(jump == -1);
-    checkName(graph, "Win rate graph · Move 2  (no eval)");
+    checkName(graph, "Win rate graph, Move 2  (no eval)");
     i18n::setCatalogLoader([](std::string_view) {
         std::ifstream input(I18N_VI_PATH);
         std::ostringstream data;
@@ -130,7 +130,7 @@ TEST_CASE("UIR-08: arrow exploration and activation share the mounted board and 
     board.retranslate();
     graph.retranslate();
     checkName(board, "Bàn cờ");
-    checkName(graph, "Biểu đồ tỷ lệ thắng · Nước 2  (chưa có đánh giá)");
+    checkName(graph, "Biểu đồ tỷ lệ thắng, Nước 2  (chưa có đánh giá)");
     i18n::setCatalogLoader(nullptr);
     i18n::setLanguage("en");
     graph.retranslate();

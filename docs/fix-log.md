@@ -109,3 +109,4 @@ delete an existing row — a wrong past entry gets a new correcting entry, not a
 | 2026-12-20 | UIR-08 makes the Nodes, NPS and Time readouts reachable by Tab, showing exact values on focus. | [detail](fix-log/2026-12-20-uir08-readouts.md) |
 | 2026-12-20 | UI-26 removes the dark plates behind on-board PV labels. | [detail](fix-log/2026-12-20-ui26-board-labels.md) |
 | 2026-12-20 | UI-27 hides the board keyboard cursor until an arrow key is used. | [detail](fix-log/2026-12-20-ui27-idle-cursor.md) |
+| 2026-12-20 | UI-28 removes `·` separator chains from the status bar, log tabs, branch labels, accessible names and palette placeholder. | [detail](fix-log/2026-12-20-ui28-separator-chains.md) |

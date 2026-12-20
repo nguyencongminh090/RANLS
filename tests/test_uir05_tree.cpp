@@ -59,7 +59,7 @@ struct RanlsUir05Probe {
         settle();
         checkPath();
         CHECK(visual.nodes_[visual.selected_].label == "5. H6   Selected");
-        CHECK(table.store_->get_item(2)->line == "Fork · 2 lines");
+        CHECK(table.store_->get_item(2)->line == "Fork (2 lines)");
         CHECK(table.store_->get_item(3)->line == "Alternate to 4. G9");
         panel.treePages_.set_visible_child("table");
         settle();
@@ -114,7 +114,7 @@ struct RanlsUir05Probe {
         CHECK(table.get_mapped());
         CHECK(table.columns_.back()->get_expand());
         CHECK(table.columns_.back()->get_title() == "Nhánh");
-        CHECK(table.store_->get_item(0)->line == "Rẽ nhánh · 2 nhánh");
+        CHECK(table.store_->get_item(0)->line == "Rẽ nhánh (2 nhánh)");
         CHECK(table.store_->get_item(1)->line == "Thay cho 2. I9");
         CHECK(panel.treePages_.get_transition_type() == Gtk::StackTransitionType::NONE);
         CHECK(picks == 0);

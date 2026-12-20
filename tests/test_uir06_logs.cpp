@@ -3,6 +3,8 @@
 #include "i18n/i18n.h"
 
 #include <fstream>
+#include <string>
+#include <vector>
 
 namespace {
 void settle()
@@ -19,6 +21,51 @@ struct RanlsUir06Probe {
     MainWindow w;
     BottomPanel &panel = w.bottomPanel_;
 
+    std::vector<std::string> captionTexts()
+    {
+        std::vector<std::string> out;
+        for (auto &part : w.captionParts_)
+            if (part.get_visible()) out.push_back(part.get_text());
+        return out;
+    }
+
+    void checkCaption()
+    {
+        REQUIRE(captionTexts().size() == 2);
+        CHECK(captionTexts()[0] == "Black to move");
+        REQUIRE(w.gameState_.makeMove({7, 7}));
+        const auto texts = captionTexts();
+        REQUIRE(texts.size() == 3);
+        CHECK(texts[0] == "White to move");
+        CHECK(texts[2] == "Move 1 H8");
+
+        // Worst case: all five facts, Vietnamese, smallest window.
+        std::ifstream vi(I18N_VI_PATH);
+        const std::string catalog((std::istreambuf_iterator<char>(vi)), {});
+        i18n::setCatalogLoader([catalog](std::string_view code) { return code == "vi" ? catalog : ""; });
+        REQUIRE(w.applyLanguage("vi"));
+        w.setReducedMotion(true);
+        auto view = w.gameState_.viewConfig();
+        view.analyzeMode = true;
+        w.gameState_.setViewConfig(view);
+        auto match = w.gameState_.matchConfig();
+        match.enginePlays = EnginePlaysSide::White;
+        w.gameState_.setMatchConfig(match);
+        w.set_default_size(926, 560);
+        w.present();
+        w.updateCaption();
+        settle();
+        CHECK(captionTexts().size() == 5);
+        CHECK(w.caption_.get_width() <= w.boardColumn_.get_width());
+        for (auto &part : w.captionParts_) {
+            MESSAGE(part.get_text().raw(), " lines=", part.get_layout()->get_line_count());
+            CHECK(part.get_layout()->get_line_count() == 1);
+        }
+        MESSAGE("window ", w.get_width(), "x", w.get_height(), " board column ", w.boardColumn_.get_width());
+        w.applyLanguage("en");
+        i18n::setCatalogLoader({});
+    }
+
     void checkDrawer()
     {
         w.setReducedMotion(true);
@@ -26,7 +73,7 @@ struct RanlsUir06Probe {
         w.setLog(false, false);
         settle();
         REQUIRE(w.gameState_.makeMove({7, 7}));
-        CHECK(w.moveLog_.get_label() == "Move Log · 1");
+        CHECK(w.moveLog_.get_label() == "Move Log (1)");
         CHECK(panel.moveLogView_.get_buffer()->get_text() == "1. H8 ");
 
         auto buf = panel.engineLogView_.get_buffer();
@@ -39,7 +86,7 @@ struct RanlsUir06Probe {
         changed.disconnect();
         CHECK(changes == 1);
         CHECK_FALSE(w.drawer_.get_visible());
-        CHECK(w.engineLog_.get_label() == "Engine Log · 1 error");
+        CHECK(w.engineLog_.get_label() == "Engine Log (1 error)");
         CHECK(w.engineLog_.has_css_class("log-errors"));
 
         w.lookup_action("show-engine-log")->activate();
@@ -67,7 +114,7 @@ struct RanlsUir06Probe {
         CHECK(buf->get_line_count() == 5000);
         CHECK(buf->get_text().raw().starts_with("2\n3\n"));
         CHECK(buf->get_text().raw().ends_with("\n5001"));
-        CHECK(w.engineLog_.get_label() == "Engine Log · 0 errors");
+        CHECK(w.engineLog_.get_label() == "Engine Log (0 errors)");
         panel.appendRecv("Error", "again");
         panel.flushPending();
         CHECK(panel.retainedErrors() == 1);
@@ -78,7 +125,7 @@ struct RanlsUir06Probe {
         settle();
         CHECK(buf->get_char_count() == 0);
         CHECK_FALSE(w.engineLog_.has_css_class("log-errors"));
-        CHECK(w.moveLog_.get_label() == "Move Log · 1");
+        CHECK(w.moveLog_.get_label() == "Move Log (1)");
     }
 
     void checkNotice()
@@ -113,7 +160,7 @@ struct RanlsUir06Probe {
         const std::string catalog((std::istreambuf_iterator<char>(vi)), {});
         i18n::setCatalogLoader([catalog](std::string_view code) { return code == "vi" ? catalog : ""; });
         w.applyLanguage("vi");
-        CHECK(w.engineLog_.get_label().raw().ends_with("0 lỗi"));
+        CHECK(w.engineLog_.get_label().raw().ends_with("(0 lỗi)"));
         w.notice_.post(i18n::tr("Game saved"));
         CHECK(w.notice_.get_text() == "Đã lưu ván");
         w.applyLanguage("en");
@@ -131,4 +178,11 @@ TEST_CASE("UIR-06: folded counters, batched clipboard text, eviction and nonmoda
     RanlsUir06Probe probe;
     probe.checkDrawer();
     probe.checkNotice();
+}
+
+// UI-28: the board caption shows one label per fact, never a separator chain.
+TEST_CASE("UI-28: caption facts are separate labels")
+{
+    RanlsUir06Probe probe;
+    probe.checkCaption();
 }
