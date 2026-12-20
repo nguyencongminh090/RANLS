@@ -156,8 +156,6 @@ void BoardView::queueRedraw()
 {
     if (has_focus() && (vm_.lastMove != lastMove_ || !cursor_.isValid(vm_.boardSize))) describe();
     overlayAnim_.setTarget(vm_.searchOverlay);
-    // Nothing may linger over a stone that was just played on a tagged cell.
-    overlayAnim_.dropFading([this](Coord c) { return vm_.isOccupied(c); });
 
     // One optional cue beside the overlay. A best mark takes priority
     // over the move halo, and unchanged snapshots never restart it.
