@@ -9,7 +9,8 @@
 #include "model/game_state.h"
 #include "ui/board_renderer.h"
 
-#include <cstring>
+#include <algorithm>
+#include <cstdlib>
 #include <vector>
 
 namespace {
@@ -63,4 +64,68 @@ TEST_CASE("rt05: a new size, board size or scale never reuses a stale background
     vm.update();
     CHECK(render(reused, 500, 2) == fresh(500, 2));
     CHECK(reused.backgroundRenders() == 4);
+}
+
+namespace {
+
+void addTags(BoardViewModel &vm, double alpha)
+{
+    vm.searchOverlay.clear();
+    for (int i = 0; i < 10; ++i) {
+        BoardViewModel::SearchOverlayMark m;
+        // Corners and neighbours: text and rings reach the edge of their cell.
+        m.pos     = {i < 5 ? 0 : 14, i % 5};
+        m.winrate = 0.62 - 0.04 * i;
+        m.label   = i % 2 ? "100%" : "-M123";
+        m.isBest  = i == 0;
+        m.alpha   = alpha;
+        vm.searchOverlay.push_back(m);
+    }
+}
+
+} // namespace
+
+TEST_CASE("rt05: heat glows are painted once per strength and layout")
+{
+    GameState gs{15};
+    BoardViewModel vm{gs};
+    vm.update();
+    addTags(vm, 1.0);
+    BoardRenderer reused(vm);
+
+    const auto first = render(reused, 640);
+    const int painted = reused.glowRenders();
+    CHECK(painted > 0);
+    CHECK(painted <= 9);
+    addTags(vm, 0.5);
+    render(reused, 640);
+    addTags(vm, 1.0);
+    CHECK(render(reused, 640) == first);
+    CHECK(reused.glowRenders() == painted);
+
+    // A new size or scale never reuses a stale glow.
+    BoardRenderer small(vm), sharp(vm);
+    CHECK(render(reused, 500) == render(small, 500));
+    CHECK(render(reused, 500, 2) == render(sharp, 500, 2));
+}
+
+TEST_CASE("rt05: the group bounds of a fading mark never crop it")
+{
+    GameState gs{15};
+    BoardViewModel vm{gs};
+    vm.update();
+    BoardRenderer r(vm);
+    for (int size : {320, 640, 900}) {
+        addTags(vm, 1.0);
+        const auto solid = render(r, size);
+        addTags(vm, 0.9999);   // takes the fading path, looks solid
+        const auto fading = render(r, size);
+        int worst = 0;
+        for (std::size_t i = 0; i < solid.size(); ++i)
+            worst = std::max(worst, std::abs(int(solid[i]) - int(fading[i])));
+        CAPTURE(size);
+        // Compositing text through a group shifts edge pixels by up to 28 even
+        // with no clip at all; a cropped glyph or ring differs by over 200.
+        CHECK(worst <= 40);
+    }
 }

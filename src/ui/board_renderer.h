@@ -1,6 +1,7 @@
 #pragma once
 
 #include "analysis_display.h"
+#include <array>
 #include <string>
 #include <vector>
 
@@ -81,6 +82,8 @@ public:
 
     /// RT-05: how many times the static background has been painted.
     int backgroundRenders() const { return backgroundRenders_; }
+    /// RT-05: how many heat-glow images have been painted.
+    int glowRenders() const { return glowRenders_; }
 
     void setEmphasis(Coord best, double strength)
     {
@@ -149,6 +152,14 @@ private:
     int    spriteScale_ = 0;
     int    spriteHalf_  = 0;   ///< sprite side is 2 * half + 1 logical pixels
     int    scale_       = 1;
+
+    /// RT-05: heat-glow images by strength 1..9, painted on first use and
+    /// dropped when the cell size or scale changes.
+    std::array<Cairo::RefPtr<Cairo::ImageSurface>, 9> glowSprites_;
+    double glowCell_    = 0.0;
+    int    glowScale_   = 0;
+    int    glowHalf_    = 0;   ///< sprite side is 2 * half + 1 logical pixels
+    int    glowRenders_ = 0;
 
     // ── Coordinate helpers ──────────────────────────────────────────────────
     /// Convert board coordinate (x, y) to pixel center.

@@ -35,6 +35,25 @@ Follow-up checks, no display:
 - After the background fix, the remaining extra `onDraw` cost at twenty lines
   is mainly UI-26's heat glow layer, about 1.2 ms.
 
+## Overlay cost · 2026-12-20
+
+`scripts/perf/overlay_bench.sh`, no display, 640×708, 7 stones. Frames are
+recorded and replayed onto an image, as `Gtk::DrawingArea` does. Median ms,
+two alternated runs per build:
+
+| Tags | State | Before | Clipped groups | Clipped groups and cached glows |
+|---|---|---|---|---|
+| 4 | steady | 0.98, 1.15 | 1.67, 1.30 | 0.72, 0.73 |
+| 4 | fading | 2.32, 2.67 | 1.51, 1.22 | 0.74, 0.79 |
+| 20 | steady | 3.49, 3.59 | 4.17, 3.67 | 2.10, 2.34 |
+| 20 | fading | 7.32, 7.22 | 3.52, 3.51 | 2.36, 2.49 |
+
+The first clipped run was noisy: clipping does not touch steady frames.
+Details: [fix log](../../fix-log/2026-12-20-rt05-overlay-cost.md).
+
+Rejected: moving the overlay to its own widget. Background and stones together
+cost 0.3 ms (7 stones) to 0.6 ms (80 stones), which is all it could save.
+
 ## Still to do
 
 1. Rerun on the display with line count and build order alternated, HEAD with
