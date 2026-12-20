@@ -196,6 +196,7 @@ Sprint 27:
 - ✅ **UX-09.** Settings Apply is disabled on every tab while the engine path is invalid (blocks Language/Theme; design resolved 2026-11-12: option (a)). [Model: Sonnet] — [detail](docs/todo/UX-09-apply-disabled-when-engine-path-invalid.md) · [instruction](docs/instruction/UX-09-apply-disabled-when-engine-path-invalid.md)
 - ✅ **UI-23.** Typography and layout polish: CSS type roles, tabular numerals, wrapping engine stats, Pango graph labels, BoardView min size (fixes a GtkPaned measure warning). Added 2026-11-11 on user request. [Model: Opus] — [detail](docs/todo/UI-23-typography-and-layout-polish.md) · [instruction](docs/instruction/UI-23-typography-and-layout-polish.md)
 - ✅ **UI-24.** Engine Log gutter clipped the "MESSAGE" tag: size request included CSS padding/border; now `set_content_width`. Pulled in 2026-11-12 on user request. [Model: Opus] — [detail](docs/todo/UI-24-engine-log-gutter-tag-clipped.md)
+- ✅ **UI-26.** Plain outlined PV labels on the board (no dark plates) and a cleaner board style. [Model: Opus 5.5] — [detail](docs/todo/UI-26-board-visuals.md)
 - ✅ **PROTO-09.** Stable realtime winrate on the board in every Rapfi message mode: one PV-round model for INFO+MESSAGE (no PV-list collapse), MCTS ucilike/normal fields, round-based tag cleanup, eased board overlay. Pulled in 2026-11-12 on user request. [Model: Opus] — [detail](docs/todo/PROTO-09-stable-realtime-winrate.md)
 
 Sprint 28:

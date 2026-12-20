@@ -44,3 +44,4 @@ row here. Never edit/reorder/delete an existing row — a wrong past entry gets 
 | 2026-12-19 | UIR-06 counts retained errors and separates transient confirmations from engine failures. | [detail](audit/2026-12-19-uir06-logs.md) |
 | 2026-12-19 | UIR-07 keeps the effect of Apply visible across Settings tabs and preserves palette search focus. | [detail](audit/2026-12-19-uir07-dialogs.md) |
 | 2026-12-19 | UIR-08 keyboard navigation, contrast and accessibility review | [detail](audit/2026-12-19-uir08-accessibility.md) |
+| 2026-12-20 | UI-26 restyles every board layer, moves the heat glow under the stones and caches stone sprites. | [detail](audit/2026-12-20-ui26-board-visuals.md) |
