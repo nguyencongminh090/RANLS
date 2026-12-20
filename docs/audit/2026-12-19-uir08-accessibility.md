@@ -1,6 +1,7 @@
 # UIR-08 keyboard and accessibility review
 
 **Status:** Active
+
 ## Navigation
 
 The board and graph formerly accepted clicks and motion. Neither exposed
@@ -63,3 +64,32 @@ AT-SPI bus reported the focused role and name at each step.
 3. Enter jumped to move 2. Ctrl+K opened the palette and Escape restored
    focus on the graph. The [fix log](../fix-log/2026-12-19-uir08-keyboard.md)
    describes the earlier forward Tab failure.
+
+## Live branch walkthrough · 2026-12-20
+
+A separate run drove the unmodified application binary using X11 keyboard
+events and queried the AT-SPI focus object after each move. English in
+light mode and Vietnamese in both themes gave the same sequence. Vietnamese
+runs loaded Reduce motion at startup. Keys began at H8.
+
+1. Enter, Right Up Enter, Down Down Enter, Left Left Up Up Enter, Right
+   Enter, Right Right Down Enter played H8 I9 I7 G9 H9 J8. The focus
+   label reported the color at each move. After Ctrl+Z three times,
+   inspection stayed at the now empty J8.
+2. Left three times then Down Enter played G7. Right Down Enter played
+   H6. White was next, H6 remained selected and the two continuations
+   were visible under I7.
+3. F5 started Rapfi. On this Xvfb keyboard mapping, xdotool's named F5
+   generated Alt+F5. An xev trace confirmed keycode 71 emitted unmodified
+   F5. Tab from the board reached Stop engine, Restart, Analyze Mode,
+   the graph at move 5 with Black's evaluation and then
+   [PV #1](../design/ui-redesign/UIR-08/focus/vi-pv.png). GTK exposed the
+   focused candidate as a table row. The preview left the move count at five.
+4. Ctrl+K opened the command palette. Escape dismissed the palette and
+   kept analysis running. A second Escape [paused the search](../design/ui-redesign/UIR-08/focus/vi-paused.png)
+   with the process still available. A separate AT-SPI event trace
+   recorded the other PV ranks and both log counts.
+
+These checks read accessible names and focus events through GTK's Linux
+accessibility bridge. Speech quality, announcement timing under an actual
+reader and Windows accessibility remain unverified.
