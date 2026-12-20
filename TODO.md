@@ -25,6 +25,7 @@ Prefix legend: `UIR` analysis workspace redesign · `RT` realtime pipeline · `S
 
 - ✅ **UIR-01.** Unify GTK and Cairo theme roles. [Model: Sonnet 5] [Owner: Codex] — [detail](docs/todo/UIR-01-theme.md) · [instruction](docs/instruction/UIR-01-theme.md)
 - ✅ **UI-29.** Remove fade-in/fade-out of the analysis marks on the board. [Model: Sonnet 5.5] — [detail](docs/todo/UI-29-remove-board-fade.md)
+- ✅ **NAME-02.** README title and RANLS logo files — [detail](docs/todo/NAME-02-readme-branding.md)
 
 ## Backlog
 

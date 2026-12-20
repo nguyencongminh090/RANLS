@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>RANLS</title>
+  <desc>The letter R traces a move tree. A blue stone marks the recommended continuation.</desc>
+  <g fill="#edf3fa">
+    <path d="M26 106V18H70a24 24 0 0 1 0 48H57l40 40" fill="none" stroke="#edf3fa" stroke-width="11" stroke-linejoin="round"/>
+    <circle cx="26" cy="106" r="10"/>
+    <circle cx="57" cy="66" r="10"/>
+  </g>
+  <circle cx="97" cy="106" r="11" fill="#549aff"/>
+</svg>
