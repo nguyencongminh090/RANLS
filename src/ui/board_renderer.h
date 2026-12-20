@@ -76,6 +76,9 @@ public:
         animatedOverlay_ = marks;
     }
 
+    /// Device pixels per logical pixel, so cached images stay sharp on HiDPI.
+    void setScaleFactor(int scale) { scale_ = scale > 0 ? scale : 1; }
+
     void setEmphasis(Coord best, double strength)
     {
         best_ = best;
@@ -99,6 +102,7 @@ private:
     /// PROTO-06: one single-winner-per-cell live search overlay layer
     /// (replaces the old drawCandidateMoves). Walks vm_.searchOverlay, already
     /// resolved by BoardViewModel to one mark per cell.
+    void drawSearchGlow(const Cairo::RefPtr<Cairo::Context> &cr);
     void drawSearchOverlay(const Cairo::RefPtr<Cairo::Context> &cr);
     void drawPVHighlight(const Cairo::RefPtr<Cairo::Context> &cr);
     void drawHover(const Cairo::RefPtr<Cairo::Context> &cr);
@@ -110,6 +114,25 @@ private:
     /// UX-07: true if the engine overlay carries a mark on `c` (database mark
     /// then shrinks to a corner badge). Linear scan; no allocation.
     bool hasEngineMark(Coord c) const;
+
+    // ── Shared painters (UI-26) ─────────────────────────────────────────────
+    struct Ink { double r, g, b, a = 1.0; };
+    /// Bold text centred on (cx, cy) by its ink box, shrunk to `maxWidth`.
+    /// `outline` > 0 adds a thin dark contour of that alpha for light text on wood.
+    void drawText(const Cairo::RefPtr<Cairo::Context> &cr, const std::string &text,
+                  double cx, double cy, double size, double maxWidth,
+                  const Ink &ink, double outline = 0.0);
+    /// Shaded stone; alpha < 1 for PV ghosts and hover.
+    void drawStoneBody(const Cairo::RefPtr<Cairo::Context> &cr, Stone stone,
+                       double cx, double cy, double alpha);
+
+    /// Re-render the cached stone images when the cell size or scale changed.
+    void updateStoneSprites();
+    Cairo::RefPtr<Cairo::ImageSurface> blackSprite_, whiteSprite_;
+    double spriteCell_  = 0.0;
+    int    spriteScale_ = 0;
+    int    spriteHalf_  = 0;   ///< sprite side is 2 * half + 1 logical pixels
+    int    scale_       = 1;
 
     // ── Coordinate helpers ──────────────────────────────────────────────────
     /// Convert board coordinate (x, y) to pixel center.

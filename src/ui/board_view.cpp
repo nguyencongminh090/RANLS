@@ -191,6 +191,7 @@ void BoardView::onDraw(const Cairo::RefPtr<Cairo::Context> &cr, int width, int h
     // UI-23: coordinate labels in the same family as the rest of the UI.
     renderer_.setLabelFontFamily(get_pango_context()->get_font_description().get_family());
 
+    renderer_.setScaleFactor(get_scale_factor());
     renderer_.setEmphasis(best_, emphasis_.value());
     renderer_.draw(cr, width, height);
     if (has_focus() && cursor_.isValid(vm_.boardSize)) {
