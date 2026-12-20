@@ -81,6 +81,7 @@ this" / "fix it". This triages *new* work; it doesn't re-litigate tasks assigned
 | Topic | Location |
 |---|---|
 | Bug-fix pipeline, scope discipline, regression tests | `.claude/rules/bugfix.md` |
+| UI design rules (no "A · B · C" separator chains) | `.claude/rules/ui-design.md` |
 | Sprint cadence, burndown, archive, release cut | `.claude/rules/sprint-cadence.md`; `/sprint open\|close\|add-task` |
 | Index+detail layout, status markers, templates, task size, audit Status/Supersedes/search | `.claude/rules/tracking-files.md`; `docs/templates/` |
 | GitHub model (Scrumban; local files are the source of truth), PR lifecycle, labels, milestones | `github` skill |

@@ -199,7 +199,7 @@ Commands	Lệnh
 Actions	Thao tác
 Actions + settings	Thao tác + cài đặt
 !  commands     >  actions     @  settings	!  lệnh     >  thao tác     @  cài đặt
-Search…   ! commands · > actions · @ settings	Tìm…   ! lệnh · > thao tác · @ cài đặt
+Search…	Tìm…
 Type to search — try "settings" or "cài đặt"	Gõ để tìm — thử "settings" hoặc "cài đặt"
 No matching actions or settings.\nTry ! to search console commands.	Không có thao tác hay cài đặt phù hợp.\nGõ ! để tìm lệnh console.
 No matching commands.	Không có lệnh phù hợp.
@@ -309,7 +309,7 @@ Failed to start engine	Không thể khởi động máy
 Reported nodes may include the entire search.	Số nút có thể bao gồm toàn bộ quá trình tìm kiếm.
 Analyze again starts a new search.	Phân tích lại sẽ bắt đầu lượt tìm kiếm mới.
 Line	Nhánh
-Fork · %d lines	Rẽ nhánh · %d nhánh
+Fork (%d lines)	Rẽ nhánh (%d nhánh)
 Alternate to %d. %s	Thay cho %d. %s
 Selected	Đã chọn
 %d error	%d lỗi

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include "model/game_state.h"
 #include "model/board_view_model.h"
 #include "engine/engine_process.h"
@@ -247,7 +248,9 @@ private:
     Gtk::Overlay workspace_, analysisArea_;
     Notice notice_;
     Gtk::ScrolledWindow analysisScroll_;
-    Gtk::Label caption_;
+    Gtk::Box caption_{Gtk::Orientation::VERTICAL, 2};
+    std::array<Gtk::Box, 2> captionRows_;  ///< turn and rule, then the situational facts
+    std::array<Gtk::Label, 5> captionParts_;  ///< turn, rule, last move, mode, engine side
     Gtk::Button rail_, collapse_, dismiss_;
     Gtk::ToggleButton moveLog_, engineLog_;
     WorkspacePane side_{true}, drawer_{false};

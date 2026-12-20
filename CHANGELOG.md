@@ -34,6 +34,7 @@ internal tracking files for traceability.
 
 ### Changed
 
+- Status, log tabs and branch labels no longer chain details with dots. The board caption shows each detail on its own, on up to two lines (UI-28).
 - The square keyboard cursor on the board appears only after you press an arrow key, and goes away when you use the mouse (UI-27).
 - Board labels are plain outlined text again, without dark boxes. Stones, grid, marks and PV previews have a cleaner look, and the analysis glow no longer tints stones (UI-26).
 

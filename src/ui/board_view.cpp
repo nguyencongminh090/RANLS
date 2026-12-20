@@ -138,13 +138,13 @@ void BoardView::describe()
     if (!cursor_.isValid(size)) cursor_ = {size / 2, size / 2};
     auto name = i18n::tr("Game board");
     if (has_focus() && cursor_.isValid(size)) {
-        name += " · " + tree_labels::coordinate(cursor_, size) + " · ";
+        name += ", " + tree_labels::coordinate(cursor_, size) + ", ";
         auto cell = i18n::tr("Empty");
         for (const auto &[point, stone] : vm_.stones)
             if (point == cursor_) cell = stone == Stone::Black ? i18n::tr("Black") : i18n::tr("White");
         name += cell;
         for (const auto &detail : {vm_.tooltipFor(cursor_), renderer_.rankDetail(cursor_)})
-            if (!detail.empty()) name += " · " + detail;
+            if (!detail.empty()) name += ", " + detail;
     }
     if (name == accessibleName_) return;
     accessibleName_ = name;

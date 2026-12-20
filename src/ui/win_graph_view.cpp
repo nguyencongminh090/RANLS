@@ -111,7 +111,7 @@ void WinGraphView::describe()
     auto name = i18n::tr("Win rate graph");
     if (has_focus() && !blackData_.empty()) {
         cursor_ = std::clamp(cursor_, 0, int(blackData_.size()) - 1);
-        name += " · " + sample(cursor_);
+        name += ", " + sample(cursor_);
     }
     if (name == accessibleName_) return;
     accessibleName_ = name;

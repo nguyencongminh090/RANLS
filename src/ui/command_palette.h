@@ -63,6 +63,7 @@ private:
     Gtk::Box     box_{Gtk::Orientation::VERTICAL, 6};
     Gtk::Box         entryRow_{Gtk::Orientation::HORIZONTAL, 6};
     Gtk::SearchEntry entry_;
+    Gtk::Label       hintLabel_;   ///< the scope prefixes, shown under the results.
     Gtk::Label       scopeChip_;  ///< PAL-04: shows which kinds the query searches.
     Gtk::ScrolledWindow scroller_;
     Gtk::ListBox list_;

@@ -545,9 +545,20 @@ void MainWindow::refreshTranslatedUi()
 // ─── Layout ──────────────────────────────────────────────────────────────────
 void MainWindow::buildLayout()
 {
-    caption_.set_wrap(true);
-    caption_.set_justify(Gtk::Justification::CENTER);
+    caption_.set_halign(Gtk::Align::CENTER);
     caption_.set_margin_bottom(8);
+    for (auto &row : captionRows_) {
+        row.set_spacing(16);
+        row.set_halign(Gtk::Align::CENTER);
+        caption_.append(row);
+    }
+    for (std::size_t i = 0; i < captionParts_.size(); ++i) {
+        auto &part = captionParts_[i];
+        part.set_wrap(true);
+        part.set_justify(Gtk::Justification::CENTER);
+        if (i >= 2) part.add_css_class("caption");
+        captionRows_[i < 2 ? 0 : 1].append(part);
+    }
     boardColumn_.append(boardView_);
     boardColumn_.append(caption_);
     mainHPaned_.set_start_child(boardColumn_);
@@ -625,9 +636,9 @@ void MainWindow::updateLogLabels()
 {
     const int moves = gameState_.history().moveCount();
     const int errors = static_cast<int>(bottomPanel_.retainedErrors());
-    moveLog_.set_label(i18n::tr("Move Log") + " · " + std::to_string(moves));
-    engineLog_.set_label(i18n::tr("Engine Log") + " · " +
-                         i18n::format(errors == 1 ? i18n::tr("%d error") : i18n::tr("%d errors"), errors));
+    moveLog_.set_label(i18n::tr("Move Log") + " (" + std::to_string(moves) + ")");
+    engineLog_.set_label(i18n::tr("Engine Log") + " (" +
+                         i18n::format(errors == 1 ? i18n::tr("%d error") : i18n::tr("%d errors"), errors) + ")");
     if (errors) engineLog_.add_css_class("log-errors");
     else engineLog_.remove_css_class("log-errors");
 }
@@ -644,20 +655,24 @@ void MainWindow::setReducedMotion(bool reduced)
 void MainWindow::updateCaption()
 {
     const auto &board = gameState_.board();
-    std::string text = board.sideToMove() == Stone::Black
-        ? i18n::tr("Black to move") : i18n::tr("White to move");
-    text += "  ·  " + ruleLabel_.get_text().raw();
     const auto last = gameState_.lastMove();
-    if (last.isValid(board.size())) {
-        text += "  ·  " + i18n::format(i18n::tr("Move %d"), board.plyCount());
-        text += " " + std::string(1, char('A' + last.x)) + std::to_string(board.size() - last.y);
-    }
-    if (gameState_.viewConfig().analyzeMode) text += "  ·  " + i18n::tr("Analyze Mode");
     const auto side = gameState_.matchConfig().enginePlays;
+    std::array<std::string, 5> facts;
+    facts[0] = board.sideToMove() == Stone::Black
+        ? i18n::tr("Black to move") : i18n::tr("White to move");
+    facts[1] = ruleLabel_.get_text().raw();
+    if (last.isValid(board.size()))
+        facts[2] = i18n::format(i18n::tr("Move %d"), board.plyCount()) + " "
+                 + std::string(1, char('A' + last.x)) + std::to_string(board.size() - last.y);
+    if (gameState_.viewConfig().analyzeMode) facts[3] = i18n::tr("Analyze Mode");
     if (side != EnginePlaysSide::Off)
-        text += "  ·  " + i18n::tr("Engine plays") + " "
-              + (side == EnginePlaysSide::Black ? i18n::tr("Black") : i18n::tr("White"));
-    caption_.set_text(text);
+        facts[4] = i18n::tr("Engine plays") + " "
+                 + (side == EnginePlaysSide::Black ? i18n::tr("Black") : i18n::tr("White"));
+    for (std::size_t i = 0; i < facts.size(); ++i) {
+        captionParts_[i].set_text(facts[i]);
+        captionParts_[i].set_visible(!facts[i].empty());
+    }
+    captionRows_[1].set_visible(!(facts[2].empty() && facts[3].empty() && facts[4].empty()));
 }
 
 void MainWindow::onToggleAnalysisPanel(bool show)

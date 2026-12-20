@@ -56,8 +56,8 @@ struct RanlsUir03Probe {
         settle();
         const double split = w.layout_.board;
         REQUIRE(split > .4);
-        CHECK(w.moveLog_.get_label() == "Nhật ký nước đi · 0");
-        CHECK(w.engineLog_.get_label() == "Nhật ký engine · 0 lỗi");
+        CHECK(w.moveLog_.get_label() == "Nhật ký nước đi (0)");
+        CHECK(w.engineLog_.get_label() == "Nhật ký engine (0 lỗi)");
         for (int i = 0; i < 2; ++i) {
             resize(926, 560);
             CHECK(w.more_.get_visible());
