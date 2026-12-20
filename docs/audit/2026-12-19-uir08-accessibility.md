@@ -14,6 +14,7 @@ controllers use that local pattern.
 | Board | Arrows from the last move or the center | Existing play handler | Two-tone square, coordinate, occupancy, tooltip and candidate ranks |
 | Win rate | Left or Down for earlier and Right or Up for later | Existing jump handler | Dashed box, move number and Black percentage or an evaluation gap |
 | Visual | Up to parent, Down along the path, Left or Right across a ply | Existing path handler | Outline and node label |
+| Engine metrics | Tab through Nodes, NPS and Time | No action | Exact value, selectable for copying |
 | Candidate | Focus for a temporary preview | No move | Rank, line and exact values |
 
 The drawing areas each represent a single activation target and expose

@@ -106,3 +106,4 @@ delete an existing row — a wrong past entry gets a new correcting entry, not a
 | 2026-12-19 | UIR-07 scrolls the palette to the selected result when navigating by keyboard. | [detail](fix-log/2026-12-19-uir07-palette.md) |
 | 2026-12-19 | UIR-08 keyboard inspection and activation on the board and win graph | [detail](fix-log/2026-12-19-uir08-keyboard.md) |
 | 2026-12-20 | UIR-08 tracks the Visual tree focus callback so a focused tree survives window teardown. | [detail](fix-log/2026-12-20-uir08-tree-teardown.md) |
+| 2026-12-20 | UIR-08 makes the Nodes, NPS and Time readouts reachable by Tab, showing exact values on focus. | [detail](fix-log/2026-12-20-uir08-readouts.md) |

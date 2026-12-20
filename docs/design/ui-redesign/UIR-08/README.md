@@ -51,9 +51,10 @@ Captures precede the callback lifetime fix, which only changes teardown.
   subset passed 216 assertions at each of 1× and 2×, including mounted
   [focus teardown](../../../fix-log/2026-12-19-uir08-keyboard.md).
 - [x] Independent rerun before merge. It found the same teardown fault
-  in the focused Visual tree, [fixed with a regression](../../../fix-log/2026-12-20-uir08-tree-teardown.md).
-  The frame measurements below precede that fix, which only tracks the
-  lifetime of the focus callback.
+  in the focused [Visual tree](../../../fix-log/2026-12-20-uir08-tree-teardown.md)
+  and metrics that [Tab could not reach](../../../fix-log/2026-12-20-uir08-readouts.md).
+  Both are fixed with regressions. All six CTest targets passed again.
+  The captures and frame measurements on this page precede those fixes.
 - [x] [MSYS2 UCRT64](https://github.com/nguyencongminh090/RANLS/actions/runs/50567646314) built the application and ran `--version`.
 - [ ] Human screen-reader speech, hardware input latency, desktop
   portal and Windows UI testing. [PORT-05](../../../todo/PORT-05-windows-test-target-macro-clashes.md)

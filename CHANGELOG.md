@@ -17,6 +17,8 @@ internal tracking files for traceability.
 - Explore board cells and win-rate samples with the arrow keys. Press Enter
   to play or jump to the inspected move. Keyboard focus has its own outline
   and screen readers can identify the current cell or sample (UIR-08).
+- Tab to Nodes, NPS and Time in the engine strip to read or copy their exact
+  values (UIR-08).
 
 - Distinguish starting the engine from analyzing a position. Retry failed
   launches from the engine strip. Match candidate ranks to board tags and

@@ -307,10 +307,12 @@ void EngineStatusView::positionChanged()
 
 void EngineStatusView::Readout::bind(Gtk::Label &label)
 {
-    label.set_focusable(true);
-    label.property_has_focus().signal_changed().connect([this, &label] {
+    // GTK gives keyboard focus only to selectable labels.
+    label.set_selectable(true);
+    // The window can retain the focused GObject beyond its C++ wrapper.
+    label.property_has_focus().signal_changed().connect(sigc::track_object([this, &label] {
         label.set_text(label.has_focus() ? exact : compact);
-    });
+    }, label));
 }
 
 void EngineStatusView::Readout::update(Gtk::Label &label, std::string shortValue,

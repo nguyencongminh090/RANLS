@@ -139,13 +139,17 @@ TEST_CASE("UIR-08: Tab crosses wrapped controls and skips hidden engine actions"
     window.present();
     settleKeyboard();
 
+    std::vector<std::string> readouts;
     auto traverse = [&](Gtk::DirectionType direction, Gtk::Button &first, Gtk::Button &last) {
+        readouts.clear();
         REQUIRE(first.grab_focus());
         for (int i = 0; i < 12 && !last.has_focus(); ++i) {
             auto *prior = window.get_focus();
             REQUIRE(window.child_focus(direction));
             REQUIRE(window.get_focus() != prior);
             if (i == 0) CHECK_FALSE(last.has_focus());
+            if (auto *label = dynamic_cast<Gtk::Label *>(window.get_focus()))
+                readouts.push_back(label->get_text());
         }
         REQUIRE(last.has_focus());
     };
@@ -153,22 +157,27 @@ TEST_CASE("UIR-08: Tab crosses wrapped controls and skips hidden engine actions"
     traverse(Gtk::DirectionType::TAB_BACKWARD, after, before);
     status.setEngineState(EngineController::EngineState::Analyzing);
     EngineStatus data;
-    data.nodes = 2000000;
+    data.nodes = 2000001;
+    data.nps = 381234;
+    data.timeMs = 5512;
     status.update(data, {}, 15);
     settleKeyboard();
+    // Focus replaces each compact metric with its exact value.
     traverse(Gtk::DirectionType::TAB_FORWARD, before, after);
+    CHECK(readouts == std::vector<std::string>{"2000001", "381234/s", "5512ms"});
     traverse(Gtk::DirectionType::TAB_BACKWARD, after, before);
+    CHECK(readouts == std::vector<std::string>{"5512ms", "381234/s", "2000001"});
     window.hide();
 }
 
-TEST_CASE("UIR-08: the window can outlive a focused board, graph or tree wrapper")
+TEST_CASE("UIR-08: the window can outlive a focused workspace wrapper")
 {
     if (!gtk_init_check()) return;
     GameState game(15);
     game.makeMove({7, 7});
     BoardViewModel model(game);
     model.update();
-    for (int focused : {0, 1, 2}) {
+    for (int focused : {0, 1, 2, 3}) {
         CAPTURE(focused);
         Gtk::Window window;
         Gtk::Box box;
@@ -179,12 +188,22 @@ TEST_CASE("UIR-08: the window can outlive a focused board, graph or tree wrapper
         box.append(board);
         box.append(graph);
         box.append(tree);
+        EngineStatusView status;
+        EngineStatus data;
+        data.nodes = 2000001;
+        status.update(data, {}, 15);
+        box.append(status);
         window.set_child(box);
         window.present();
         settleKeyboard();
         if (focused == 0) REQUIRE(board.grab_focus());
         else if (focused == 1) REQUIRE(graph.grab_focus());
-        else REQUIRE(tree.child_focus(Gtk::DirectionType::TAB_FORWARD));
+        else if (focused == 2) REQUIRE(tree.child_focus(Gtk::DirectionType::TAB_FORWARD));
+        else {
+            // Backward traversal enters the strip at its last readout.
+            REQUIRE(status.child_focus(Gtk::DirectionType::TAB_BACKWARD));
+            REQUIRE(dynamic_cast<Gtk::Label *>(window.get_focus()));
+        }
         // Leave the window mapped. GTK notifies the last focused widget on
         // unmap, after the stack-allocated child wrappers have been destroyed.
     }

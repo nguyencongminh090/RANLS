@@ -20,8 +20,9 @@ notifies it on unmap, after the C++ wrappers have gone. The tree's focus
 callback captured `this` without lifetime tracking. It now uses
 `sigc::track_object` on the view and its drawing area.
 
-The same probe focused the engine readouts and the candidate rows. Both
-passed without hiding the window, so they are unchanged.
+A probe that focused a candidate row passed without hiding the window, so
+those rows are unchanged. The engine readouts had the same fault, hidden
+because they [could not take focus](2026-12-20-uir08-readouts.md).
 
 ## Verification
 
