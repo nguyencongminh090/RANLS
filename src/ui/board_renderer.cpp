@@ -227,6 +227,33 @@ void BoardRenderer::drawGrid(const Cairo::RefPtr<Cairo::Context> &cr)
 {
     int bs = vm_.boardSize;
 
+    // RT-05: painting the gradient and shadow live costs a few ms per frame, so
+    // copy a cached image. The origin is a whole pixel: same rasterisation.
+    constexpr int kPad = 16;   // room for the drop shadow around the board
+    const double ox = std::floor(marginLeft_) - kPad, oy = std::floor(marginTop_) - kPad;
+    const int side = boardPx_ + 2 * kPad + 1;
+    const BackgroundKey key{cellSize_, marginLeft_, marginTop_, boardPx_, bs, scale_};
+    if (!background_ || key != backgroundKey_) {
+        background_ = Cairo::ImageSurface::create(Cairo::ImageSurface::Format::ARGB32,
+                                                  side * scale_, side * scale_);
+        background_->set_device_scale(scale_);
+        auto cache = Cairo::Context::create(background_);
+        cache->translate(-ox, -oy);
+        paintBackground(cache);
+        backgroundKey_ = key;
+        ++backgroundRenders_;
+    }
+    cr->set_source(background_, ox, oy);
+    cr->rectangle(ox, oy, side, side);
+    cr->fill();
+
+    paintCoordinates(cr);
+}
+
+void BoardRenderer::paintBackground(const Cairo::RefPtr<Cairo::Context> &cr)
+{
+    int bs = vm_.boardSize;
+
     // Board background (wood color).
     // UI-22: soft drop shadow, rounded wood panel with a subtle vertical
     // gradient and a thin darker border. Purely cosmetic; geometry unchanged.
@@ -302,6 +329,11 @@ void BoardRenderer::drawGrid(const Cairo::RefPtr<Cairo::Context> &cr)
             cr->fill();
         }
     }
+}
+
+void BoardRenderer::paintCoordinates(const Cairo::RefPtr<Cairo::Context> &cr)
+{
+    const int bs = vm_.boardSize;
 
     // Coordinate labels.
     if (vm_.viewConfig.showCoordinates) {

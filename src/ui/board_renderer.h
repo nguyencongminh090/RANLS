@@ -79,6 +79,9 @@ public:
     /// Device pixels per logical pixel, so cached images stay sharp on HiDPI.
     void setScaleFactor(int scale) { scale_ = scale > 0 ? scale : 1; }
 
+    /// RT-05: how many times the static background has been painted.
+    int backgroundRenders() const { return backgroundRenders_; }
+
     void setEmphasis(Coord best, double strength)
     {
         best_ = best;
@@ -92,6 +95,19 @@ private:
 
     // ── Layer methods (called in order) ─────────────────────────────────────
     void drawGrid(const Cairo::RefPtr<Cairo::Context> &cr);
+    /// RT-05: shadow, wood, grid lines and star points. Nothing here may depend
+    /// on per-frame state: drawGrid() caches the result.
+    void paintBackground(const Cairo::RefPtr<Cairo::Context> &cr);
+    void paintCoordinates(const Cairo::RefPtr<Cairo::Context> &cr);
+    /// Everything paintBackground() reads; a change repaints the cache.
+    struct BackgroundKey {
+        double cellSize = 0, marginLeft = 0, marginTop = 0;
+        int boardPx = 0, boardSize = 0, scale = 0;
+        bool operator==(const BackgroundKey &) const = default;
+    };
+    Cairo::RefPtr<Cairo::ImageSurface> background_;
+    BackgroundKey backgroundKey_;
+    int backgroundRenders_ = 0;
     /// UX-08: faint row/column line through the hovered EMPTY cell, drawn
     /// above the grid and below stones/marks so nothing is hidden.
     void drawCrosshair(const Cairo::RefPtr<Cairo::Context> &cr);

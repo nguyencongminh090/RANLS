@@ -209,6 +209,7 @@ add_executable(ranls-gui-ui-tests
     test_ui23_monospace_stack.cpp
     test_ui24_gutter_tag_fits.cpp
     test_ui26_tag_label_no_plate.cpp
+    test_rt05_board_background_cache.cpp
     test_uir01_theme.cpp
     test_uir02_motion.cpp
     test_uir03_workspace.cpp

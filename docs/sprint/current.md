@@ -24,6 +24,7 @@
 | UI-26 | Remove dark plates from board PV labels and restyle the board | UIR-04 | — | ✅ Done into feat/ui-redesign ([PR #82](https://github.com/nguyencongminh090/RANLS/pull/82), `6f08394`). Added mid-sprint on user request |
 | UI-27 | Hide the board keyboard cursor until an arrow key is used | UIR-08 | — | ✅ Done into feat/ui-redesign ([PR #83](https://github.com/nguyencongminh090/RANLS/pull/83), `7bf6ab0`). Added mid-sprint on user request |
 | UI-28 | Remove separator chains from UI text | UI-27 | — | ✅ Done into feat/ui-redesign ([PR #84](https://github.com/nguyencongminh090/RANLS/pull/84), `83b93e2`). Added mid-sprint on user request. |
+| RT-05 | Restore sustained live frame pacing | UIR-08 | — | 🚧 In progress. Added mid-sprint on user request |
 
 On 2026-12-13 the approved workspace design entered implementation. UIR-01 starts the theme work on feat/ui-redesign. UIR-02 through UIR-08 follow in order.
 
