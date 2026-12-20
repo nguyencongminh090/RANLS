@@ -174,9 +174,63 @@ active: tooltip mapped for 3.3 s, flagged by the report, 46 `no_paint`.
 Raw logs and the diagnostic probe are in the
 [handoff folder](../../notes/2026-12-20-rt05-handoff/).
 
+## Session 4 · 2026-12-20
+
+Pointer ignored and popups logged; HDMI monitor disconnected, browsers closed, GL
+renderer. All four probes were rebuilt from clean checkouts. Logs and report in
+[session4](session4/). All 24 windows were complete, no popup was mapped and no
+cycle ended unpainted. Units as in session 2:
+
+| Build | 4 lines: FPS | Work | 20 lines: FPS | Work |
+|---|---|---|---|---|
+| new | 59.8 | 6.0 / 10.0 | 59.7 | 8.2 / 13.1 |
+| head | 58.1 | 10.9 / 15.9 | 52.4 | 15.4 / 20.7 |
+| UIR-08 | 60.0 | 6.4 / 10.8 | 59.9 | 8.9 / 13.4 |
+| UIR-07 | 60.0 | 6.2 / 10.2 | 59.9 | 8.8 / 13.5 |
+
+`new` reaches 59.4 to 60.0 FPS in every window, as do UIR-07 and UIR-08. `head`,
+without the two fixes, still drops frames at twenty lines. The session 3 lead of `new`
+over UIR-07 and UIR-08 at twenty lines is gone; it probably came from the popup effect,
+not from drawing cost. Each configuration ran once.
+
+## Why the frame callback comes late · 2026-12-20
+
+It is late because a frame misses KWin's next composite. KWin sends the callback
+when it composites, so a frame that arrives too late waits one more refresh: the late
+gaps have a median near 33 ms. `scripts/perf/deadline.py` separates two causes.
+Share of frames followed by a late tick, at twenty lines:
+
+| Run | Work 8 to 10 ms | 12 to 14 ms | 14 to 16 ms | 16 to 18 ms |
+|---|---|---|---|---|
+| Session 4 `new` | 0% | 4% | 6% | too few |
+| Session 4 `head` | too few | 0% | 7% | 19% |
+| Session 2 `new` | 4% | 14% | 35% | 54% |
+| Session 2 UIR-07 | 6% | 31% | 61% | 76% |
+
+1. **Work near the 16.7 ms period (app).** On the quiet machine lateness is almost
+   absent below 12 ms and rises with work. This explains `head`; the two fixes
+   moved `new` under the limit.
+2. **Delay after the app's CPU work.** In session 2, 3 to 11% of frames under 10 ms of
+   work were still followed by a late tick in `new`, UIR-07 and UIR-08; in session 4,
+   2 of 9866 in `new`. The main loop was not blocked (median gap 16.1 ms, as after
+   on-time frames), and those frames were shown about one refresh later than the others.
+   That leaves GPU completion or KWin, not yet separated.
+
+Not settled: which part of the session 2 environment causes the second delay. The
+HDMI monitor (2560x1440, 120 Hz, HDR) and the browsers were always present or absent
+together. Two 38 s runs with the monitor connected gave 57.9 and 55.2 FPS (one 30 s window each) and 0.6 and
+0.8% late ticks under 10 ms, but Chrome was running and the machine was in use.
+
+Supporting facts:
+
+- KWin 6.6.7 starts compositing earlier after a slow render: its estimate jumps at
+  once and decays over about 6 s (`renderjournal.cpp`). The callback lead in session 4
+  `head-4` shows that sawtooth. It also waits for a buffer's GPU fence (`transaction.cpp`).
+- On the virtual KWin `new` used about 2 ms of GPU time per frame, so its own GPU work
+  is small there. GPU time with the HDMI monitor connected was not measured.
+
 ## Still to do
 
-1. Rerun the session with the new probe, so no popup can affect it.
-2. Find why the frame callback comes late when no popup is mapped.
-3. Repeat on GTK's default renderer. Every run so far used `GSK_RENDERER=gl`.
-4. Meet the RT-05 acceptance criteria.
+1. Separate the HDMI monitor from the browsers: each alone, on an idle machine.
+2. Repeat on GTK's default renderer. Every run so far used `GSK_RENDERER=gl`.
+3. Meet the RT-05 acceptance criteria.
