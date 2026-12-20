@@ -28,11 +28,12 @@ BoardView::BoardView(BoardViewModel &viewModel)
     auto keys = Gtk::EventControllerKey::create();
     keys->signal_key_pressed().connect(sigc::mem_fun(*this, &BoardView::navigate), false);
     add_controller(keys);
-    property_has_focus().signal_changed().connect([this] {
+    // The window can retain the focused GObject beyond this C++ wrapper.
+    property_has_focus().signal_changed().connect(sigc::track_object([this] {
         if (has_focus()) cursor_ = vm_.lastMove;
         describe();
         queue_draw();
-    });
+    }, *this));
     retranslate();
     set_hexpand(true);
     set_vexpand(true);

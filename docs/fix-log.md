@@ -104,3 +104,4 @@ delete an existing row — a wrong past entry gets a new correcting entry, not a
 | 2026-12-19 | UIR-05 reveals the selected branch on navigation and page entry and guards programmatic selection. | [detail](fix-log/2026-12-19-uir05-tree.md) |
 | 2026-12-19 | UIR-06 shows retained errors while folded and preserves empty first lines in copied log batches. | [detail](fix-log/2026-12-19-uir06-logs.md) |
 | 2026-12-19 | UIR-07 scrolls the palette to the selected result when navigating by keyboard. | [detail](fix-log/2026-12-19-uir07-palette.md) |
+| 2026-12-19 | UIR-08 keyboard inspection and activation on the board and win graph | [detail](fix-log/2026-12-19-uir08-keyboard.md) |
