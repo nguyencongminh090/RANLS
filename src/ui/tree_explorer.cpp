@@ -35,18 +35,26 @@ TreeExplorer::TreeExplorer()
     // ── Column factories ────────────────────────────────────────────────────
     auto makeColumn = [this](const char *title,
                              const std::function<std::string(const Glib::RefPtr<RowData>&)> &getter,
-                             bool expand = false) {
+                             float xalign, int widthChars, bool expand = false) {
         auto factory = Gtk::SignalListItemFactory::create();
-        factory->signal_setup().connect([expand](const Glib::RefPtr<Gtk::ListItem> &item) {
+        factory->signal_setup().connect([xalign, widthChars](const Glib::RefPtr<Gtk::ListItem> &item) {
             auto *label = Gtk::make_managed<Gtk::Label>();
-            if (expand) label->set_xalign(0);
+            label->set_xalign(xalign);
+            // Reserve room so columns don't shift when analysis fills in.
+            label->set_width_chars(widthChars);
             item->set_child(*label);
         });
         factory->signal_bind().connect([getter](const Glib::RefPtr<Gtk::ListItem> &item) {
             auto *label = dynamic_cast<Gtk::Label*>(item->get_child());
             auto  row   = std::dynamic_pointer_cast<RowData>(item->get_item());
             if (label && row) {
-                label->set_text(getter(row));
+                const auto text = getter(row);
+                label->set_text(text);
+                // Labels are recycled, so always set or clear the class.
+                if (text == "-")
+                    label->add_css_class("no-data");
+                else
+                    label->remove_css_class("no-data");
                 // Highlight the row that matches the current game position
                 // (UI-02: current-path highlight, parity with TreeNodeView).
                 if (row->isCurrent)
@@ -62,12 +70,14 @@ TreeExplorer::TreeExplorer()
         columns_.push_back(col);
     };
 
-    makeColumn("", [](const Glib::RefPtr<RowData> &r) { return r->noStr; });
-    makeColumn("", [](const Glib::RefPtr<RowData> &r) { return r->moveStr; });
-    makeColumn("", [](const Glib::RefPtr<RowData> &r) { return r->evalStr; });
-    makeColumn("", [](const Glib::RefPtr<RowData> &r) { return r->nodesStr; });
-    makeColumn("", [](const Glib::RefPtr<RowData> &r) { return r->depthStr; });
-    makeColumn("", [](const Glib::RefPtr<RowData> &r) { return r->line; }, true);
+    // The move number is right-aligned so digits line up past the current-row
+    // marker; everything else starts under its header.
+    makeColumn("", [](const Glib::RefPtr<RowData> &r) { return r->noStr; }, 1, 5);
+    makeColumn("", [](const Glib::RefPtr<RowData> &r) { return r->moveStr; }, 0, 3);
+    makeColumn("", [](const Glib::RefPtr<RowData> &r) { return r->evalStr; }, 0, 5);
+    makeColumn("", [](const Glib::RefPtr<RowData> &r) { return r->nodesStr; }, 0, 6);
+    makeColumn("", [](const Glib::RefPtr<RowData> &r) { return r->depthStr; }, 0, 3);
+    makeColumn("", [](const Glib::RefPtr<RowData> &r) { return r->line; }, 0, -1, true);
     retranslate();
 
     // Selecting a row (click or keyboard) jumps to that position — same target

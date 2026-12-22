@@ -191,7 +191,10 @@ columnview header {
     padding: 4px 8px;
 }
 columnview row { padding: 4px 8px; }
-.tree-explorer columnview header, .tree-explorer columnview row { padding: 4px 0; }
+.tree-explorer columnview header, .tree-explorer columnview row { padding: 0; }
+.tree-explorer columnview header button { padding: 4px 4px; color: @ranls_muted; }
+.tree-explorer columnview cell { padding: 4px 4px; }
+.tree-explorer .no-data { color: alpha(@ranls_muted, 0.8); }
 .tree-explorer row:selected {
     color: @ranls_ink;
     background: @ranls_selected;
