@@ -14,6 +14,7 @@ skills (loaded on demand) — don't duplicate them here.
 
 - `./build.sh` — configure + build (`build_msys2.sh` on Windows/MSYS2). `RUN_TESTS=1 ./build.sh`
   also runs `ctest` (`ranls-gui-tests` unit tests; `ranls-gui-ui-tests` real-widget tests, auto-skipped without a display).
+- After a PR merges into the current branch or a release is tagged, run `./update.sh` (pull, rebuild, reinstall to `~/.local`).
 - Layout: `src/{model,engine,command,ui}`, `tests/` (doctest, vendored), `tests/mock_engine`.
 
 ## Hard rules
