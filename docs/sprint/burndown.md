@@ -190,6 +190,7 @@ points at sprint start to 0 at the end date.
 | 2026-12-21 | 0 / 13 items | — | UI-29 added on user request and merged into feat/ui-redesign (PR #86, `31f2439`). RT-05 still gates release. |
 | 2026-12-21 | 0 / 14 items | — | NAME-02 added on user request and merged into feat/ui-redesign (PR #87, `c3fb2f2`). RT-05 still gates release. |
 | 2026-12-22 | 0 / 15 items | — | UI-30 added on user request and merged into feat/ui-redesign (PR #88, `3e967d8`). RT-05 still gates release. |
+| 2026-12-22 | 0 / 16 items | — | UI-31 added on user request and merged into feat/ui-redesign (PR #89, `877f7fe`). RT-05 still gates release. |
 
 To render this as a chart, ask for it explicitly (Artifact, on request — see `/CLAUDE.md` "Sprint
 cadence": don't auto-render on every update).
