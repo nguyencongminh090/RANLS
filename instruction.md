@@ -412,3 +412,7 @@ Refresh settings, palette and dialogs. [detail](docs/instruction/UIR-07-dialogs.
 ## UIR-08 — verification
 
 Verify accessibility and live frame pacing. [detail](docs/instruction/UIR-08-verification.md)
+
+## RT-05 — live-frame-pacing
+
+Measure live delivery, drawing and presentation under motion. [detail](docs/instruction/RT-05-live-frame-pacing.md)
