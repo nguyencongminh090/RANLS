@@ -15,14 +15,23 @@
 
 namespace {
 
-std::vector<unsigned char> render(BoardRenderer &r, int size, int scale = 1, int extraHeight = 0)
+enum class Target { Image, Recording };
+
+std::vector<unsigned char> render(BoardRenderer &r, int size, int scale = 1, int extraHeight = 0,
+                                  Target target = Target::Image)
 {
     const int height = size + extraHeight;
     auto surf = Cairo::ImageSurface::create(Cairo::ImageSurface::Format::ARGB32,
                                             size * scale, height * scale);
     surf->set_device_scale(scale);
     r.setScaleFactor(scale);
-    r.draw(Cairo::Context::create(surf), size, height);
+    auto cr = Cairo::Context::create(surf);
+    if (target == Target::Recording) {
+        auto recording = Cairo::RecordingSurface::create();
+        r.draw(Cairo::Context::create(recording), size, height);
+        cr->set_source(recording, 0, 0);
+        cr->paint();
+    } else r.draw(cr, size, height);
     surf->flush();
     return {surf->get_data(), surf->get_data() + surf->get_stride() * height * scale};
 }
@@ -131,7 +140,7 @@ TEST_CASE("rt05: the group bounds of a fading mark never crop it")
     }
 }
 
-TEST_CASE("rt05: motion and a single evaluation change only repaint one search label")
+TEST_CASE("rt05: motion reuses search outlines and changing one label repaints just its outline")
 {
     GameState gs{15};
     BoardViewModel vm{gs};
@@ -148,12 +157,12 @@ TEST_CASE("rt05: motion and a single evaluation change only repaint one search l
     render(reused, 640);
     vm.hoverMove = {};
     CHECK(render(reused, 640) == first);
-    CHECK(reused.tagLabelPaints() == 20);
+    CHECK(reused.tagOutlinePaints() == 20);
 
     vm.searchOverlay[1].label = "-M123";
     const auto updated = render(reused, 640);
     CHECK(updated != first);
-    CHECK(reused.tagLabelPaints() == 21);
+    CHECK(reused.tagOutlinePaints() == 21);
     BoardRenderer fresh(vm);
     CHECK(updated == render(fresh, 640));
 }
@@ -170,6 +179,15 @@ TEST_CASE("rt05: search labels follow the cell origin, font, size and scale")
     CHECK(render(reused, 640, 1, 1) == render(shifted, 640, 1, 1));
     BoardRenderer small(vm), sharp(vm), serif(vm);
     CHECK(render(reused, 320) == render(small, 320));
+    CHECK(render(reused, 320, 2) == render(sharp, 320, 2));
+    // Like GTK, measure on a recording surface and replay at device scale.
+    // At the same board size direct image drawing can use a different font.
+    BoardRenderer recorded(vm);
+    const auto replay = render(recorded, 320, 2, 0, Target::Recording);
+    CHECK(render(reused, 320, 2, 0, Target::Recording) == replay);
+    const int painted = reused.tagOutlinePaints();
+    CHECK(render(reused, 320, 2, 0, Target::Recording) == replay);
+    CHECK(reused.tagOutlinePaints() == painted);
     CHECK(render(reused, 320, 2) == render(sharp, 320, 2));
     reused.setLabelFontFamily("serif");
     serif.setLabelFontFamily("serif");
