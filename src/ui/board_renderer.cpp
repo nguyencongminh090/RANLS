@@ -227,6 +227,33 @@ void BoardRenderer::drawGrid(const Cairo::RefPtr<Cairo::Context> &cr)
 {
     int bs = vm_.boardSize;
 
+    // RT-05: painting the gradient and shadow live costs a few ms per frame, so
+    // copy a cached image. The origin is a whole pixel: same rasterisation.
+    constexpr int kPad = 16;   // room for the drop shadow around the board
+    const double ox = std::floor(marginLeft_) - kPad, oy = std::floor(marginTop_) - kPad;
+    const int side = boardPx_ + 2 * kPad + 1;
+    const BackgroundKey key{cellSize_, marginLeft_, marginTop_, boardPx_, bs, scale_};
+    if (!background_ || key != backgroundKey_) {
+        background_ = Cairo::ImageSurface::create(Cairo::ImageSurface::Format::ARGB32,
+                                                  side * scale_, side * scale_);
+        background_->set_device_scale(scale_);
+        auto cache = Cairo::Context::create(background_);
+        cache->translate(-ox, -oy);
+        paintBackground(cache);
+        backgroundKey_ = key;
+        ++backgroundRenders_;
+    }
+    cr->set_source(background_, ox, oy);
+    cr->rectangle(ox, oy, side, side);
+    cr->fill();
+
+    paintCoordinates(cr);
+}
+
+void BoardRenderer::paintBackground(const Cairo::RefPtr<Cairo::Context> &cr)
+{
+    int bs = vm_.boardSize;
+
     // Board background (wood color).
     // UI-22: soft drop shadow, rounded wood panel with a subtle vertical
     // gradient and a thin darker border. Purely cosmetic; geometry unchanged.
@@ -302,6 +329,11 @@ void BoardRenderer::drawGrid(const Cairo::RefPtr<Cairo::Context> &cr)
             cr->fill();
         }
     }
+}
+
+void BoardRenderer::paintCoordinates(const Cairo::RefPtr<Cairo::Context> &cr)
+{
+    const int bs = vm_.boardSize;
 
     // Coordinate labels.
     if (vm_.viewConfig.showCoordinates) {
@@ -601,18 +633,49 @@ void BoardRenderer::drawSearchGlow(const Cairo::RefPtr<Cairo::Context> &cr)
     // Sabaki's blobs reach ~2 cells across; gomoku tags sit on adjacent cells,
     // so the whole glow is scaled down to stay readable.
     constexpr double kGlowScale = 0.6;
-    auto drawHeat = [&](double gx, double gy, int strength, double alpha) {
+    // RT-05: one cached image per strength; a gradient per tag per frame was the
+    // dearest part of the overlay. rOut peaks at 0.9 of a cell (strength 9).
+    if (glowCell_ != cellSize_ || glowScale_ != scale_) {
+        glowSprites_ = {};
+        glowCell_  = cellSize_;
+        glowScale_ = scale_;
+        glowHalf_  = static_cast<int>(std::ceil(cellSize_ * 0.9)) + 1;
+    }
+    const int side = 2 * glowHalf_ + 1;
+    auto glowSprite = [&](int strength) -> const Cairo::RefPtr<Cairo::ImageSurface> & {
+        auto &sprite = glowSprites_[strength - 1];
+        if (sprite) return sprite;
         const Heat &h = kHeat[strength - 1];
         // box-shadow `0 0 blur spread`: solid out to spread - blur/2, gone at spread + blur/2.
         const double rIn  = std::max(0.0, h.spread - h.blur / 2.0) * kGlowScale * cellSize_;
         const double rOut = (h.spread + h.blur / 2.0) * kGlowScale * cellSize_;
-        auto g = Cairo::RadialGradient::create(gx, gy, rIn, gx, gy, rOut);
-        g->add_color_stop_rgba(0.0, h.r, h.g, h.b, h.alpha * alpha);
+        const double c = glowHalf_ + 0.5;
+        auto g = Cairo::RadialGradient::create(c, c, rIn, c, c, rOut);
+        g->add_color_stop_rgba(0.0, h.r, h.g, h.b, h.alpha);
         g->add_color_stop_rgba(1.0, h.r, h.g, h.b, 0.0);
-        cr->set_source(g);
-        cr->arc(gx, gy, rOut, 0, 2 * std::numbers::pi);
-        cr->fill();
-        cr->begin_new_path();
+        sprite = Cairo::ImageSurface::create(Cairo::ImageSurface::Format::ARGB32,
+                                             side * scale_, side * scale_);
+        sprite->set_device_scale(scale_);
+        auto paint = Cairo::Context::create(sprite);
+        paint->set_source(g);
+        paint->arc(c, c, rOut, 0, 2 * std::numbers::pi);
+        paint->fill();
+        ++glowRenders_;
+        return sprite;
+    };
+    auto drawHeat = [&](double gx, double gy, int strength, double alpha) {
+        // Whole-pixel origin, like the stone sprites.
+        const double ox = std::floor(gx) - glowHalf_, oy = std::floor(gy) - glowHalf_;
+        cr->set_source(glowSprite(strength), ox, oy);
+        cr->rectangle(ox, oy, side, side);
+        if (alpha >= 1.0) {
+            cr->fill();
+            return;
+        }
+        cr->save();
+        cr->clip();
+        cr->paint_with_alpha(alpha);
+        cr->restore();
     };
 
     for (const auto &m : marks) {
@@ -655,7 +718,15 @@ void BoardRenderer::drawSearchOverlay(const Cairo::RefPtr<Cairo::Context> &cr)
         // PROTO-09: a mark that is fading in/out is drawn into a group and
         // composited once, so its glyph and text fade as one.
         const bool fading = m.alpha < 1.0;
-        if (fading) cr->push_group();
+        if (fading) {
+            // RT-05: a group is as large as the clip, so bound it to the mark
+            // instead of the whole board. Whole pixels keep the edge invisible.
+            const double half = std::ceil(cellSize_ * 0.6) + 4.0;
+            cr->save();
+            cr->rectangle(std::floor(cx) - half, std::floor(cy) - half, 2 * half + 1, 2 * half + 1);
+            cr->clip();
+            cr->push_group();
+        }
 
         switch (m.kind) {
         case Kind::Tag: {
@@ -717,6 +788,7 @@ void BoardRenderer::drawSearchOverlay(const Cairo::RefPtr<Cairo::Context> &cr)
         if (fading) {
             cr->pop_group_to_source();
             cr->paint_with_alpha(m.alpha);
+            cr->restore();
         }
     }
 }

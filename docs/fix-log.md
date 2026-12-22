@@ -110,5 +110,8 @@ delete an existing row — a wrong past entry gets a new correcting entry, not a
 | 2026-12-20 | UI-26 removes the dark plates behind on-board PV labels. | [detail](fix-log/2026-12-20-ui26-board-labels.md) |
 | 2026-12-20 | UI-27 hides the board keyboard cursor until an arrow key is used. | [detail](fix-log/2026-12-20-ui27-idle-cursor.md) |
 | 2026-12-20 | UI-28 removes `·` separator chains from the status bar, log tabs, branch labels, accessible names and palette placeholder. | [detail](fix-log/2026-12-20-ui28-separator-chains.md) |
+| 2026-12-20 | RT-05 (part): the board background UI-26 repainted every frame is cached, cutting median `onDraw` from 4.3 to 1.0 ms at four candidate lines. | [detail](fix-log/2026-12-20-rt05-board-background.md) |
+| 2026-12-20 | RT-05 (part 2): fading search marks are composited per cell and heat glows are cached, cutting median draw time at twenty fading tags from about 7.3 to 2.4 ms. | [detail](fix-log/2026-12-20-rt05-overlay-cost.md) |
 | 2026-12-21 | UI-29 removes the fade-in and fade-out of the analysis marks on the board. | [detail](fix-log/2026-12-21-ui29-board-fade.md) |
 | 2026-12-22 | UI-30 removes move text from the Visual tree and curves its edges. | [detail](fix-log/2026-12-22-ui30-tree-nodes.md) |
+| 2026-12-22 | RT-05: the two drawing fixes measured on the real display, 48.3 to 59.3 FPS at twenty lines on GL. Sustained 60 FPS is not met yet. | [detail](fix-log/2026-12-22-rt05-display-check.md) |

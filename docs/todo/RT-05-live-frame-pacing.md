@@ -1,6 +1,6 @@
 # RT-05 — Restore sustained live frame pacing
 
-**Status:** 🔲 OPEN (Backlog)
+**Status:** 🚧 IN PROGRESS (Sprint 28)
 **Area:** GTK frame clock, board rendering, candidate rows, tree and log delivery
 **Priority:** P2
 **Source:** [UIR-08 frame measurements](../design/ui-redesign/UIR-08/README.md), 2026-12-20

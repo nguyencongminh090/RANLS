@@ -1,6 +1,7 @@
 #pragma once
 
 #include "analysis_display.h"
+#include <array>
 #include <string>
 #include <vector>
 
@@ -79,6 +80,11 @@ public:
     /// Device pixels per logical pixel, so cached images stay sharp on HiDPI.
     void setScaleFactor(int scale) { scale_ = scale > 0 ? scale : 1; }
 
+    /// RT-05: how many times the static background has been painted.
+    int backgroundRenders() const { return backgroundRenders_; }
+    /// RT-05: how many heat-glow images have been painted.
+    int glowRenders() const { return glowRenders_; }
+
     void setEmphasis(Coord best, double strength)
     {
         best_ = best;
@@ -92,6 +98,19 @@ private:
 
     // ── Layer methods (called in order) ─────────────────────────────────────
     void drawGrid(const Cairo::RefPtr<Cairo::Context> &cr);
+    /// RT-05: shadow, wood, grid lines and star points. Nothing here may depend
+    /// on per-frame state: drawGrid() caches the result.
+    void paintBackground(const Cairo::RefPtr<Cairo::Context> &cr);
+    void paintCoordinates(const Cairo::RefPtr<Cairo::Context> &cr);
+    /// Everything paintBackground() reads; a change repaints the cache.
+    struct BackgroundKey {
+        double cellSize = 0, marginLeft = 0, marginTop = 0;
+        int boardPx = 0, boardSize = 0, scale = 0;
+        bool operator==(const BackgroundKey &) const = default;
+    };
+    Cairo::RefPtr<Cairo::ImageSurface> background_;
+    BackgroundKey backgroundKey_;
+    int backgroundRenders_ = 0;
     /// UX-08: faint row/column line through the hovered EMPTY cell, drawn
     /// above the grid and below stones/marks so nothing is hidden.
     void drawCrosshair(const Cairo::RefPtr<Cairo::Context> &cr);
@@ -133,6 +152,14 @@ private:
     int    spriteScale_ = 0;
     int    spriteHalf_  = 0;   ///< sprite side is 2 * half + 1 logical pixels
     int    scale_       = 1;
+
+    /// RT-05: heat-glow images by strength 1..9, painted on first use and
+    /// dropped when the cell size or scale changes.
+    std::array<Cairo::RefPtr<Cairo::ImageSurface>, 9> glowSprites_;
+    double glowCell_    = 0.0;
+    int    glowScale_   = 0;
+    int    glowHalf_    = 0;   ///< sprite side is 2 * half + 1 logical pixels
+    int    glowRenders_ = 0;
 
     // ── Coordinate helpers ──────────────────────────────────────────────────
     /// Convert board coordinate (x, y) to pixel center.
