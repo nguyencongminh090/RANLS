@@ -26,6 +26,7 @@
 | UI-28 | Remove separator chains from UI text | UI-27 | — | ✅ Done into feat/ui-redesign ([PR #84](https://github.com/nguyencongminh090/RANLS/pull/84), `83b93e2`). Added mid-sprint on user request. |
 | UI-29 | Remove fade-in and fade-out of the analysis marks on the board | UIR-08 | — | ✅ Done into feat/ui-redesign ([PR #86](https://github.com/nguyencongminh090/RANLS/pull/86), `31f2439`). Added mid-sprint on user request. |
 | NAME-02 | README title and RANLS logo files | NAME-01 | — | ✅ Done into feat/ui-redesign ([PR #87](https://github.com/nguyencongminh090/RANLS/pull/87), `c3fb2f2`). Added mid-sprint on user request. |
+| UI-30 | Visual tree without move text, with curved edges | UIR-05 | — | ✅ Done into feat/ui-redesign ([PR #88](https://github.com/nguyencongminh090/RANLS/pull/88), `3e967d8`). Added mid-sprint on user request. |
 
 On 2026-12-13 the approved workspace design entered implementation. UIR-01 starts the theme work on feat/ui-redesign. UIR-02 through UIR-08 follow in order.
 
