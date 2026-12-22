@@ -191,12 +191,52 @@ columnview header {
     padding: 4px 8px;
 }
 columnview row { padding: 4px 8px; }
-.tree-explorer columnview header, .tree-explorer columnview row { padding: 4px 0; }
+/* UI-32. A flat list: no grid lines, stone pills and a tinted current row. */
+.tree-explorer columnview, .tree-explorer columnview listview { background: none; }
+.tree-explorer columnview > header {
+    padding: 0 4px;
+    background: none;
+    box-shadow: none;
+    border-bottom: 1px solid @ranls_line;
+}
+.tree-explorer columnview > header > button {
+    padding: 6px 4px;
+    border: none;
+    background: none;
+    box-shadow: none;
+    color: @ranls_muted;
+    font-weight: 500;
+}
+.tree-explorer columnview > listview { padding: 4px 0; }
+.tree-explorer columnview > listview > row {
+    margin: 1px 4px;
+    padding: 0;
+    border-radius: 8px;
+}
+.tree-explorer columnview > listview > row > cell { padding: 4px 4px; }
 .tree-explorer row:selected {
     color: @ranls_ink;
     background: @ranls_selected;
+    box-shadow: none;
 }
 .tree-explorer .current-row { font-weight: 700; }
+.tree-explorer .move-number { color: @ranls_muted; }
+.tree-explorer .move-number.current-row { color: @ranls_accent; }
+.tree-explorer .stone-pill {
+    padding: 1px 8px;
+    border-radius: 12px;
+    border: 1px solid @ranls_line;
+    font-weight: 600;
+}
+.tree-explorer .stone-pill.black { background: @ranls_black_stone; color: @ranls_white_stone; }
+.tree-explorer .stone-pill.white { background: @ranls_white_stone; color: @ranls_black_stone; }
+.tree-explorer .line-badge {
+    padding: 1px 8px;
+    border-radius: 6px;
+    background: alpha(@ranls_accent, 0.12);
+    color: @ranls_accent;
+    font-size: 0.9em;
+}
 
 .bottom-panel, notebook > header {
     border: none;

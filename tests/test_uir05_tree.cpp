@@ -45,7 +45,6 @@ struct RanlsUir05Probe {
         auto row = table.store_->get_item(table.selection_->get_selected());
         CHECK(row->path == path);
         CHECK(row->isCurrent);
-        CHECK(row->noStr.starts_with("▶"));
         CHECK(panel.winGraph().currentIndex_ == game.history().currentIndex());
     }
 
@@ -101,6 +100,21 @@ struct RanlsUir05Probe {
         CHECK(picks == 3);
         checkPath();
         CHECK(game.history().moveCount() == 3);
+    }
+
+    void loadedColours()
+    {
+        // Loaded positions choose their own colours, so ply parity is not enough.
+        REQUIRE(game.loadPosition({{{7,7}, Stone::White}, {{8,6}, Stone::White}, {{6,8}, Stone::Black}}));
+        settle();
+        REQUIRE(table.store_->get_n_items() == 3);
+        CHECK(table.store_->get_item(0)->stone == Stone::White);
+        CHECK(table.store_->get_item(1)->stone == Stone::White);
+        CHECK(table.store_->get_item(2)->stone == Stone::Black);
+        // Same squares, swapped colours: the rows must not stay stale.
+        REQUIRE(game.loadPosition({{{7,7}, Stone::Black}, {{8,6}, Stone::White}, {{6,8}, Stone::Black}}));
+        settle();
+        CHECK(table.store_->get_item(0)->stone == Stone::Black);
     }
 
     void translate()
@@ -185,6 +199,12 @@ TEST_CASE("UIR-05: reveal deep forks on entry and navigation, leave analysis scr
     RanlsUir05Probe{}.deep();
 }
 
+
+TEST_CASE("UI-32: table stones follow the board, not ply parity")
+{
+    if (!gtk_init_check()) return;
+    RanlsUir05Probe{}.loadedColours();
+}
 
 TEST_CASE("UIR-05: Vietnamese narrow switcher and annotations honor reduced motion")
 {
