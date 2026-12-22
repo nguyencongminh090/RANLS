@@ -45,12 +45,11 @@ CommandPalette::CommandPalette(Gtk::Widget &anchor, const std::string &lexiconTs
     popover_.set_position(Gtk::PositionType::BOTTOM);
     popover_.add_css_class("palette-popover");
 
-    entry_.set_placeholder_text(i18n::tr("Search…   ! commands · > actions · @ settings"));
     entry_.set_hexpand(true);
     scopeChip_.add_css_class("chip");
     scopeChip_.add_css_class("palette-scope");
     scopeChip_.set_valign(Gtk::Align::CENTER);
-    scopeChip_.set_text(scopeText());
+    retranslate();
     entryRow_.append(entry_);
     entryRow_.append(scopeChip_);
 
@@ -64,9 +63,10 @@ CommandPalette::CommandPalette(Gtk::Widget &anchor, const std::string &lexiconTs
     scroller_.set_propagate_natural_height(true);
 
     box_.set_margin(8);
-    box_.set_size_request(560, -1);
     box_.append(entryRow_);
     box_.append(scroller_);
+    hintLabel_.add_css_class("caption");
+    box_.append(hintLabel_);
     popover_.set_child(box_);
 
     entry_.signal_changed().connect([this]() {
@@ -132,6 +132,8 @@ void CommandPalette::open()
     }
 
     const int w = anchor_.get_width();
+    box_.set_size_request(std::clamp(w - 64, 260, 560), -1);
+    scroller_.set_max_content_height(std::clamp(anchor_.get_height() - 160, 80, 360));
     popover_.set_pointing_to(Gdk::Rectangle(w / 2, 56, 1, 1));
 
     suppress_ = true;
@@ -154,12 +156,23 @@ void CommandPalette::setQuery(const std::string &text)
         refresh();
 }
 
-// I18N-02: placeholder + scope chip follow the UI language. The result list is
-// rebuilt on every open()/query, so it picks the new language by itself.
+// The open list also needs new primary and secondary labels after a language change.
 void CommandPalette::retranslate()
 {
-    entry_.set_placeholder_text(i18n::tr("Search…   ! commands · > actions · @ settings"));
+    entry_.set_placeholder_text(i18n::tr("Search…"));
+    gtk_accessible_update_property(GTK_ACCESSIBLE(entry_.gobj()), GTK_ACCESSIBLE_PROPERTY_LABEL,
+                                   i18n::tr("Search commands and settings").c_str(), -1);
+    hintLabel_.set_text(prefixHelp());
     scopeChip_.set_text(scopeText());
+    if (isOpen()) {
+        // Only labels change. Keep the active query, ordering and keyboard target.
+        const auto *row = list_.get_selected_row();
+        const int selected = row ? row->get_index() : -1;
+        const auto rows = rowItem_;
+        rebuildRows(rows);
+        if (selected >= 0)
+            moveSelection(selected);
+    }
 }
 
 std::string CommandPalette::scopeText() const
@@ -219,6 +232,8 @@ void CommandPalette::refresh()
             shown.push_back(h.index);
     }
     rebuildRows(shown);
+    // Every new query selects row zero, even if the new list is just as long.
+    scroller_.get_vadjustment()->set_value(0);
 }
 
 void CommandPalette::rebuildRows(const std::vector<std::size_t> &itemIndexes)
@@ -227,6 +242,7 @@ void CommandPalette::rebuildRows(const std::vector<std::size_t> &itemIndexes)
         list_.remove(*child);
     rowItem_ = itemIndexes;
     rowTitle_.clear();
+    hintLabel_.set_visible(!itemIndexes.empty());  // the empty state lists the prefixes itself
 
     if (itemIndexes.empty()) {
         auto *lbl = Gtk::make_managed<Gtk::Label>(emptyStateText());
@@ -258,6 +274,8 @@ void CommandPalette::rebuildRows(const std::vector<std::size_t> &itemIndexes)
         title->set_halign(Gtk::Align::START);
         title->set_xalign(0.f);
         title->set_ellipsize(Pango::EllipsizeMode::END);
+        title->set_tooltip_text(shown);
+        title->add_css_class("field-heading");
         texts->append(*title);
         const std::string &other = i18n::currentLanguage() == "en" ? it.entry.titleVi : it.entry.titleEn;
         if (!other.empty() && other != shown) {
@@ -272,12 +290,11 @@ void CommandPalette::rebuildRows(const std::vector<std::size_t> &itemIndexes)
 
         if (!it.shortcut.empty()) {
             auto *sc = Gtk::make_managed<Gtk::Label>(it.shortcut);
-            sc->add_css_class("dim-label");
+            sc->add_css_class("palette-shortcut");
             sc->set_valign(Gtk::Align::CENTER);
             hbox->append(*sc);
         }
         auto *kind = Gtk::make_managed<Gtk::Label>(groupLabel(it.entry.group));
-        kind->add_css_class("dim-label");
         kind->add_css_class("palette-kind");
         kind->set_valign(Gtk::Align::CENTER);
         hbox->append(*kind);
@@ -297,8 +314,15 @@ void CommandPalette::moveSelection(int delta)
     auto *cur = list_.get_selected_row();
     int   idx = cur ? cur->get_index() : -1;
     idx = std::clamp(idx + delta, 0, static_cast<int>(rowItem_.size()) - 1);
-    if (auto *row = list_.get_row_at_index(idx))
+    if (auto *row = list_.get_row_at_index(idx)) {
         list_.select_row(*row);
+        // Keyboard focus stays in SearchEntry, so the scroller cannot follow
+        // focus to reveal the highlighted result on a short display.
+        if (row->get_mapped()) {
+            const auto bounds = row->get_allocation();
+            scroller_.get_vadjustment()->clamp_page(bounds.get_y(), bounds.get_y() + bounds.get_height());
+        }
+    }
 }
 
 bool CommandPalette::onKey(guint keyval)

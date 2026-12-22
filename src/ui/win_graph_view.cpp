@@ -1,4 +1,5 @@
 #include "win_graph_view.h"
+#include "theme.h"
 
 #include "win_graph_bridge.h"
 
@@ -6,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 #include <iomanip>
 #include <sstream>
 
@@ -13,20 +15,8 @@
 // measured width of the "100%" axis label, which follows the desktop font.
 static constexpr double kPadLMin = 40.0, kPadR = 10.0, kPadT = 10.0, kPadB = 20.0;
 
-// UI-09 colour/accessibility pass. The panel background follows the GTK theme
-// (Adwaita light #fafafb / Adwaita-dark #242424 — no libadwaita, see UX-06).
-// A single fixed pair must clear WCAG 1.4.11 (>=3:1 for graphical objects)
-// against BOTH surfaces:
-//   Black's-perspective line  #1A73E8  -> 4.32:1 light, 3.45:1 dark
-//   White's-perspective line  #1E8E3E  -> 4.03:1 light, 3.69:1 dark
-// Adjacent-pair CVD separation ΔE 26.9 (deuteranopia); tritan ΔE is low, so the
-// White line is also dashed (shape redundancy) — never distinguished by hue
-// alone. Contrast ratios + validator run recorded in
-// docs/fix-log/2026-08-31-ui-09-wingraph-single-side-black-and-thicker-line.md.
-static constexpr double kBlackR = 0.102, kBlackG = 0.451, kBlackB = 0.909; // #1A73E8
-static constexpr double kWhiteR = 0.118, kWhiteG = 0.557, kWhiteB = 0.243; // #1E8E3E
-static constexpr double kHighR = 0.85, kHighG = 0.20, kHighB = 0.20;
-
+// UI-09: pair themed series colors with solid and dashed strokes, so
+// the two sides remain distinguishable independently of hue.
 // UI-09: the data line is the figure; the axis/grid scaffold stays subordinate
 // (center line stays 1.0px at 0.5 alpha, labels theme-follow). Widths are in
 // user-space units — GTK4 applies the device scale itself, no cr->scale() here,
@@ -35,7 +25,28 @@ static constexpr double kSeriesW      = 2.8;
 static constexpr double kSeriesWWhite = 2.6;
 
 WinGraphView::WinGraphView()
+    : clock_(*this, [this](double dt) {
+        queue_draw();
+        return halo_.advance(dt);
+    }, [this] {
+        halo_.snap();
+        queue_draw();
+    })
 {
+    set_focusable(true);
+    set_focus_on_click(false);
+    property_accessible_role() = Gtk::Accessible::Role::BUTTON;
+    auto keys = Gtk::EventControllerKey::create();
+    keys->signal_key_pressed().connect(sigc::mem_fun(*this, &WinGraphView::navigate), false);
+    add_controller(keys);
+    // The window can retain the focused GObject beyond this C++ wrapper.
+    property_has_focus().signal_changed().connect(sigc::track_object([this] {
+        cursor_ = currentIndex_;
+        hoverIndex_ = -1;
+        describe();
+        queue_draw();
+    }, *this));
+    retranslate();
     set_hexpand(true);
     set_vexpand(false);
     set_size_request(-1, 120);
@@ -75,15 +86,82 @@ WinGraphView::WinGraphView()
     add_controller(motion);
 }
 
+void WinGraphView::retranslate()
+{
+    gtk_accessible_update_property(GTK_ACCESSIBLE(gobj()), GTK_ACCESSIBLE_PROPERTY_DESCRIPTION,
+        i18n::tr("Use arrows to inspect moves. Press Enter to jump.").c_str(), -1);
+    describe();
+    queue_draw();
+}
+
+std::string WinGraphView::sample(int index) const
+{
+    std::ostringstream tip;
+    tip << i18n::format(i18n::tr("Move %d"), index + 1) << "  ";
+    if (std::isfinite(blackData_[index]))
+        tip << i18n::tr("Black") << " " << std::fixed << std::setprecision(1)
+            << blackData_[index] * 100.0 << "%";
+    else
+        tip << i18n::tr("(no eval)");
+    return tip.str();
+}
+
+void WinGraphView::describe()
+{
+    auto name = i18n::tr("Win rate graph");
+    if (has_focus() && !blackData_.empty()) {
+        cursor_ = std::clamp(cursor_, 0, int(blackData_.size()) - 1);
+        name += ", " + sample(cursor_);
+    }
+    if (name == accessibleName_) return;
+    accessibleName_ = name;
+    gtk_accessible_update_property(GTK_ACCESSIBLE(gobj()),
+        GTK_ACCESSIBLE_PROPERTY_LABEL, name.c_str(), -1);
+}
+
+bool WinGraphView::navigate(guint key, guint, Gdk::ModifierType modifiers)
+{
+    if (blackData_.empty() ||
+        (modifiers & Gtk::Accelerator::get_default_mod_mask()) != Gdk::ModifierType{})
+        return false;
+    switch (key) {
+    case GDK_KEY_Left:
+    case GDK_KEY_Down: --cursor_; break;
+    case GDK_KEY_Right:
+    case GDK_KEY_Up: ++cursor_; break;
+    case GDK_KEY_Return:
+    case GDK_KEY_KP_Enter:
+        signal_move_jumped.emit(cursor_);
+        return true;
+    default: return false;
+    }
+    hoverIndex_ = -1;
+    describe();
+    queue_draw();
+    return true;
+}
+
 void WinGraphView::setData(const std::vector<double> &blackSeries,
                            const std::vector<double> &whiteSeries,
                            int currentMoveIndex,
                            WinGraphMode mode)
 {
+    const int i = currentMoveIndex;
+    if (i < 0 || i >= static_cast<int>(blackSeries.size()) || !std::isfinite(blackSeries[i]))
+        halo_.snap();
+    else if (i != currentIndex_)
+        halo_.pulse(motion::selection);
+    else if (i >= static_cast<int>(blackData_.size()) || blackSeries[i] != blackData_[i])
+        halo_.pulse(motion::graphSample);
     blackData_    = blackSeries;
     whiteData_    = whiteSeries;
+    // Do not announce streaming changes. Re-read on focus or deliberate navigation.
+    const bool moved = currentIndex_ != currentMoveIndex || blackSeries.empty();
+    if (moved) cursor_ = currentMoveIndex;
     currentIndex_ = currentMoveIndex;
+    if (has_focus() && (moved || cursor_ < 0 || cursor_ >= int(blackSeries.size()))) describe();
     mode_         = mode;
+    clock_.update(halo_.active());
     queue_draw();
 }
 
@@ -122,24 +200,15 @@ void WinGraphView::onDraw(const Cairo::RefPtr<Cairo::Context> &cr, int width, in
     if (graphW <= 0 || graphH <= 0) return;
 
     // 50% center line.
-    cr->set_source_rgba(0.4, 0.4, 0.4, 0.5);
+    const auto fg = get_color();
+    theme::source(cr, fg, 0.28);
     cr->set_line_width(1.0);
     cr->move_to(padL_, kPadT + graphH * 0.5);
     cr->line_to(padL_ + graphW, kPadT + graphH * 0.5);
     cr->stroke();
 
-    // Y-axis labels (0%, 50%, 100%). UX-03: a fixed mid-gray (0.5,0.5,0.5)
-    // measures ~4.0:1 against both the light and dark Adwaita background --
-    // just under the 4.5:1 text minimum, and no single fixed gray can clear
-    // 4.5:1 against a near-white AND a near-black background at once. Unlike
-    // the board (which paints its own fixed wood color and can't follow the
-    // theme), this widget's background *does* track GTK theme via CSS, so
-    // its text should track the theme's own foreground color too -- the
-    // same mechanism Gtk::Label uses, and covered by the theme's own
-    // contrast guarantees in both light and dark.
-    Gdk::RGBA fg = get_color();
     // UI-23: faint 0% / 100% bounds so the plot area reads as a chart frame.
-    cr->set_source_rgba(fg.get_red(), fg.get_green(), fg.get_blue(), 0.12);
+    theme::source(cr, fg, 0.12);
     cr->move_to(padL_, kPadT + 0.5);          cr->line_to(padL_ + graphW, kPadT + 0.5);
     cr->move_to(padL_, kPadT + graphH - 0.5); cr->line_to(padL_ + graphW, kPadT + graphH - 0.5);
     cr->stroke();
@@ -148,7 +217,7 @@ void WinGraphView::onDraw(const Cairo::RefPtr<Cairo::Context> &cr, int width, in
     // at caption scale, right-aligned against the plot and vertically centred
     // on their gridline -- they used Cairo's toy API at a fixed 9px, which
     // ignored the desktop font and text scaling.
-    cr->set_source_rgba(fg.get_red(), fg.get_green(), fg.get_blue(), fg.get_alpha());
+    theme::source(cr, fg);
     auto axisLabel = [&](const char *text, double lineY) {
         auto layout = captionLayout(text);
         int lw = 0, lh = 0;
@@ -164,8 +233,25 @@ void WinGraphView::onDraw(const Cairo::RefPtr<Cairo::Context> &cr, int width, in
     // structural, not instructional) but the idle state renders with no
     // placeholder text — just a clean empty chart.
     if (blackData_.empty()) {
+        if (has_focus()) {
+            theme::source(cr, theme::color(*this, "ranls_focus"));
+            cr->set_line_width(2);
+            cr->rectangle(2, 2, width - 4, height - 4);
+            cr->stroke();
+        }
         return;
     }
+
+    const auto black = theme::color(*this, "ranls_graph_black");
+    const auto white = theme::color(*this, "ranls_graph_white");
+    const auto marker = theme::color(*this, "ranls_error");
+
+    // Legend below the axis, in the same perspectives as the plotted data.
+    auto legend = captionLayout("━━ " + i18n::tr("Black") +
+        (mode_ == WinGraphMode::BothSide ? "    ┄┄ " + i18n::tr("White") : ""));
+    cr->move_to(padL_, kPadT + graphH + 2);
+    legend->show_in_cairo_context(cr);
+    cr->begin_new_path();
 
     // Plot line.
     int n = static_cast<int>(blackData_.size());
@@ -191,7 +277,7 @@ void WinGraphView::onDraw(const Cairo::RefPtr<Cairo::Context> &cr, int width, in
     {
         auto bridges = computeGapBridges(blackData_);
         if (!bridges.empty()) {
-            cr->set_source_rgba(kBlackR, kBlackG, kBlackB, 0.4);
+            theme::source(cr, black, 0.4);
             cr->set_line_width(kSeriesW * 0.6);
             cr->set_dash(std::vector<double>{4.0, 3.0}, 0.0);
             for (const auto &b : bridges) {
@@ -209,7 +295,7 @@ void WinGraphView::onDraw(const Cairo::RefPtr<Cairo::Context> &cr, int width, in
 
     // ANLZ-04 (pass 2): the existing solid-run loop, unchanged — real
     // consecutive-point segments stay solid, full width, full alpha.
-    cr->set_source_rgb(kBlackR, kBlackG, kBlackB);
+    theme::source(cr, black);
     cr->set_line_width(kSeriesW);
     {
         bool penDown = false;
@@ -238,7 +324,7 @@ void WinGraphView::onDraw(const Cairo::RefPtr<Cairo::Context> &cr, int width, in
         {
             auto bridges = computeGapBridges(whiteData_);
             if (!bridges.empty()) {
-                cr->set_source_rgba(kWhiteR, kWhiteG, kWhiteB, 0.4);
+                theme::source(cr, white, 0.4);
                 cr->set_line_width(kSeriesWWhite * 0.6);
                 cr->set_dash(std::vector<double>{4.0, 3.0}, 0.0);
                 for (const auto &b : bridges) {
@@ -254,7 +340,7 @@ void WinGraphView::onDraw(const Cairo::RefPtr<Cairo::Context> &cr, int width, in
             }
         }
 
-        cr->set_source_rgb(kWhiteR, kWhiteG, kWhiteB);
+        theme::source(cr, white);
         cr->set_line_width(kSeriesWWhite);
         cr->set_dash(std::vector<double>{6.0, 4.0}, 0.0);
         bool penDown = false;
@@ -273,7 +359,7 @@ void WinGraphView::onDraw(const Cairo::RefPtr<Cairo::Context> &cr, int width, in
     if (currentIndex_ >= 0 && currentIndex_ < n) {
         double x = padL_ + currentIndex_ * step;
         // Vertical line.
-        cr->set_source_rgba(kHighR, kHighG, kHighB, 0.6);
+        theme::source(cr, marker);
         cr->set_line_width(1.5);
         cr->move_to(x, kPadT);
         cr->line_to(x, kPadT + graphH);
@@ -283,37 +369,45 @@ void WinGraphView::onDraw(const Cairo::RefPtr<Cairo::Context> &cr, int width, in
         // current move gets no dot (its gap already reads as "no data").
         if (!std::isnan(blackData_[currentIndex_])) {
             double y = kPadT + graphH * (1.0 - std::clamp(blackData_[currentIndex_], 0.0, 1.0));
-            cr->set_source_rgb(kBlackR, kBlackG, kBlackB);
-            cr->arc(x, y, 4.0, 0, 2 * M_PI);
+            if (halo_.active()) {
+                theme::source(cr, marker, 0.55 * halo_.value());
+                cr->arc(x, y, 8.0, 0, 2 * std::numbers::pi);
+                cr->fill();
+            }
+            theme::source(cr, black);
+            cr->arc(x, y, 4.0, 0, 2 * std::numbers::pi);
             cr->fill();
         }
     }
 
+    if (has_focus() && cursor_ >= 0 && cursor_ < n) {
+        theme::source(cr, theme::color(*this, "ranls_focus"));
+        cr->set_line_width(2);
+        cr->set_dash(std::vector<double>{4, 3}, 0);
+        cr->rectangle(padL_ + cursor_ * step - 4, kPadT, 8, graphH);
+        cr->stroke();
+        cr->unset_dash();
+    }
+    const int inspected = has_focus() && hoverIndex_ < 0 ? cursor_ : hoverIndex_;
     // Hover tooltip.
-    if (hoverIndex_ >= 0 && hoverIndex_ < n) {
-        double x = padL_ + hoverIndex_ * step;
-        bool hasEval = !std::isnan(blackData_[hoverIndex_]);
+    if (inspected >= 0 && inspected < n) {
+        double x = padL_ + inspected * step;
+        bool hasEval = !std::isnan(blackData_[inspected]);
         double y = hasEval
-                        ? kPadT + graphH * (1.0 - std::clamp(blackData_[hoverIndex_], 0.0, 1.0))
+                        ? kPadT + graphH * (1.0 - std::clamp(blackData_[inspected], 0.0, 1.0))
                         : kPadT + graphH * 0.5;
 
         // Vertical guideline.
-        cr->set_source_rgba(0.7, 0.7, 0.7, 0.3);
+        theme::source(cr, fg, 0.3);
         cr->set_line_width(1.0);
         cr->move_to(x, kPadT);
         cr->line_to(x, kPadT + graphH);
         cr->stroke();
 
         // Tooltip box.
-        std::ostringstream tip;
-        tip << i18n::format(i18n::tr("Move %d"), hoverIndex_ + 1) << "  ";
-        if (hasEval)
-            tip << std::fixed << std::setprecision(1) << (blackData_[hoverIndex_] * 100.0) << "%";
-        else
-            tip << i18n::tr("(no eval)");
-        std::string text = tip.str();
+        const auto text = sample(inspected);
 
-        // UI-23: Pango caption text (widget font) on a rounded dark chip.
+        // UI-23: Pango caption text (widget font) on a rounded inverse chip.
         auto layout = captionLayout(text);
         int lw = 0, lh = 0;
         layout->get_pixel_size(lw, lh);
@@ -323,15 +417,15 @@ void WinGraphView::onDraw(const Cairo::RefPtr<Cairo::Context> &cr, int width, in
         double by = std::clamp(y - bh - 6.0, 0.0, std::max(0.0, height - bh));
 
         cr->begin_new_path();
-        cr->arc(bx + bw - kRad, by + kRad,      kRad, -M_PI / 2, 0);
-        cr->arc(bx + bw - kRad, by + bh - kRad, kRad, 0, M_PI / 2);
-        cr->arc(bx + kRad,      by + bh - kRad, kRad, M_PI / 2, M_PI);
-        cr->arc(bx + kRad,      by + kRad,      kRad, M_PI, 3 * M_PI / 2);
+        cr->arc(bx + bw - kRad, by + kRad,      kRad, -std::numbers::pi / 2, 0);
+        cr->arc(bx + bw - kRad, by + bh - kRad, kRad, 0, std::numbers::pi / 2);
+        cr->arc(bx + kRad,      by + bh - kRad, kRad, std::numbers::pi / 2, std::numbers::pi);
+        cr->arc(bx + kRad,      by + kRad,      kRad, std::numbers::pi, 3 * std::numbers::pi / 2);
         cr->close_path();
-        cr->set_source_rgba(0.1, 0.1, 0.1, 0.88);
+        theme::source(cr, fg, 0.97);
         cr->fill();
 
-        cr->set_source_rgb(0.95, 0.95, 0.95);
+        theme::source(cr, theme::color(*this, "ranls_surface"));
         cr->move_to(bx + kPadX, by + kPadY);
         layout->show_in_cairo_context(cr);
     }

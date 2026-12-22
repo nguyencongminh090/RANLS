@@ -26,8 +26,9 @@ Gtk::Label *makeKeyLabel(const Glib::ustring &text)
 Gtk::Label *makeValueLabel(const Glib::ustring &text, bool markup = false)
 {
     auto *lbl = Gtk::make_managed<Gtk::Label>();
-    lbl->set_halign(Gtk::Align::START);
     lbl->set_xalign(0.0f);
+    lbl->set_wrap(true);
+    lbl->set_wrap_mode(Pango::WrapMode::WORD_CHAR);
     lbl->set_selectable(!markup);
     if (markup)
         lbl->set_markup(text);
@@ -72,26 +73,31 @@ AboutDialog::AboutDialog(Gtk::Window &parent)
     set_transient_for(parent);
     set_modal(true);
     set_resizable(true);
-    set_default_size(560, 0);
+    set_default_size(560, 520);
+    add_css_class("workspace-dialog");
 
-    auto *outer = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::VERTICAL, 16);
-    outer->set_margin(20);
+    auto *outer = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::VERTICAL, 8);
+    outer->set_margin(12);
     set_child(*outer);
 
     // ── Two-pane row: icon on the left, info column on the right ──────────
     auto *row = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::HORIZONTAL, 20);
-    outer->append(*row);
+    auto *scroll = Gtk::make_managed<Gtk::ScrolledWindow>();
+    scroll->set_policy(Gtk::PolicyType::NEVER, Gtk::PolicyType::AUTOMATIC);
+    scroll->set_vexpand(true);
+    scroll->set_child(*row);
+    outer->append(*scroll);
 
-    // Left: app icon. No bespoke logo asset ships yet (UI-11 boundary — do
-    // not commit a new binary), so fall back to a themed stock icon.
+    // Left: app icon (NAME-03, bundled in the GResource).
     auto *logo = Gtk::make_managed<Gtk::Image>();
-    logo->set_from_icon_name("applications-games-symbolic");
-    logo->set_pixel_size(96);
+    logo->set_from_icon_name("com.ranls.gui");
+    logo->set_pixel_size(56);
     logo->set_valign(Gtk::Align::START);
     row->append(*logo);
 
     // Right: vertical info column.
     auto *info = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::VERTICAL, 6);
+    info->add_css_class("about-info");
     info->set_hexpand(true);
     row->append(*info);
 
@@ -110,6 +116,7 @@ AboutDialog::AboutDialog(Gtk::Window &parent)
 
     auto *tagline = Gtk::make_managed<Gtk::Label>(i18n::tr("Professional Gomoku / Renju analysis tool"));
     tagline->set_halign(Gtk::Align::START);
+    tagline->set_wrap(true);
     tagline->set_xalign(0.0f);
     tagline->set_margin_bottom(4);
     info->append(*tagline);
@@ -130,7 +137,9 @@ AboutDialog::AboutDialog(Gtk::Window &parent)
         int r = 0;
         auto addRow = [&](const Glib::ustring &k, const Glib::ustring &v) {
             grid->attach(*makeKeyLabel(k), 0, r);
-            grid->attach(*makeValueLabel(v), 1, r);
+            auto *value = makeValueLabel(v);
+            value->set_wrap(false);
+            grid->attach(*value, 1, r);
             ++r;
         };
         addRow("GTK", Glib::ustring::format(GTK_MAJOR_VERSION, '.', GTK_MINOR_VERSION,

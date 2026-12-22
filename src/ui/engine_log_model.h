@@ -53,22 +53,24 @@ public:
     std::size_t push(EngineLogLine line)
     {
         lines_.push_back(std::move(line));
+        if (lines_.back().tag == LogTagKind::RecvError) ++errors_;
         std::size_t dropped = 0;
         while (lines_.size() > maxLines_) {
-            lines_.pop_front();
+            dropFront();
             ++dropped;
         }
         return dropped;
     }
 
-    void clear() { lines_.clear(); }
+    void clear() { lines_.clear(); errors_ = 0; }
+    std::size_t errors() const { return errors_; }
 
     std::size_t maxLines() const { return maxLines_; }
     void setMaxLines(std::size_t maxLines)
     {
         maxLines_ = maxLines;
         while (lines_.size() > maxLines_)
-            lines_.pop_front();
+            dropFront();
     }
 
     std::size_t size() const { return lines_.size(); }
@@ -77,6 +79,13 @@ public:
     const std::deque<EngineLogLine> &lines() const { return lines_; }
 
 private:
+    void dropFront()
+    {
+        if (lines_.front().tag == LogTagKind::RecvError) --errors_;
+        lines_.pop_front();
+    }
+
+    std::size_t errors_ = 0;
     std::deque<EngineLogLine> lines_;
     std::size_t                maxLines_;
 };

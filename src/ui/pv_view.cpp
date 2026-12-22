@@ -1,9 +1,7 @@
 #include "pv_view.h"
+#include "analysis_display.h"
 
 #include "i18n/i18n.h"
-
-#include <iomanip>
-#include <sstream>
 
 static std::string coordStr(Coord c, int boardSize)
 {
@@ -11,150 +9,206 @@ static std::string coordStr(Coord c, int boardSize)
     return std::string(1, 'A' + c.x) + std::to_string(boardSize - c.y);
 }
 
-static std::string evalText(const PVLine &pv)
-{
-    std::ostringstream scoreStr;
-    scoreStr << std::fixed << std::setprecision(1) << (pv.score * 100.0) << "%";
-    const std::string wr = scoreStr.str();
-    if (!pv.evalText.empty()) return pv.evalText + " / " + wr;
-    if (pv.mateStep > 0) return "+M" + std::to_string(pv.mateStep) + " / " + wr;
-    if (pv.mateStep < 0) return "-M" + std::to_string(-pv.mateStep) + " / " + wr;
-    return wr;
-}
+struct PVView::Row : Gtk::Box {
+    PVView &owner;
+    Glib::RefPtr<Slot> slot;
+    sigc::connection changed;
+    Gtk::Label rank, score, depth, nodes, moves, details;
+    Gtk::ProgressBar bar;
+    Gtk::Box line{Gtk::Orientation::HORIZONTAL, 8};
+    Gtk::Box evaluation{Gtk::Orientation::VERTICAL};
+    bool hovering = false;
 
+    explicit Row(PVView &parent) : Gtk::Box(Gtk::Orientation::VERTICAL), owner(parent)
+    {
+        property_accessible_role() = Gtk::Accessible::Role::GROUP;
+        add_css_class("pv-line");
+        set_focusable(true);
+        rank.add_css_class("pv-index");
+        score.add_css_class("pv-score");
+        score.set_width_chars(13);
+        bar.add_css_class("pv-bar");
+        evaluation.append(score);
+        evaluation.append(bar);
+        line.append(rank);
+        line.append(evaluation);
+        depth.set_width_chars(6);
+        nodes.set_width_chars(7);
+        line.append(depth);
+        line.append(nodes);
+        moves.set_hexpand(true);
+        moves.set_xalign(0);
+        moves.set_ellipsize(Pango::EllipsizeMode::END);
+        moves.add_css_class("pv-moves");
+        line.append(moves);
+        append(line);
+        details.set_xalign(0);
+        details.set_wrap(true);
+        details.set_wrap_mode(Pango::WrapMode::WORD_CHAR);
+        details.set_max_width_chars(1);
+        details.add_css_class("caption");
+        details.set_visible(false);
+        append(details);
+        auto pointer = Gtk::EventControllerMotion::create();
+        pointer->signal_enter().connect([this](double, double) { hovering = true; preview(); });
+        pointer->signal_leave().connect([this] { hovering = false; if (!has_focus()) clear(); });
+        add_controller(pointer);
+        property_has_focus().signal_changed().connect([this] {
+            details.set_visible(has_focus());
+            if (has_focus()) preview();
+            else if (!hovering) clear();
+        });
+    }
+
+    void preview()
+    {
+        if (!slot) return;
+        owner.preview_ = this;
+        owner.signal_pv_hovered.emit(slot->line.moves);
+    }
+
+    void clear()
+    {
+        if (owner.preview_ != this) return;
+        owner.preview_ = nullptr;
+        owner.signal_pv_hover_left.emit();
+    }
+
+    void unbind()
+    {
+        changed.disconnect();
+        clear();
+        slot.reset();
+    }
+
+    void refresh()
+    {
+        const auto &pv = slot->line;
+        const auto title = i18n::format(i18n::tr("PV #%d"), pv.pvIndex);
+        if (rank.get_text().raw() != title) {
+            rank.set_text(title);
+            gtk_accessible_update_property(GTK_ACCESSIBLE(gobj()),
+                GTK_ACCESSIBLE_PROPERTY_LABEL, title.c_str(), -1);
+        }
+        score.set_text(analysis_display::evaluation(pv.score, pv.mateStep, pv.evalText));
+        bar.set_fraction(std::clamp(pv.score, 0., 1.));
+        depth.set_text("d" + std::to_string(pv.depth) +
+                       (pv.selDepth > 0 ? "/" + std::to_string(pv.selDepth) : ""));
+        nodes.set_text(pv.nodes ? "n" + analysis_display::compact(pv.nodes) : "—");
+        depth.set_visible(!owner.compact_);
+        nodes.set_visible(!owner.compact_);
+        std::string chips, full = slot->shared + "  " + depth.get_text().raw();
+        if (pv.nodes) full += "  " + i18n::tr("Nodes") + " " + std::to_string(pv.nodes);
+        full += "\n";
+        bool black = slot->first == Stone::Black;
+        size_t index = 0;
+        for (Coord c : pv.moves) {
+            std::string move = coordStr(c, slot->size);
+            if (index++ < 12)
+                chips += (black ? "<span background='#272a30' foreground='#ffffff'> "
+                                : "<span background='#f7f7f7' foreground='#15171a'> ") +
+                         move + " </span> ";
+            full += (black ? "● " : "○ ") + move + "  ";
+            black = !black;
+        }
+        if (index > 12) chips += "…";
+        if (moves.get_label().raw() != chips) moves.set_markup(chips);
+        if (pv.nodes) full += "\n" + i18n::tr("Reported nodes may include the entire search.");
+        if (details.get_text().raw() != full) {
+            set_tooltip_text(full);
+            details.set_text(full);
+            gtk_accessible_update_property(GTK_ACCESSIBLE(gobj()),
+                GTK_ACCESSIBLE_PROPERTY_DESCRIPTION, full.c_str(), -1);
+        }
+        if (owner.preview_ == this) preview();
+    }
+};
 
 PVView::PVView()
 {
     add_css_class("pv-view");
     set_policy(Gtk::PolicyType::NEVER, Gtk::PolicyType::AUTOMATIC);
     set_vexpand(true);
-
-    listBox_.set_selection_mode(Gtk::SelectionMode::NONE);
-    overlay_.setContent(listBox_);
-    overlay_.setEmpty(true);  // No PV rows yet at construction.
-    set_child(overlay_);
-
-    // When the mouse leaves the list box, emit the hover-left signal.
-    auto motion = Gtk::EventControllerMotion::create();
-    motion->signal_leave().connect([this]() {
-        signal_pv_hover_left.emit();
+    view_.set_model(Gtk::NoSelection::create(store_));
+    auto factory = Gtk::SignalListItemFactory::create();
+    factory->signal_setup().connect([this](const Glib::RefPtr<Gtk::ListItem> &item) {
+        item->set_child(*Gtk::make_managed<Row>(*this));
     });
-    listBox_.add_controller(motion);
+    factory->signal_bind().connect([](const Glib::RefPtr<Gtk::ListItem> &item) {
+        auto &row = dynamic_cast<Row &>(*item->get_child());
+        row.slot = std::dynamic_pointer_cast<Slot>(item->get_item());
+        row.changed = row.slot->changed.connect(sigc::mem_fun(row, &Row::refresh));
+        row.refresh();
+        if (row.hovering || row.has_focus()) row.preview();
+    });
+    factory->signal_unbind().connect([](const Glib::RefPtr<Gtk::ListItem> &item) {
+        dynamic_cast<Row &>(*item->get_child()).unbind();
+    });
+    auto col = Gtk::ColumnViewColumn::create("", factory);
+    col->set_expand(true);
+    view_.append_column(col);
+    set_child(view_);
 }
 
-void PVView::update(const std::vector<PVLine> &pvLinesIn, int boardSize)
+PVView::~PVView()
 {
-    // Never expose a PV slot with no moves (STATE-03): currentPVs_ can still
-    // carry a default-constructed filler entry (e.g. an index the engine
-    // jumped ahead of within the current round) even after the source-side
-    // fix in GomocupProtocol. Filtering here means a row like
-    // "PV #2  50.0%  d0" with nothing after it can never render, and the
-    // row count always agrees with BoardViewModel's own `!moves.empty()`
-    // filter for the board's candidate markers.
-    std::vector<PVLine> pvLines;
-    pvLines.reserve(pvLinesIn.size());
-    for (const auto &pv : pvLinesIn) {
-        if (!pv.moves.empty()) pvLines.push_back(pv);
+    preview_ = nullptr;
+    view_.set_model({});
+}
+
+void PVView::setCompact(bool compact)
+{
+    if (compact_ == compact) return;
+    compact_ = compact;
+    retranslate();
+}
+
+void PVView::retranslate()
+{
+    for (unsigned i = 0; i < store_->get_n_items(); ++i)
+        store_->get_item(i)->changed.emit();
+}
+
+void PVView::update(const std::vector<PVLine> &lines, int size, Stone first)
+{
+    const auto ranks = analysis_display::ranks(lines);
+    // GTK may defer unbinding a focused row until its next allocation.
+    // Position resets must revoke its board preview synchronously.
+    if (preview_) {
+        const int active = preview_->slot->line.pvIndex;
+        bool present = false;
+        for (const auto &[_, slots] : ranks)
+            if (std::find(slots.begin(), slots.end(), active) != slots.end()) present = true;
+        if (!present) preview_->clear();
     }
-
-    const size_t newCount = pvLines.size();
-
-    // UX-01: show/hide the placeholder as the row count crosses zero. This
-    // reacts to whatever cleared pvLinesIn back to empty (New Game/undo via
-    // STATE-01, or simply no analysis run yet) without duplicating that
-    // clearing logic here.
-    overlay_.setEmpty(newCount == 0);
-
-    // Only remove/add row widgets when the PV *count* changes (RT-03): row
-    // widgets — and the Gtk::EventControllerMotion attached to each — must
-    // stay alive across a content-only refresh, or an in-progress hover gets
-    // torn down (synthetic `leave`) and the replacement widget under a
-    // stationary pointer never receives a fresh `enter`.
-
-    // Shrink: drop rows from the tail.
-    //
-    // UI-07: remove the GtkListBoxRow, not the Box inside it. Gtk::ListBox
-    // wraps a non-row child in an implicitly-created GtkListBoxRow on
-    // append(), so the Box is the list box's *grandchild*; passing it to
-    // remove() makes GTK 4 log "Tried to remove non-child" and do nothing.
-    // That left one orphaned row widget on screen per clear — the reported
-    // "PV panel accumulates a stale row per analysed position" — while
-    // rows_.size() happily went to zero and every model-layer assertion
-    // stayed green. `listRow` is now created explicitly (below) so this
-    // removal targets a real child of listBox_.
-    while (rows_.size() > newCount) {
-        listBox_.remove(*rows_.back().listRow);
-        rows_.pop_back();
-    }
-
-    // Grow: append new rows (with their motion controller) for the tail.
-    while (rows_.size() < newCount) {
-        const size_t i = rows_.size();
-
-        auto *row = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::HORIZONTAL, 8);
-
-        auto *idxLabel = Gtk::make_managed<Gtk::Label>();
-        idxLabel->add_css_class("pv-index");
-        row->append(*idxLabel);
-
-        auto *scoreLabel = Gtk::make_managed<Gtk::Label>();
-        scoreLabel->add_css_class("pv-score");
-        row->append(*scoreLabel);
-
-        auto *depthLabel = Gtk::make_managed<Gtk::Label>();
-        depthLabel->add_css_class("pv-score");
-        row->append(*depthLabel);
-
-        auto *movesLabel = Gtk::make_managed<Gtk::Label>();
-        movesLabel->add_css_class("pv-moves");
-        movesLabel->set_ellipsize(Pango::EllipsizeMode::END);
-        movesLabel->set_hexpand(true);
-        movesLabel->set_halign(Gtk::Align::START);
-        row->append(*movesLabel);
-
-        // UI-07: wrap explicitly instead of relying on Gtk::ListBox's implicit
-        // wrapping, so the shrink path above has a real child to remove.
-        auto *listRow = Gtk::make_managed<Gtk::ListBoxRow>();
-        listRow->set_child(*row);
-        listBox_.append(*listRow);
-
-        // Hover → emit PV preview signal. Looks up the row's *current* moves
-        // by index at hover time (rather than capturing them by value here)
-        // so a later content-only refresh of this same row can't leave a
-        // stale PV attached to an in-progress hover.
-        auto motion = Gtk::EventControllerMotion::create();
-        motion->signal_enter().connect(
-            [this, i](double, double) {
-                if (i < rows_.size())
-                    signal_pv_hovered.emit(rows_[i].moves);
-            });
-        row->add_controller(motion);
-
-        rows_.push_back({listRow, row, idxLabel, scoreLabel, depthLabel, movesLabel, {}});
-    }
-
-    // Update content in place for every row (existing rows are reused as-is;
-    // newly appended rows get their initial content here too).
-    for (size_t i = 0; i < newCount; ++i) {
-        const auto &pv = pvLines[i];
-        auto &rw = rows_[i];
-
-        int displayPvIndex = pv.pvIndex > 0 ? pv.pvIndex : static_cast<int>(i + 1);
-        rw.idxLabel->set_text(i18n::format(i18n::tr("PV #%d"), displayPvIndex));
-        rw.scoreLabel->set_text(evalText(pv));
-
-        std::string depthText = "d" + std::to_string(pv.depth);
-        if (pv.selDepth > 0) depthText += "/" + std::to_string(pv.selDepth);
-        rw.depthLabel->set_text(depthText);
-
-        std::string movesStr;
-        for (size_t j = 0; j < pv.moves.size() && j < 12; ++j) {
-            if (j > 0) movesStr += " → ";
-            movesStr += coordStr(pv.moves[j], boardSize);
+    unsigned pos = 0;
+    for (size_t i = 0; i < lines.size(); ++i) {
+        const auto &pv = lines[i];
+        if (pv.moves.empty()) continue;
+        const int id = pv.pvIndex > 0 ? pv.pvIndex : int(i + 1);
+        // Engine slots are ordered but may have holes during a round.
+        while (pos < store_->get_n_items() && store_->get_item(pos)->line.pvIndex < id)
+            store_->remove(pos);
+        auto slot = pos < store_->get_n_items() ? store_->get_item(pos) : nullptr;
+        const bool insert = !slot || slot->line.pvIndex != id;
+        if (insert) slot = Glib::make_refptr_for_instance<Slot>(new Slot);
+        auto shared = analysis_display::rankLabel(ranks.at(pv.moves.front()), true);
+        const auto &old = slot->line;
+        if (!insert && old.moves == pv.moves && old.depth == pv.depth &&
+            old.selDepth == pv.selDepth && old.nodes == pv.nodes && old.score == pv.score &&
+            old.evalText == pv.evalText && old.mateStep == pv.mateStep &&
+            slot->size == size && slot->first == first && slot->shared == shared) {
+            ++pos;
+            continue;
         }
-        if (pv.moves.size() > 12) movesStr += " …";
-        rw.movesLabel->set_text(movesStr);
-
-        rw.moves = pv.moves;
+        slot->line = pv;
+        slot->line.pvIndex = id;
+        slot->size = size;
+        slot->first = first;
+        slot->shared = std::move(shared);
+        if (insert) store_->insert(pos, slot);
+        else slot->changed.emit();
+        ++pos;
     }
+    if (pos < store_->get_n_items()) store_->splice(pos, store_->get_n_items() - pos, {});
 }

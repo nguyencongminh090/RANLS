@@ -23,17 +23,23 @@ Prefix legend: `UIR` analysis workspace redesign · `RT` realtime pipeline · `S
 
 ## Active
 
-- **UIR-01.** Unify GTK and Cairo theme roles. [Model: Sonnet 5] [Owner: Codex] — [detail](docs/todo/UIR-01-theme.md) · [instruction](docs/instruction/UIR-01-theme.md)
+- ✅ **UIR-01.** Unify GTK and Cairo theme roles. [Model: Sonnet 5] [Owner: Codex] — [detail](docs/todo/UIR-01-theme.md) · [instruction](docs/instruction/UIR-01-theme.md)
+- ✅ **UI-29.** Remove fade-in/fade-out of the analysis marks on the board. [Model: Sonnet 5.5] — [detail](docs/todo/UI-29-remove-board-fade.md)
+- ✅ **NAME-03.** Use the ranls-minimal logo as the application icon — [detail](docs/todo/NAME-03-app-icon.md)
+- ✅ **NAME-02.** README title and RANLS logo files — [detail](docs/todo/NAME-02-readme-branding.md)
+- ✅ **UI-30.** Visual tree without move text, with curved edges. [Model: Sonnet 5.6] — [detail](docs/todo/UI-30-tree-nodes.md)
+- ✅ **UI-32.** Modern current-line move table. [Model: Sonnet 5.6] — [detail](docs/todo/UI-32-move-table.md)
+
+- 🚧 **RT-05.** Restore sustained live frame pacing. [Model: Opus 5] — [detail](docs/todo/RT-05-live-frame-pacing.md)
 
 ## Backlog
 
-- **UIR-02.** Coordinate motion and reduced motion. [Model: Sonnet 5] — [detail](docs/todo/UIR-02-motion.md) · [instruction](docs/instruction/UIR-02-motion.md)
-- **UIR-03.** Adapt the workspace and remember layout. [Model: Opus 5] — [detail](docs/todo/UIR-03-shell.md) · [instruction](docs/instruction/UIR-03-shell.md)
-- **UIR-04.** Present engine states and live candidate lines. [Model: Opus 5] — [detail](docs/todo/UIR-04-analysis.md) · [instruction](docs/instruction/UIR-04-analysis.md)
-- **UIR-05.** Keep the selected branch visible across views. [Model: Sonnet 5] — [detail](docs/todo/UIR-05-tree.md) · [instruction](docs/instruction/UIR-05-tree.md)
-- **UIR-06.** Integrate log drawers, console and notices. [Model: Sonnet 5] — [detail](docs/todo/UIR-06-logs.md) · [instruction](docs/instruction/UIR-06-logs.md)
-- **UIR-07.** Refresh settings, palette and dialogs. [Model: Sonnet 5] — [detail](docs/todo/UIR-07-dialogs.md) · [instruction](docs/instruction/UIR-07-dialogs.md)
-- **UIR-08.** Verify accessibility and live frame pacing. [Model: Opus 5] — [detail](docs/todo/UIR-08-verification.md) · [instruction](docs/instruction/UIR-08-verification.md)
+- **UX-11.** Check stale board tooltips during live search. [Model: Sonnet 5] — [detail](docs/todo/UX-11-live-board-tooltip.md)
+
+- ✅ **PORT-04.** Verify strict C++20 Windows math constants in Cairo widgets. [Model: Sonnet 5] — [detail](docs/todo/PORT-04-strict-mingw-math.md)
+
+- **PORT-05.** Fix Windows test-target compile failures (`windows.h` macro clashes). [Model: Sonnet 5] — [detail](docs/todo/PORT-05-windows-test-target-macro-clashes.md)
+
 
 - 🔲 **PROTO-08.** `.ptc` v2: basic functions for extension authors (pure functions, narrow arithmetic, board sinks; design gate — `features/protocol-extension-v2/` Q10–Q18 OPEN). [Model: Opus] — [detail](docs/todo/PROTO-08-ptc-v2-basic-functions.md)
 
@@ -195,8 +201,18 @@ Sprint 27:
 - ✅ **UX-09.** Settings Apply is disabled on every tab while the engine path is invalid (blocks Language/Theme; design resolved 2026-11-12: option (a)). [Model: Sonnet] — [detail](docs/todo/UX-09-apply-disabled-when-engine-path-invalid.md) · [instruction](docs/instruction/UX-09-apply-disabled-when-engine-path-invalid.md)
 - ✅ **UI-23.** Typography and layout polish: CSS type roles, tabular numerals, wrapping engine stats, Pango graph labels, BoardView min size (fixes a GtkPaned measure warning). Added 2026-11-11 on user request. [Model: Opus] — [detail](docs/todo/UI-23-typography-and-layout-polish.md) · [instruction](docs/instruction/UI-23-typography-and-layout-polish.md)
 - ✅ **UI-24.** Engine Log gutter clipped the "MESSAGE" tag: size request included CSS padding/border; now `set_content_width`. Pulled in 2026-11-12 on user request. [Model: Opus] — [detail](docs/todo/UI-24-engine-log-gutter-tag-clipped.md)
+- ✅ **UI-26.** Plain outlined PV labels on the board (no dark plates) and a cleaner board style. [Model: Opus 5.5] — [detail](docs/todo/UI-26-board-visuals.md)
 - ✅ **PROTO-09.** Stable realtime winrate on the board in every Rapfi message mode: one PV-round model for INFO+MESSAGE (no PV-list collapse), MCTS ucilike/normal fields, round-based tag cleanup, eased board overlay. Pulled in 2026-11-12 on user request. [Model: Opus] — [detail](docs/todo/PROTO-09-stable-realtime-winrate.md)
 
 Sprint 28:
 
 - ✅ **UX-10.** Design the analysis workspace for a new game and live analysis. [Model: Sonnet 5] — [detail](docs/todo/UX-10-analysis-workspace-design.md) · [instruction](docs/instruction/UX-10-analysis-workspace-design.md) (PR #72)
+- ✅ **UIR-02.** Coordinate motion and reduced motion. [Model: Sonnet 5] [Owner: Codex] — [detail](docs/todo/UIR-02-motion.md) · [instruction](docs/instruction/UIR-02-motion.md) (PR #75)
+- ✅ **UIR-03.** Adapt the workspace and remember layout. [Model: Opus 5] [Owner: Codex] — [detail](docs/todo/UIR-03-shell.md) · [instruction](docs/instruction/UIR-03-shell.md) (PR #76)
+- ✅ **UIR-04.** Present engine states and live candidate lines. [Model: Opus 5] [Owner: Codex] — [detail](docs/todo/UIR-04-analysis.md) · [instruction](docs/instruction/UIR-04-analysis.md) (PR #77)
+- ✅ **UIR-05.** Keep the selected branch visible across views. [Model: Sonnet 5] [Owner: Codex] — [detail](docs/todo/UIR-05-tree.md) · [instruction](docs/instruction/UIR-05-tree.md) (PR #78)
+- ✅ **UIR-06.** Integrate log drawers, console and notices. [Model: Sonnet 5] [Owner: Codex] — [detail](docs/todo/UIR-06-logs.md) · [instruction](docs/instruction/UIR-06-logs.md) (PR #79)
+- ✅ **UIR-07.** Refresh settings, palette and dialogs. [Model: Sonnet 5] [Owner: Codex] — [detail](docs/todo/UIR-07-dialogs.md) · [instruction](docs/instruction/UIR-07-dialogs.md) (PR #80)
+- ✅ **UIR-08.** Verify accessibility and live frame pacing. [Model: Opus 5] [Owner: Codex] — [detail](docs/todo/UIR-08-verification.md) · [instruction](docs/instruction/UIR-08-verification.md) (PR #81)
+- ✅ **UI-27.** The board keyboard cursor stays hidden until an arrow key is used. [Model: Opus 5.5] — [detail](docs/todo/UI-27-idle-cursor.md)
+- ✅ **UI-28.** Remove "A · B · C" separator chains from UI text. [Model: Sonnet 5.5] — [detail](docs/todo/UI-28-separator-chains.md) (PR #84)

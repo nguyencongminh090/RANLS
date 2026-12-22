@@ -1,4 +1,5 @@
 #include "bottom_panel.h"
+#include "theme.h"
 
 #include "command/command_completer.h"
 #include "i18n/i18n.h"
@@ -66,6 +67,7 @@ BottomPanel::BottomPanel()
         engineLogView_.get_buffer()->end(), /*left_gravity=*/false);
 
     gutterArea_.add_css_class("engine-gutter");
+    gutterArea_.add_css_class("empty");  // UI-31: no divider beside an empty log
     gutterArea_.set_valign(Gtk::Align::FILL);
     gutterArea_.set_draw_func(sigc::mem_fun(*this, &BottomPanel::drawGutter));
 
@@ -164,6 +166,8 @@ BottomPanel::BottomPanel()
     ghostLabel_.set_can_target(false);   // never steal a click from the entry
     ghostLabel_.set_visible(false);
     commandOverlay_.set_child(commandEntry_);
+    // UI-31: on the overlay, not the entry, so the ghost text stays aligned.
+    commandOverlay_.set_margin(8);
     commandOverlay_.add_overlay(ghostLabel_);
 
     suggestionList_.set_selection_mode(Gtk::SelectionMode::SINGLE);
@@ -483,18 +487,6 @@ bool BottomPanel::handleSuggestionKey(unsigned int keyval)
     }
 }
 
-const char *BottomPanel::gutterColorForKind(LogTagKind tag)
-{
-    switch (tag) {
-        case LogTagKind::Send:        return "#6ab0f3";  // Blue
-        case LogTagKind::RecvMessage: return "#c678dd";  // Purple
-        case LogTagKind::RecvCoord:   return "#e5c07b";  // Yellow/Orange
-        case LogTagKind::RecvError:   return "#e06c75";  // Red
-        case LogTagKind::RecvOutput:
-        default:                      return "#8cc265";  // Green
-    }
-}
-
 void BottomPanel::drawGutter(const Cairo::RefPtr<Cairo::Context> &cr, int width, int height)
 {
     // Paint the tags in the exact font (family + size) the Engine Log's
@@ -520,6 +512,12 @@ void BottomPanel::drawGutter(const Cairo::RefPtr<Cairo::Context> &cr, int width,
     const auto &lines = engineLogModel_.lines();
     if (lines.empty())
         return;
+
+    const auto send = theme::color(gutterArea_, "ranls_accent");
+    const auto message = theme::color(gutterArea_, "ranls_message");
+    const auto coord = theme::color(gutterArea_, "ranls_warning");
+    const auto error = theme::color(gutterArea_, "ranls_error");
+    const auto output = theme::color(gutterArea_, "ranls_ready");
 
     auto  vadj      = scrolledEngineLog_.get_vadjustment();
     double scrollY  = vadj ? vadj->get_value() : 0.0;
@@ -548,9 +546,13 @@ void BottomPanel::drawGutter(const Cairo::RefPtr<Cairo::Context> &cr, int width,
         auto        layout = gutterArea_.create_pango_layout(line.prefix);
         layout->set_font_description(fontDesc);
 
-        Gdk::RGBA rgba;
-        rgba.set(gutterColorForKind(line.tag));
-        cr->set_source_rgb(rgba.get_red(), rgba.get_green(), rgba.get_blue());
+        switch (line.tag) {
+            case LogTagKind::Send:        theme::source(cr, send); break;
+            case LogTagKind::RecvMessage: theme::source(cr, message); break;
+            case LogTagKind::RecvCoord:   theme::source(cr, coord); break;
+            case LogTagKind::RecvError:   theme::source(cr, error); break;
+            case LogTagKind::RecvOutput:  theme::source(cr, output); break;
+        }
         cr->move_to(6.0, y);
         layout->show_in_cairo_context(cr);
     }
@@ -685,32 +687,31 @@ bool BottomPanel::flushPending()
 
     // Route every queued line through the bounded model first so it is the
     // single source of truth for how many lines are dropped.
-    std::size_t totalDropped = 0;
-    for (const auto &line : toApply)
-        totalDropped += engineLogModel_.push(line);
+    const auto previousErrors = retainedErrors();
+    const auto previousSize = engineLogModel_.size();
+    for (auto &line : toApply)
+        engineLogModel_.push(std::move(line));
+
+    // Only insert survivors, even when one burst exceeds the cap. Separate
+    // logical rows by index so a blank first payload still gets a gutter row.
+    const auto &lines = engineLogModel_.lines();
+    const auto kept = lines.size() - std::min(lines.size(), toApply.size());
+    std::string payload;
+    for (auto i = kept; i < lines.size(); ++i) {
+        if (i) payload += '\n';
+        payload += logLineClipboardText(lines[i]);
+    }
 
     auto buf = engineLogView_.get_buffer();
     buf->begin_user_action();
-
-    for (const auto &line : toApply) {
-        if (buf->get_char_count() > 0)
-            buf->insert(buf->end(), "\n");
-        // Payload only — the SEND/MESSAGE/… tag is painted in the gutter
-        // (drawGutter), never inserted here, so copying selected rows yields
-        // the raw engine text with no prefixes (UI-05).
-        buf->insert(buf->end(), logLineClipboardText(line));
-    }
-
-    // Trim the buffer to match the model's cap: drop exactly as many lines
-    // from the front as the model dropped, so the two never disagree.
-    if (totalDropped > 0) {
-        auto cut = buf->begin();
-        for (std::size_t i = 0; i < totalDropped && cut != buf->end(); ++i)
-            cut.forward_line();
+    if (kept < previousSize) {
+        auto cut = kept ? buf->get_iter_at_line(previousSize - kept) : buf->end();
         buf->erase(buf->begin(), cut);
     }
-
+    buf->insert(buf->end(), payload);
     buf->end_user_action();
+    gutterArea_.remove_css_class("empty");
+    if (previousErrors != retainedErrors()) signal_errors_changed.emit();
 
     if (wantStick) {
         scrollEngineLogToBottom();  // clears programmaticScroll_ on its idle
@@ -787,11 +788,14 @@ void BottomPanel::retranslate()
 void BottomPanel::clearEngineLog()
 {
     pendingAppend_.clear();
+    const bool hadErrors = retainedErrors() != 0;
     engineLogModel_.clear();
+    if (hadErrors) signal_errors_changed.emit();
     engineLogView_.get_buffer()->set_text("");
     // UI-10: an empty log is trivially "at the bottom" — resume stickiness so
     // the next analysis run follows its output from the first line.
     stickToBottom_      = true;
     programmaticScroll_ = false;
+    gutterArea_.add_css_class("empty");
     gutterArea_.queue_draw();
 }

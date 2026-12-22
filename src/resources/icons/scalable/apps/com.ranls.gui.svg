@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>RANLS</title>
+  <desc>App icon: the ranls-minimal-dark mark on a navy tile, readable on light and dark taskbars.</desc>
+  <rect x="2" y="2" width="124" height="124" rx="28" fill="#101927"/>
+  <g transform="translate(64 64) scale(.82) translate(-62 -64.75)">
+    <path d="M26 106V18H70a24 24 0 0 1 0 48H57l40 40" fill="none" stroke="#edf3fa" stroke-width="11" stroke-linejoin="round"/>
+    <circle cx="26" cy="106" r="10" fill="#edf3fa"/>
+    <circle cx="57" cy="66" r="10" fill="#edf3fa"/>
+    <circle cx="97" cy="106" r="11" fill="#549aff"/>
+  </g>
+</svg>

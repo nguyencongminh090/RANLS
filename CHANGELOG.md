@@ -11,7 +11,47 @@ internal tracking files for traceability.
 
 ## [Unreleased]
 
-_Nothing yet._
+### Added
+
+- RANLS has its own icon in the window, the About dialog, the Linux launcher
+  and the Windows executable (NAME-03).
+- See move and engine error counts with the logs folded. Successful game loads and saves now show brief confirmations. Extension messages appear briefly and stay in the Engine Log (UIR-06).
+- Explore board cells and win-rate samples with the arrow keys. Press Enter
+  to play or jump to the inspected move. Keyboard focus has its own outline
+  and screen readers can identify the current cell or sample (UIR-08).
+- Tab to Nodes, NPS and Time in the engine strip to read or copy their exact
+  values (UIR-08).
+
+- Distinguish starting the engine from analyzing a position. Retry failed
+  launches from the engine strip. Match candidate ranks to board tags and
+  inspect full lines and reported node counts with the pointer or keyboard.
+  The graph identifies each side's perspective (UIR-04).
+
+- Hide and restore analysis or either log from View or Ctrl+K. The workspace
+  remembers window size, split positions and panel choices. Short windows
+  switch between Analysis and Tree and keep the logs within reach (UIR-03).
+
+- View → Reduce motion turns off board, graph and notice animations immediately.
+  The app remembers the choice and also follows the desktop animation setting (UIR-02).
+
+### Changed
+
+- Analysis marks on the board appear and disappear at once, without fading (UI-29).
+- Status, log tabs and branch labels no longer chain details with dots. The board caption shows each detail on its own, on up to two lines (UI-28).
+- The square keyboard cursor on the board appears only after you press an arrow key, and goes away when you use the mouse (UI-27).
+- Board labels are plain outlined text again, without dark boxes. Stones, grid, marks and PV previews have a cleaner look, and the analysis glow no longer tints stones (UI-26).
+
+- Settings explains when Apply restarts the engine or keeps a previous
+  path. Ctrl+K keeps the selected result in view on short displays. Board
+  Size now includes Cancel, and About wraps long translated text (UIR-07).
+
+- The variation tree labels each move and marks forks. Both views bring
+  the selected move into view when you switch pages or navigate. Use the
+  arrow keys in Visual to explore a branch and Enter to select it (UIR-05).
+
+- The board coordinates, win-rate graph, variation tree and engine log now share
+  the workspace's light and dark colors. Analyze has a chart icon to distinguish
+  it from starting the engine (UIR-01).
 
 ## [0.12.0] - 2026-11-12
 

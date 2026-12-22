@@ -41,6 +41,8 @@ public:
 
     /// Clear only the engine log (gutter + content), keeping move log intact.
     void clearEngineLog();
+    std::size_t retainedErrors() const { return engineLogModel_.errors(); }
+    sigc::signal<void()> signal_errors_changed;
 
     /// I18N-02: re-apply tab titles / placeholder after a language change.
     void retranslate();
@@ -64,6 +66,7 @@ public:
     void setCommandUsageProvider(std::function<std::string(const std::string &)> provider);
 
 private:
+    friend struct RanlsUir06Probe;
     friend struct ::RanlsCons01Probe;
     friend struct ::RanlsCons02Probe;
 
@@ -107,11 +110,6 @@ private:
     bool suppressSuggest_ = false;  ///< re-entrancy guard around programmatic set_text
 
     void appendLogLine(const Glib::ustring &prefix, const Glib::ustring &text, LogTagKind tag);
-
-    /// CSS-independent color for a tag kind, used to paint the gutter labels.
-    /// Mirrors the historical SEND/RECV color scheme (see RT-02 scope note:
-    /// the scheme itself must not change).
-    static const char *gutterColorForKind(LogTagKind tag);
 
     /// Draw callback for `gutterArea_`: paints each visible buffer line's
     /// direction tag at that line's current y-position. Positions come from

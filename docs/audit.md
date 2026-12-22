@@ -36,3 +36,12 @@ row here. Never edit/reorder/delete an existing row — a wrong past entry gets 
 | 2026-11-12 | UX-09 design call: option (a) — Settings Apply always enabled; with an invalid engine path it applies everything else and keeps the previously saved path (tooltip explains); launch guards and file format unchanged | [docs/audit/2026-11-log.md](audit/2026-11-log.md) |
 | 2026-11-12 | Promoted at Sprint 27 close: PR #66 board padding/style + session-only collapsible analysis/log panels (no CODE; visibility not persisted to avoid a schema change) | [docs/audit/2026-11-log.md](audit/2026-11-log.md) |
 | 2026-12-13 | Analysis workspace defaults approved, UIR-01 through UIR-08 planned. | [detail](audit/2026-12-13-ui-redesign.md) |
+| 2026-12-13 | UIR-01 shared GTK and Cairo colors, symbolic Analyze icon and theme verification at 1× and 2×. | [detail](audit/2026-12-13-uir01-theme.md) |
+| 2026-12-18 | UIR-02 keeps frame-clock ownership in each view and stores Reduce motion separately from game settings. | [detail](audit/2026-12-18-uir02-motion.md) |
+| 2026-12-18 | UIR-03 stores explicit workspace choices separately from temporary responsive changes. | [detail](audit/2026-12-18-uir03-shell.md) |
+| 2026-12-19 | UIR-04 separates process controls from search and keeps candidate identity by slot. | [detail](audit/2026-12-19-uir04-analysis.md) |
+| 2026-12-19 | UIR-05 keeps the keyboard cursor local to Visual and follows the game's selected path in both views. | [detail](audit/2026-12-19-uir05-tree.md) |
+| 2026-12-19 | UIR-06 counts retained errors and separates transient confirmations from engine failures. | [detail](audit/2026-12-19-uir06-logs.md) |
+| 2026-12-19 | UIR-07 keeps the effect of Apply visible across Settings tabs and preserves palette search focus. | [detail](audit/2026-12-19-uir07-dialogs.md) |
+| 2026-12-19 | UIR-08 keyboard navigation, contrast and accessibility review | [detail](audit/2026-12-19-uir08-accessibility.md) |
+| 2026-12-20 | UI-26 restyles every board layer, moves the heat glow under the stones and caches stone sprites. | [detail](audit/2026-12-20-ui26-board-visuals.md) |

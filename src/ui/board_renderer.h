@@ -1,5 +1,7 @@
 #pragma once
 
+#include "analysis_display.h"
+#include <array>
 #include <string>
 #include <vector>
 
@@ -12,6 +14,9 @@
 class BoardRenderer {
 public:
     explicit BoardRenderer(const BoardViewModel &viewModel);
+
+    void setCandidates(const std::vector<PVLine> &lines) { ranks_ = analysis_display::ranks(lines); }
+    std::string rankDetail(Coord c) const;
 
     /// Draw the full board into the given Cairo context.
     /// @param cr      Cairo context.
@@ -49,6 +54,13 @@ public:
         coordB_ = b;
     }
 
+    void setCoordinateAccent(double r, double g, double b)
+    {
+        hotR_ = r;
+        hotG_ = g;
+        hotB_ = b;
+    }
+
     /// UI-23: font family for the coordinate labels. BoardView passes the
     /// widget's own (desktop UI) family so the margin labels match the rest
     /// of the interface instead of fontconfig's generic "sans-serif".
@@ -65,9 +77,42 @@ public:
         animatedOverlay_ = marks;
     }
 
+    /// Device pixels per logical pixel, so cached images stay sharp on HiDPI.
+    void setScaleFactor(int scale) { scale_ = scale > 0 ? scale : 1; }
+
+    /// RT-05: how many times the static background has been painted.
+    int backgroundRenders() const { return backgroundRenders_; }
+    /// RT-05: how many heat-glow images have been painted.
+    int glowRenders() const { return glowRenders_; }
+    /// RT-05: how many stone bodies have been shaded live, gradient and all.
+    int stoneBodyPaints() const { return stoneBodyPaints_; }
+
+    void setEmphasis(Coord best, double strength)
+    {
+        best_ = best;
+        emphasis_ = strength;
+    }
+
 private:
+    analysis_display::Ranks ranks_;
+    Coord best_;
+    double emphasis_ = 0;
+
     // ── Layer methods (called in order) ─────────────────────────────────────
     void drawGrid(const Cairo::RefPtr<Cairo::Context> &cr);
+    /// RT-05: shadow, wood, grid lines and star points. Nothing here may depend
+    /// on per-frame state: drawGrid() caches the result.
+    void paintBackground(const Cairo::RefPtr<Cairo::Context> &cr);
+    void paintCoordinates(const Cairo::RefPtr<Cairo::Context> &cr);
+    /// Everything paintBackground() reads; a change repaints the cache.
+    struct BackgroundKey {
+        double cellSize = 0, marginLeft = 0, marginTop = 0;
+        int boardPx = 0, boardSize = 0, scale = 0;
+        bool operator==(const BackgroundKey &) const = default;
+    };
+    Cairo::RefPtr<Cairo::ImageSurface> background_;
+    BackgroundKey backgroundKey_;
+    int backgroundRenders_ = 0;
     /// UX-08: faint row/column line through the hovered EMPTY cell, drawn
     /// above the grid and below stones/marks so nothing is hidden.
     void drawCrosshair(const Cairo::RefPtr<Cairo::Context> &cr);
@@ -78,6 +123,7 @@ private:
     /// PROTO-06: one single-winner-per-cell live search overlay layer
     /// (replaces the old drawCandidateMoves). Walks vm_.searchOverlay, already
     /// resolved by BoardViewModel to one mark per cell.
+    void drawSearchGlow(const Cairo::RefPtr<Cairo::Context> &cr);
     void drawSearchOverlay(const Cairo::RefPtr<Cairo::Context> &cr);
     void drawPVHighlight(const Cairo::RefPtr<Cairo::Context> &cr);
     void drawHover(const Cairo::RefPtr<Cairo::Context> &cr);
@@ -89,6 +135,35 @@ private:
     /// UX-07: true if the engine overlay carries a mark on `c` (database mark
     /// then shrinks to a corner badge). Linear scan; no allocation.
     bool hasEngineMark(Coord c) const;
+
+    // ── Shared painters (UI-26) ─────────────────────────────────────────────
+    struct Ink { double r, g, b, a = 1.0; };
+    /// Bold text centred on (cx, cy) by its ink box, shrunk to `maxWidth`.
+    /// `outline` > 0 adds a thin dark contour of that alpha for light text on wood.
+    void drawText(const Cairo::RefPtr<Cairo::Context> &cr, const std::string &text,
+                  double cx, double cy, double size, double maxWidth,
+                  const Ink &ink, double outline = 0.0);
+    /// Shaded stone, painted live. Used for the cached images and the hover stone.
+    void drawStoneBody(const Cairo::RefPtr<Cairo::Context> &cr, Stone stone,
+                       double cx, double cy, double alpha);
+
+    /// Re-render the cached stone images when the cell size or scale changed.
+    void updateStoneSprites();
+    Cairo::RefPtr<Cairo::ImageSurface> blackSprite_, whiteSprite_;
+    Cairo::RefPtr<Cairo::ImageSurface> blackGhost_, whiteGhost_;   ///< PV preview stones
+    double spriteCell_  = 0.0;
+    int    spriteScale_ = 0;
+    int    spriteHalf_  = 0;   ///< sprite side is 2 * half + 1 logical pixels
+    int    scale_       = 1;
+    int    stoneBodyPaints_ = 0;
+
+    /// RT-05: heat-glow images by strength 1..9, painted on first use and
+    /// dropped when the cell size or scale changes.
+    std::array<Cairo::RefPtr<Cairo::ImageSurface>, 9> glowSprites_;
+    double glowCell_    = 0.0;
+    int    glowScale_   = 0;
+    int    glowHalf_    = 0;   ///< sprite side is 2 * half + 1 logical pixels
+    int    glowRenders_ = 0;
 
     // ── Coordinate helpers ──────────────────────────────────────────────────
     /// Convert board coordinate (x, y) to pixel center.
@@ -103,6 +178,7 @@ private:
     // UX-06: coordinate-label colour, updated per-frame by BoardView from the
     // widget's themed foreground. Defaults to the old wood-tuned dark brown.
     double coordR_ = 0.20, coordG_ = 0.14, coordB_ = 0.08;
+    double hotR_ = 0.15, hotG_ = 0.50, hotB_ = 0.90;
     std::string labelFamily_ = "sans-serif";
 
     // Computed during draw():

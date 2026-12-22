@@ -17,6 +17,9 @@ act.engine-plays-white	act	Engine plays White	Máy chơi quân trắng	computer;
 act.engine-plays-off	act	Engine plays Off	Tắt máy đánh	disable computer;two players;manual	hai người;tự đánh	Action
 act.view-search-overlay	act	Search Overlay	Hiện lớp gợi ý nước	candidates;markers;engine marks;board overlay	gợi ý nước;đánh dấu;lớp phủ	Action
 act.view-search-winrate	act	Search Winrate Tags	Hiện tỉ lệ thắng	percent;win probability;tags;heatmap	xác suất thắng;phần trăm;nhãn	Action
+act.analysis-panel	act	Analysis Panel	Bảng phân tích	view;sidebar;toggle	xem;bảng	Action
+act.move-log	act	Move Log	Nhật ký nước đi	view;history;toggle	xem;lịch sử	Action
+act.engine-log	act	Engine Log	Nhật ký engine	view;console;toggle	xem;lệnh	Action
 act.nav-first	act	First Move	Về nước đầu	start;beginning;rewind;home	đầu ván;quay về đầu	Action
 act.nav-undo	act	Undo	Hoàn tác	back;previous move;take back	lùi;quay lại;đi lại	Action
 act.nav-redo	act	Redo	Làm lại	forward;next move;replay	tiến;nước kế	Action

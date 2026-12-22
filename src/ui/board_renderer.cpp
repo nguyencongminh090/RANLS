@@ -3,10 +3,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 // ── Board colors ─────────────────────────────────────────────────────────────
 static constexpr double kBoardR = 0.87, kBoardG = 0.72, kBoardB = 0.53; // Wood
-static constexpr double kGridR  = 0.20, kGridG  = 0.20, kGridB  = 0.18;
+static constexpr double kGridR  = 0.26, kGridG  = 0.18, kGridB  = 0.10; // Warm ink on wood
 // UX-06: the coordinate labels are drawn in the margin *outside* the wood
 // board (on the widget background), so their colour is not a fixed constant
 // any more -- BoardView feeds BoardRenderer the themed foreground colour via
@@ -14,12 +15,10 @@ static constexpr double kGridR  = 0.20, kGridG  = 0.20, kGridB  = 0.18;
 // earlier UX-03 fix assumed the labels sat on the wood; they never did.
 static constexpr double kLastR  = 0.85, kLastG  = 0.20, kLastB  = 0.20;
 // UX-08: hover crosshair + emphasised margin labels.
-static constexpr double kCrossR = 0.10, kCrossG = 0.25, kCrossB = 0.55, kCrossAlpha = 0.28;
-static constexpr double kLabelHotR = 0.15, kLabelHotG = 0.50, kLabelHotB = 0.90;
-static constexpr double kHoverAlpha  = 0.4;
-static constexpr double kGhostAlpha   = 0.35;
-static constexpr double kMarkerAlpha  = 0.7;
-static constexpr double kVariantR     = 0.90, kVariantG   = 0.65, kVariantB   = 0.15;
+static constexpr double kCrossR = 0.10, kCrossG = 0.25, kCrossB = 0.55, kCrossAlpha = 0.45;
+static constexpr double kHoverAlpha   = 0.50;
+static constexpr double kGhostAlpha   = 0.65;
+static constexpr double kVariantR     = 0.78, kVariantG   = 0.45, kVariantB   = 0.04;
 // UX-07: below this cell size (px) corner badges and branch counts are hidden
 // (22x22 boards have small cells; the badges would just be noise).
 static constexpr double kMinBadgeCell = 20.0;
@@ -67,6 +66,106 @@ BoardRenderer::Geometry BoardRenderer::computeGeometry(int width, int height) co
     g.marginLeft = (width  - g.boardPx) / 2.0;
     g.marginTop  = (height - g.boardPx) / 2.0;
     return g;
+}
+
+// ── Shared painters ─────────────────────────────────────────────────────────
+// UI-26: every text on the wood goes through here: bold, centred on its ink
+// box, shrunk to maxWidth. Light text on wood or glow passes an outline alpha:
+// a thin soft contour that follows the glyphs, never a filled plate.
+void BoardRenderer::drawText(const Cairo::RefPtr<Cairo::Context> &cr, const std::string &text,
+                             double cx, double cy, double size, double maxWidth,
+                             const Ink &ink, double outline)
+{
+    cr->select_font_face(labelFamily_, Cairo::ToyFontFace::Slant::NORMAL,
+                         Cairo::ToyFontFace::Weight::BOLD);
+    cr->set_font_size(size);
+    Cairo::TextExtents ext;
+    cr->get_text_extents(text, ext);
+    if (ext.width > maxWidth && ext.width > 0.0) {
+        size = std::max(6.0, size * maxWidth / ext.width);
+        cr->set_font_size(size);
+        cr->get_text_extents(text, ext);
+    }
+    // x/y_bearing: offset of the ink box from the origin (see UI-20).
+    const double tx = cx - ext.width / 2.0 - ext.x_bearing;
+    const double ty = cy - ext.height / 2.0 - ext.y_bearing;
+
+    if (outline > 0.0) {
+        cr->save();
+        cr->begin_new_path();
+        cr->move_to(tx, ty + size * 0.04);   // a touch lower: reads as a shadow
+        cr->text_path(text);
+        cr->set_line_join(Cairo::Context::LineJoin::ROUND);
+        cr->set_line_width(std::max(1.5, size * 0.17));
+        cr->set_source_rgba(0.10, 0.07, 0.04, outline);
+        cr->stroke();
+        cr->restore();
+    }
+    cr->set_source_rgba(ink.r, ink.g, ink.b, ink.a);
+    cr->move_to(tx, ty);
+    cr->show_text(text);
+    cr->begin_new_path();   // show_text leaves a current point
+}
+
+// One stone body for real, ghost and hover stones: lit from the top left.
+void BoardRenderer::drawStoneBody(const Cairo::RefPtr<Cairo::Context> &cr, Stone stone,
+                                  double cx, double cy, double alpha)
+{
+    ++stoneBodyPaints_;
+    const double r = stoneRadius();
+    const bool black = stone == Stone::Black;
+    auto g = Cairo::RadialGradient::create(cx - r * 0.35, cy - r * 0.40, r * 0.05,
+                                           cx - r * 0.15, cy - r * 0.15, r * 1.20);
+    if (black) {
+        g->add_color_stop_rgba(0.0, 0.36, 0.36, 0.38, alpha);
+        g->add_color_stop_rgba(0.5, 0.15, 0.15, 0.16, alpha);
+        g->add_color_stop_rgba(1.0, 0.05, 0.05, 0.06, alpha);
+    } else {
+        g->add_color_stop_rgba(0.0, 1.00, 1.00, 1.00, alpha);
+        g->add_color_stop_rgba(0.6, 0.95, 0.95, 0.94, alpha);
+        g->add_color_stop_rgba(1.0, 0.78, 0.77, 0.75, alpha);
+    }
+    cr->begin_new_path();
+    cr->arc(cx, cy, r, 0, 2 * std::numbers::pi);
+    cr->set_source(g);
+    cr->fill_preserve();
+    if (black) cr->set_source_rgba(0.0, 0.0, 0.0, 0.6 * alpha);
+    else       cr->set_source_rgba(0.42, 0.38, 0.33, 0.60 * alpha);
+    cr->set_line_width(1.0);
+    cr->stroke();
+}
+
+void BoardRenderer::updateStoneSprites()
+{
+    if (blackSprite_ && spriteCell_ == cellSize_ && spriteScale_ == scale_) return;
+    spriteCell_  = cellSize_;
+    spriteScale_ = scale_;
+    spriteHalf_  = static_cast<int>(std::ceil(cellSize_ * 0.56)) + 1;
+    const int side = 2 * spriteHalf_ + 1;
+    const double c = spriteHalf_ + 0.5;
+    for (Stone stone : {Stone::Black, Stone::White}) {
+        auto surf = Cairo::ImageSurface::create(Cairo::ImageSurface::Format::ARGB32,
+                                                side * scale_, side * scale_);
+        surf->set_device_scale(scale_);
+        auto cr = Cairo::Context::create(surf);
+        // Soft contact shadow, down and to the right of the light.
+        const double sx = c + cellSize_ * 0.02, sy = c + cellSize_ * 0.04;
+        auto g = Cairo::RadialGradient::create(sx, sy, stoneRadius() * 0.90,
+                                               sx, sy, stoneRadius() * 1.13);
+        g->add_color_stop_rgba(0.0, 0.12, 0.06, 0.0, 0.45);
+        g->add_color_stop_rgba(1.0, 0.12, 0.06, 0.0, 0.0);
+        cr->set_source(g);
+        cr->paint();
+        drawStoneBody(cr, stone, c, c, 1.0);
+        (stone == Stone::Black ? blackSprite_ : whiteSprite_) = surf;
+
+        // RT-05: the translucent stone of the PV preview, without a shadow.
+        auto ghost = Cairo::ImageSurface::create(Cairo::ImageSurface::Format::ARGB32,
+                                                 side * scale_, side * scale_);
+        ghost->set_device_scale(scale_);
+        drawStoneBody(Cairo::Context::create(ghost), stone, c, c, kGhostAlpha);
+        (stone == Stone::Black ? blackGhost_ : whiteGhost_) = ghost;
+    }
 }
 
 // ── Coordinate helpers ──────────────────────────────────────────────────────
@@ -117,6 +216,7 @@ void BoardRenderer::draw(const Cairo::RefPtr<Cairo::Context> &cr, int width, int
     };
     layer(&BoardRenderer::drawGrid);
     layer(&BoardRenderer::drawCrosshair);
+    layer(&BoardRenderer::drawSearchGlow);
     layer(&BoardRenderer::drawStones);
     layer(&BoardRenderer::drawLastMove);
     // UX-07 order: variant -> database -> engine overlay (incl. best ring) ->
@@ -135,49 +235,83 @@ void BoardRenderer::drawGrid(const Cairo::RefPtr<Cairo::Context> &cr)
 {
     int bs = vm_.boardSize;
 
+    // RT-05: painting the gradient and shadow live costs a few ms per frame, so
+    // copy a cached image. The origin is a whole pixel: same rasterisation.
+    constexpr int kPad = 16;   // room for the drop shadow around the board
+    const double ox = std::floor(marginLeft_) - kPad, oy = std::floor(marginTop_) - kPad;
+    const int side = boardPx_ + 2 * kPad + 1;
+    const BackgroundKey key{cellSize_, marginLeft_, marginTop_, boardPx_, bs, scale_};
+    if (!background_ || key != backgroundKey_) {
+        background_ = Cairo::ImageSurface::create(Cairo::ImageSurface::Format::ARGB32,
+                                                  side * scale_, side * scale_);
+        background_->set_device_scale(scale_);
+        auto cache = Cairo::Context::create(background_);
+        cache->translate(-ox, -oy);
+        paintBackground(cache);
+        backgroundKey_ = key;
+        ++backgroundRenders_;
+    }
+    cr->set_source(background_, ox, oy);
+    cr->rectangle(ox, oy, side, side);
+    cr->fill();
+
+    paintCoordinates(cr);
+}
+
+void BoardRenderer::paintBackground(const Cairo::RefPtr<Cairo::Context> &cr)
+{
+    int bs = vm_.boardSize;
+
     // Board background (wood color).
     // UI-22: soft drop shadow, rounded wood panel with a subtle vertical
     // gradient and a thin darker border. Purely cosmetic; geometry unchanged.
     const double radius = std::min(8.0, cellSize_ * 0.25);
     auto roundRect = [&](double x, double y, double w, double h) {
         cr->begin_new_path();
-        cr->arc(x + w - radius, y + radius,     radius, -M_PI / 2, 0);
-        cr->arc(x + w - radius, y + h - radius, radius, 0, M_PI / 2);
-        cr->arc(x + radius,     y + h - radius, radius, M_PI / 2, M_PI);
-        cr->arc(x + radius,     y + radius,     radius, M_PI, 3 * M_PI / 2);
+        cr->arc(x + w - radius, y + radius,     radius, -std::numbers::pi / 2, 0);
+        cr->arc(x + w - radius, y + h - radius, radius, 0, std::numbers::pi / 2);
+        cr->arc(x + radius,     y + h - radius, radius, std::numbers::pi / 2, std::numbers::pi);
+        cr->arc(x + radius,     y + radius,     radius, std::numbers::pi, 3 * std::numbers::pi / 2);
         cr->close_path();
     };
     const double bx = marginLeft_, by = marginTop_, bpx = boardPx_;
-    for (int i = 3; i >= 1; --i) {
-        roundRect(bx - i + 2, by - i + 4, bpx + 2 * i, bpx + 2 * i);
-        cr->set_source_rgba(0, 0, 0, 0.07);
+    for (int i = 6; i >= 1; --i) {
+        roundRect(bx - i + 1, by - i + 4, bpx + 2 * i - 2, bpx + 2 * i - 2);
+        cr->set_source_rgba(0, 0, 0, 0.045);
         cr->fill();
     }
     roundRect(bx, by, bpx, bpx);
-    auto grad = Cairo::LinearGradient::create(bx, by, bx, by + bpx);
-    grad->add_color_stop_rgb(0.0, kBoardR + 0.04, kBoardG + 0.04, kBoardB + 0.04);
-    grad->add_color_stop_rgb(1.0, kBoardR - 0.04, kBoardG - 0.04, kBoardB - 0.05);
+    auto grad = Cairo::LinearGradient::create(bx, by, bx + bpx * 0.35, by + bpx);
+    grad->add_color_stop_rgb(0.0, kBoardR + 0.03, kBoardG + 0.04, kBoardB + 0.04);
+    grad->add_color_stop_rgb(1.0, kBoardR - 0.03, kBoardG - 0.03, kBoardB - 0.04);
     cr->set_source(grad);
     cr->fill_preserve();
-    cr->set_source_rgba(0.35, 0.22, 0.08, 0.55);
+    cr->set_source_rgba(0.35, 0.22, 0.08, 0.70);
     cr->set_line_width(1.0);
     cr->stroke();
+    // Bevel: a light inner edge.
+    roundRect(bx + 1.0, by + 1.0, bpx - 2.0, bpx - 2.0);
+    cr->set_source_rgba(1.0, 0.94, 0.80, 0.45);
+    cr->stroke();
 
-    // Grid lines.
-    cr->set_source_rgb(kGridR, kGridG, kGridB);
+    // Grid lines, snapped to pixel centres so every 1px line is equally crisp.
+    auto snap = [](double v) { return std::floor(v) + 0.5; };
+    const double gx0 = snap(cellCenterX(0)), gx1 = snap(cellCenterX(bs - 1));
+    const double gy0 = snap(cellCenterY(0)), gy1 = snap(cellCenterY(bs - 1));
+    cr->set_source_rgba(kGridR, kGridG, kGridB, 0.80);
     cr->set_line_width(1.0);
-    for (int i = 0; i < bs; ++i) {
-        double cx = cellCenterX(i);
-        double cy = cellCenterY(i);
-
-        // Vertical line.
-        cr->move_to(cx, cellCenterY(0));
-        cr->line_to(cx, cellCenterY(bs - 1));
-
-        // Horizontal line.
-        cr->move_to(cellCenterX(0), cy);
-        cr->line_to(cellCenterX(bs - 1), cy);
+    for (int i = 1; i < bs - 1; ++i) {
+        const double x = snap(cellCenterX(i)), y = snap(cellCenterY(i));
+        cr->move_to(x, gy0);
+        cr->line_to(x, gy1);
+        cr->move_to(gx0, y);
+        cr->line_to(gx1, y);
     }
+    cr->stroke();
+    // The outer frame is heavier, as on a real board.
+    cr->set_source_rgb(kGridR, kGridG, kGridB);
+    cr->set_line_width(cellSize_ >= kMinBadgeCell ? 2.0 : 1.0);
+    cr->rectangle(gx0, gy0, gx1 - gx0, gy1 - gy0);
     cr->stroke();
 
     // Star points (tengen, corners, and edge midpoints), generalized from the
@@ -188,7 +322,7 @@ void BoardRenderer::drawGrid(const Cairo::RefPtr<Cairo::Context> &cr)
     // and center star points to stay distinct -- both are cleanly omitted
     // rather than drawing something misleading.
     if (bs % 2 == 1 && bs >= 9) {
-        double dotR = cellSize_ * 0.08;
+        double dotR = std::max(1.8, cellSize_ * 0.075);
         int offset = 3;
         int center = bs / 2;
         int far    = bs - 1 - offset;
@@ -199,16 +333,18 @@ void BoardRenderer::drawGrid(const Cairo::RefPtr<Cairo::Context> &cr)
         };
         cr->set_source_rgb(kGridR, kGridG, kGridB);
         for (auto &s : stars) {
-            cr->arc(cellCenterX(s[0]), cellCenterY(s[1]), dotR, 0, 2 * M_PI);
+            cr->arc(cellCenterX(s[0]), cellCenterY(s[1]), dotR, 0, 2 * std::numbers::pi);
             cr->fill();
         }
     }
+}
+
+void BoardRenderer::paintCoordinates(const Cairo::RefPtr<Cairo::Context> &cr)
+{
+    const int bs = vm_.boardSize;
 
     // Coordinate labels.
     if (vm_.viewConfig.showCoordinates) {
-        cr->set_source_rgb(coordR_, coordG_, coordB_);
-        cr->select_font_face(labelFamily_, Cairo::ToyFontFace::Slant::NORMAL,
-                             Cairo::ToyFontFace::Weight::NORMAL);
         // UX-04 (confirmed defect): with only a floor and no ceiling, this
         // scaled unboundedly with cellSize_ -- on a 5x5 board (large cells)
         // it grew past the fixed kCoordMargin reserve and the labels were
@@ -223,11 +359,11 @@ void BoardRenderer::drawGrid(const Cairo::RefPtr<Cairo::Context> &cr)
         const bool hot  = hov.isValid(bs) && !vm_.isOccupied(hov);
         auto setLabelStyle = [&](bool emphasised) {
             if (emphasised) {
-                cr->set_source_rgb(kLabelHotR, kLabelHotG, kLabelHotB);
+                cr->set_source_rgb(hotR_, hotG_, hotB_);
                 cr->select_font_face(labelFamily_, Cairo::ToyFontFace::Slant::NORMAL,
                                      Cairo::ToyFontFace::Weight::BOLD);
             } else {
-                cr->set_source_rgb(coordR_, coordG_, coordB_);
+                cr->set_source_rgba(coordR_, coordG_, coordB_, 0.78);
                 cr->select_font_face(labelFamily_, Cairo::ToyFontFace::Slant::NORMAL,
                                      Cairo::ToyFontFace::Weight::NORMAL);
             }
@@ -240,14 +376,14 @@ void BoardRenderer::drawGrid(const Cairo::RefPtr<Cairo::Context> &cr)
             std::string label(1, col);
             setLabelStyle(hot && hov.x == i);
             cr->get_text_extents(label, ext);
-            cr->move_to(cellCenterX(i) - ext.width / 2.0, marginTop_ - kLabelGap);
+            cr->move_to(cellCenterX(i) - ext.width / 2.0 - ext.x_bearing, marginTop_ - kLabelGap);
             cr->show_text(label);
 
             // Row labels (15..1 top to bottom) at left.
             std::string row = std::to_string(bs - i);
             setLabelStyle(hot && hov.y == i);
             cr->get_text_extents(row, ext);
-            cr->move_to(marginLeft_ - ext.width - kLabelGap, cellCenterY(i) + ext.height / 2.0);
+            cr->move_to(marginLeft_ - ext.x_advance - kLabelGap, cellCenterY(i) + ext.height / 2.0);
             cr->show_text(row);
         }
     }
@@ -265,7 +401,7 @@ void BoardRenderer::drawCrosshair(const Cairo::RefPtr<Cairo::Context> &cr)
     const double x0 = cellCenterX(0), x1 = cellCenterX(vm_.boardSize - 1);
     const double y0 = cellCenterY(0), y1 = cellCenterY(vm_.boardSize - 1);
     cr->set_source_rgba(kCrossR, kCrossG, kCrossB, kCrossAlpha);
-    cr->set_line_width(std::max(2.0, cellSize_ * 0.12));
+    cr->set_line_width(std::max(2.0, cellSize_ * 0.05));
     cr->move_to(x0, cellCenterY(h.y));
     cr->line_to(x1, cellCenterY(h.y));
     cr->move_to(cellCenterX(h.x), y0);
@@ -276,72 +412,31 @@ void BoardRenderer::drawCrosshair(const Cairo::RefPtr<Cairo::Context> &cr)
 // ── 2. StoneLayer ────────────────────────────────────────────────────────────
 void BoardRenderer::drawStones(const Cairo::RefPtr<Cairo::Context> &cr)
 {
-    double r = stoneRadius();
-    bool hasLast = vm_.lastMove.isValid(vm_.boardSize);
+    const double r = stoneRadius();
+
+    // Shadow and body come from a cached sprite: gradients painted live cost
+    // about 25 ms per frame on a full board, and the board redraws on every
+    // tick of an eased overlay.
+    updateStoneSprites();
     for (auto &[pos, stone] : vm_.stones) {
-        double cx = cellCenterX(pos.x);
-        double cy = cellCenterY(pos.y);
-
-        if (stone == Stone::Black) {
-            cr->set_source_rgb(0.1, 0.1, 0.1);
-        } else {
-            cr->set_source_rgb(0.95, 0.95, 0.95);
-        }
-        cr->arc(cx, cy, r, 0, 2 * M_PI);
+        const double cx = cellCenterX(pos.x), cy = cellCenterY(pos.y);
+        // Whole-pixel origin (crisp blit), centred on the snapped grid lines.
+        const double ox = std::floor(cx) - spriteHalf_, oy = std::floor(cy) - spriteHalf_;
+        cr->set_source(stone == Stone::Black ? blackSprite_ : whiteSprite_, ox, oy);
+        cr->rectangle(ox, oy, 2 * spriteHalf_ + 1, 2 * spriteHalf_ + 1);
         cr->fill();
+        if (!vm_.viewConfig.showMoveNumbers) continue;
+        // UX-07: O(1) lookup from the view model's per-update index map.
+        const int moveIndex = vm_.moveNumberAt(pos);
+        if (moveIndex <= 0) continue;
 
-        // Subtle border.
-        cr->set_source_rgba(0.0, 0.0, 0.0, 0.3);
-        cr->set_line_width(1.0);
-        cr->arc(cx, cy, r, 0, 2 * M_PI);
-        cr->stroke();
-
-        if (vm_.viewConfig.showMoveNumbers) {
-            // UX-07: O(1) lookup from the view model's per-update index map.
-            const int moveIndex = vm_.moveNumberAt(pos);
-            if (moveIndex > 0) {
-                std::string num = std::to_string(moveIndex);
-
-                bool isLast = hasLast && pos == vm_.lastMove;
-                if (isLast) {
-                    // When move numbers are enabled, highlight the last move using red text
-                    // instead of drawing an extra ring marker.
-                    cr->set_source_rgb(kLastR, kLastG, kLastB);
-                } else {
-                    cr->set_source_rgb((stone == Stone::Black) ? 0.9 : 0.1,
-                                       (stone == Stone::Black) ? 0.9 : 0.1,
-                                       (stone == Stone::Black) ? 0.9 : 0.1);
-                }
-                
-                // Bold digits read better on a stone than the thin default face.
-                cr->select_font_face("sans-serif", Cairo::ToyFontFace::Slant::NORMAL, Cairo::ToyFontFace::Weight::BOLD);
-                cr->set_font_size(std::max(8.0, cellSize_ * 0.45));
-                Cairo::TextExtents ext;
-                cr->get_text_extents(num, ext);
-
-                // UX-04 (confirmed defect): on a 22x22 board with small cells,
-                // 3-digit move numbers (100+) measured visibly wider than the
-                // stone -- the fixed cellSize_*0.45 formula has no ceiling
-                // relative to how many digits it must fit. Shrink the font so
-                // the label stays inside the stone's diameter regardless of
-                // digit count, instead of adding a general font-scaling
-                // system (out of this fix's scope).
-                double maxTextWidth = 2.0 * r * 0.85;
-                if (ext.width > maxTextWidth && ext.width > 0.0) {
-                    double scale = maxTextWidth / ext.width;
-                    cr->set_font_size(std::max(6.0, cellSize_ * 0.45 * scale));
-                    cr->get_text_extents(num, ext);
-                }
-
-                // Centre the ink box: x/y_bearing are the offset of the glyph
-                // bounding box from the origin, so ignoring them shifted the
-                // number off-centre (digit-dependent).
-                cr->move_to(cx - ext.width / 2.0 - ext.x_bearing,
-                            cy - ext.height / 2.0 - ext.y_bearing);
-                cr->show_text(num);
-                cr->begin_new_path();
-            }
-        }
+        // With move numbers on, the last move is a red number instead of a dot.
+        const bool black = stone == Stone::Black;
+        Ink ink = black ? Ink{0.94, 0.94, 0.94} : Ink{0.10, 0.10, 0.10};
+        if (pos == vm_.lastMove) ink = black ? Ink{1.00, 0.42, 0.36} : Ink{0.80, 0.10, 0.10};
+        // UX-04: maxWidth keeps 3-digit numbers inside the stone on small cells.
+        drawText(cr, std::to_string(moveIndex), cx, cy, std::max(8.0, cellSize_ * 0.45),
+                 2.0 * r * 0.80, ink);
     }
 }
 
@@ -350,64 +445,44 @@ void BoardRenderer::drawLastMove(const Cairo::RefPtr<Cairo::Context> &cr)
 {
     if (!vm_.lastMove.isValid(vm_.boardSize))
         return;
+    const double cx = cellCenterX(vm_.lastMove.x);
+    const double cy = cellCenterY(vm_.lastMove.y);
+    if (!best_.isValid(vm_.boardSize) && emphasis_ > 0) {
+        cr->set_source_rgba(kLastR, kLastG, kLastB, emphasis_ * 0.7);
+        cr->set_line_width(2.0);
+        cr->arc(cx, cy, stoneRadius() * 1.08, 0, 2 * std::numbers::pi);
+        cr->stroke();
+    }
     if (vm_.viewConfig.showMoveNumbers) {
         // Last move is already highlighted as red move number.
         return;
     }
 
-    double cx = cellCenterX(vm_.lastMove.x);
-    double cy = cellCenterY(vm_.lastMove.y);
-    double mr = stoneRadius() * 0.35;
-
     cr->set_source_rgb(kLastR, kLastG, kLastB);
-    cr->set_line_width(2.0);
-    cr->arc(cx, cy, mr, 0, 2 * M_PI);
-    cr->stroke();
+    cr->arc(cx, cy, std::max(2.0, stoneRadius() * 0.26), 0, 2 * std::numbers::pi);
+    cr->fill();
 }
 
 // ── 3b. ForbiddenPointLayer (UI-03) ──────────────────────────────────────────
-// UI-03 / UX-03: indication only -- these points remain fully clickable (see
-// GameState::makeMove, which never consults RenjuRule). The marker uses both
-// a distinct shape (a ring with a diagonal cross through it, like a "no
-// entry" sign) AND a text glyph, per UX-03's "don't rely on colour alone".
+// UI-03: indication only -- these points remain fully clickable (see
+// GameState::makeMove, which never consults RenjuRule). UI-26: the plain red
+// cross of Renju diagrams. The shape carries the meaning without colour
+// (UX-03) and stays distinct from the engine's "lost" mark, a ringed cross.
 void BoardRenderer::drawForbiddenPoints(const Cairo::RefPtr<Cairo::Context> &cr)
 {
-    if (vm_.forbiddenPoints.empty()) return;
-
-    static constexpr double kForbidR = 0.75, kForbidG = 0.10, kForbidB = 0.10;
-    double r = stoneRadius() * 0.55;
-
+    const double d = cellSize_ * 0.19;
+    cr->set_line_cap(Cairo::Context::LineCap::ROUND);
     for (const auto &pos : vm_.forbiddenPoints) {
         if (!pos.isValid(vm_.boardSize)) continue;
-        cr->begin_new_path();   // UX-07: see drawDatabaseMarkers
-        double cx = cellCenterX(pos.x);
-        double cy = cellCenterY(pos.y);
-
-        // Ring (the "no entry" shape).
-        cr->set_source_rgba(kForbidR, kForbidG, kForbidB, 0.85);
-        cr->set_line_width(std::max(1.5, cellSize_ * 0.045));
-        cr->arc(cx, cy, r, 0, 2 * M_PI);
+        const double cx = cellCenterX(pos.x), cy = cellCenterY(pos.y);
+        cr->begin_new_path();
+        cr->move_to(cx - d, cy - d);
+        cr->line_to(cx + d, cy + d);
+        cr->move_to(cx - d, cy + d);
+        cr->line_to(cx + d, cy - d);
+        cr->set_source_rgba(0.78, 0.10, 0.08, 0.95);
+        cr->set_line_width(std::max(1.8, cellSize_ * 0.075));
         cr->stroke();
-
-        // Diagonal cross through the ring.
-        double dr = r * 0.75;
-        cr->move_to(cx - dr, cy - dr);
-        cr->line_to(cx + dr, cy + dr);
-        cr->move_to(cx - dr, cy + dr);
-        cr->line_to(cx + dr, cy - dr);
-        cr->stroke();
-
-        // "X" text glyph below the point -- UX-03: shape alone (the ring +
-        // cross) already avoids colour-only meaning, but a text glyph makes
-        // the "forbidden" meaning legible even at a glance/low zoom.
-        cr->set_source_rgba(kForbidR, kForbidG, kForbidB, 0.9);
-        cr->select_font_face("sans-serif", Cairo::ToyFontFace::Slant::NORMAL,
-                             Cairo::ToyFontFace::Weight::BOLD);
-        cr->set_font_size(std::max(7.0, cellSize_ * 0.24));
-        Cairo::TextExtents ext;
-        cr->get_text_extents("X", ext);
-        cr->move_to(cx - ext.width / 2.0, cy + r + ext.height + 1.0);
-        cr->show_text("X");
     }
 }
 
@@ -464,24 +539,11 @@ void BoardRenderer::drawDatabaseMarkers(const Cairo::RefPtr<Cairo::Context> &cr)
         cr->close_path();
         cr->stroke();
 
-        // Label text (eval text only; no bound/comment glyphs). UX-03: white
-        // text with a dark shadow stays legible across the heat hue range and
-        // now also over the unfilled diamond / bare wood. Not drawn on badges.
-        if (!badge && !m.label.empty()) {
-            cr->set_font_size(std::max(8.0, cellSize_ * 0.28));
-            Cairo::TextExtents ext;
-            cr->get_text_extents(m.label, ext);
-            double tx = cx - ext.width / 2.0;
-            double ty = cy + ext.height / 2.0;
-
-            cr->set_source_rgba(0.0, 0.0, 0.0, 0.6);
-            cr->move_to(tx + 1, ty + 1);
-            cr->show_text(m.label);
-
-            cr->set_source_rgba(1.0, 1.0, 1.0, 0.95);
-            cr->move_to(tx, ty);
-            cr->show_text(m.label);
-        }
+        // Label text (eval text only; no bound/comment glyphs). Not on badges.
+        // Below kMinBadgeCell they would be illegible; the tooltip has them.
+        if (!badge && !m.label.empty() && cellSize_ >= kMinBadgeCell)
+            drawText(cr, m.label, cx, cy, std::max(8.0, cellSize_ * 0.28), cellSize_ * 0.92,
+                     {1.0, 1.0, 1.0}, 0.75);
     }
 }
 
@@ -505,9 +567,9 @@ void BoardRenderer::drawVariantMarkers(const Cairo::RefPtr<Cairo::Context> &cr)
         cr->begin_new_path();   // see drawDatabaseMarkers
         cr->set_source_rgba(kVariantR, kVariantG, kVariantB, 0.9);
         cr->set_line_width(std::max(1.5, cellSize_ * 0.06));
-        cr->arc(cx, cy, rRing, 0, 2 * M_PI);
+        cr->arc(cx, cy, rRing, 0, 2 * std::numbers::pi);
         cr->stroke();
-        cr->arc(cx, cy, rDot, 0, 2 * M_PI);
+        cr->arc(cx, cy, rDot, 0, 2 * std::numbers::pi);
         cr->fill();
 
         if (m.branchCount > 1 && cellSize_ >= kMinBadgeCell) {
@@ -515,16 +577,11 @@ void BoardRenderer::drawVariantMarkers(const Cairo::RefPtr<Cairo::Context> &cr)
             const double by = cy + cellSize_ * 0.30;
             const double br = cellSize_ * 0.17;
             cr->set_source_rgba(kVariantR, kVariantG, kVariantB, 1.0);
-            cr->arc(bx, by, br, 0, 2 * M_PI);
+            cr->arc(bx, by, br, 0, 2 * std::numbers::pi);
             cr->fill();
 
-            const std::string num = std::to_string(m.branchCount);
-            cr->set_font_size(std::max(7.0, cellSize_ * 0.24));
-            Cairo::TextExtents ext;
-            cr->get_text_extents(num, ext);
-            cr->set_source_rgba(0.10, 0.07, 0.0, 1.0);
-            cr->move_to(bx - ext.width / 2.0 - ext.x_bearing, by + ext.height / 2.0);
-            cr->show_text(num);
+            drawText(cr, std::to_string(m.branchCount), bx, by, std::max(7.0, cellSize_ * 0.24),
+                     br * 1.7, {1.0, 1.0, 1.0});
         }
     }
 }
@@ -535,16 +592,23 @@ void BoardRenderer::drawVariantMarkers(const Cairo::RefPtr<Cairo::Context> &cr)
 // The winrate tag keeps the HSV heat colour (hue red→cyan by win%, like the
 // reference winrate2colorstr); the other marks use fixed, shape-distinct
 // glyphs so they read without relying on colour alone.
-void BoardRenderer::drawSearchOverlay(const Cairo::RefPtr<Cairo::Context> &cr)
+std::string BoardRenderer::rankDetail(Coord c) const
 {
-    // PROTO-09: the eased copy when BoardView animates, else the model's own.
+    auto it = ranks_.find(c);
+    if (it != ranks_.end())
+        for (const auto &mark : vm_.searchOverlay)
+            if (mark.pos == c && mark.kind == BoardViewModel::SearchOverlayMark::Kind::Tag)
+                return analysis_display::rankLabel(it->second, true);
+    return {};
+}
+
+// UI-26: the heat glow is its own layer under the stones, so it lies on the
+// wood and never tints a neighbouring stone.
+void BoardRenderer::drawSearchGlow(const Cairo::RefPtr<Cairo::Context> &cr)
+{
     const auto &marks = animatedOverlay_ ? *animatedOverlay_ : vm_.searchOverlay;
     if (marks.empty()) return;
-
     using Kind = BoardViewModel::SearchOverlayMark::Kind;
-    const double rMark = stoneRadius() * 0.42;
-    const double labelFont = std::max(8.0, cellSize_ * 0.36);
-    cr->set_font_size(labelFont);
 
     // Sabaki heatmap (Shudan `.shudan-heat_N`): each analysed move is a soft,
     // blurred blob -- not a hard disc -- whose colour/size/opacity come from a
@@ -577,18 +641,80 @@ void BoardRenderer::drawSearchOverlay(const Cairo::RefPtr<Cairo::Context> &cr)
     // Sabaki's blobs reach ~2 cells across; gomoku tags sit on adjacent cells,
     // so the whole glow is scaled down to stay readable.
     constexpr double kGlowScale = 0.6;
-    auto drawHeat = [&](double gx, double gy, int strength) {
+    // RT-05: one cached image per strength; a gradient per tag per frame was the
+    // dearest part of the overlay. rOut peaks at 0.9 of a cell (strength 9).
+    if (glowCell_ != cellSize_ || glowScale_ != scale_) {
+        glowSprites_ = {};
+        glowCell_  = cellSize_;
+        glowScale_ = scale_;
+        glowHalf_  = static_cast<int>(std::ceil(cellSize_ * 0.9)) + 1;
+    }
+    const int side = 2 * glowHalf_ + 1;
+    auto glowSprite = [&](int strength) -> const Cairo::RefPtr<Cairo::ImageSurface> & {
+        auto &sprite = glowSprites_[strength - 1];
+        if (sprite) return sprite;
         const Heat &h = kHeat[strength - 1];
         // box-shadow `0 0 blur spread`: solid out to spread - blur/2, gone at spread + blur/2.
         const double rIn  = std::max(0.0, h.spread - h.blur / 2.0) * kGlowScale * cellSize_;
         const double rOut = (h.spread + h.blur / 2.0) * kGlowScale * cellSize_;
-        auto g = Cairo::RadialGradient::create(gx, gy, rIn, gx, gy, rOut);
+        const double c = glowHalf_ + 0.5;
+        auto g = Cairo::RadialGradient::create(c, c, rIn, c, c, rOut);
         g->add_color_stop_rgba(0.0, h.r, h.g, h.b, h.alpha);
         g->add_color_stop_rgba(1.0, h.r, h.g, h.b, 0.0);
-        cr->set_source(g);
-        cr->arc(gx, gy, rOut, 0, 2 * M_PI);
-        cr->fill();
+        sprite = Cairo::ImageSurface::create(Cairo::ImageSurface::Format::ARGB32,
+                                             side * scale_, side * scale_);
+        sprite->set_device_scale(scale_);
+        auto paint = Cairo::Context::create(sprite);
+        paint->set_source(g);
+        paint->arc(c, c, rOut, 0, 2 * std::numbers::pi);
+        paint->fill();
+        ++glowRenders_;
+        return sprite;
+    };
+    auto drawHeat = [&](double gx, double gy, int strength, double alpha) {
+        // Whole-pixel origin, like the stone sprites.
+        const double ox = std::floor(gx) - glowHalf_, oy = std::floor(gy) - glowHalf_;
+        cr->set_source(glowSprite(strength), ox, oy);
+        cr->rectangle(ox, oy, side, side);
+        if (alpha >= 1.0) {
+            cr->fill();
+            return;
+        }
+        cr->save();
+        cr->clip();
+        cr->paint_with_alpha(alpha);
+        cr->restore();
+    };
+
+    for (const auto &m : marks) {
+        if (!m.pos.isValid(vm_.boardSize) || m.alpha <= 0.0) continue;
+        // UI-18: a best move that carries a non-Tag mark (lost/examined/
+        // examining) still glows; Kind::Best is its own cyan disc.
+        if (m.kind == Kind::Tag || (m.isBest && m.kind != Kind::Best))
+            drawHeat(cellCenterX(m.pos.x), cellCenterY(m.pos.y), strengthOf(m), m.alpha);
+    }
+}
+
+void BoardRenderer::drawSearchOverlay(const Cairo::RefPtr<Cairo::Context> &cr)
+{
+    // PROTO-09: the eased copy when BoardView animates, else the model's own.
+    const auto &marks = animatedOverlay_ ? *animatedOverlay_ : vm_.searchOverlay;
+    if (marks.empty()) return;
+    // Paint only at the live target, independently of the tag's own fade.
+    if (emphasis_ > 0 && best_.isValid(vm_.boardSize) && !vm_.isOccupied(best_)) {
         cr->begin_new_path();
+        cr->set_source_rgba(hotR_, hotG_, hotB_, emphasis_);
+        cr->set_line_width(2.0);
+        cr->arc(cellCenterX(best_.x), cellCenterY(best_.y),
+                stoneRadius() * (0.95 + 0.18 * emphasis_), 0, 2 * std::numbers::pi);
+        cr->stroke();
+    }
+
+    using Kind = BoardViewModel::SearchOverlayMark::Kind;
+    const double rMark = stoneRadius() * 0.42;
+    auto label = [&](const std::string &value, double cx, double cy, double scale) {
+        drawText(cr, value, cx, cy, std::max(8.0, cellSize_ * scale), cellSize_ * 0.94,
+                 {1.0, 1.0, 1.0}, 0.70);
     };
 
     for (const auto &m : marks) {
@@ -598,36 +724,38 @@ void BoardRenderer::drawSearchOverlay(const Cairo::RefPtr<Cairo::Context> &cr)
         double cx = cellCenterX(m.pos.x);
         double cy = cellCenterY(m.pos.y);
         // PROTO-09: a mark that is fading in/out is drawn into a group and
-        // composited once, so its glow, glyph and text fade as one.
+        // composited once, so its glyph and text fade as one.
         const bool fading = m.alpha < 1.0;
-        if (fading) cr->push_group();
+        if (fading) {
+            // RT-05: a group is as large as the clip, so bound it to the mark
+            // instead of the whole board. Whole pixels keep the edge invisible.
+            const double half = std::ceil(cellSize_ * 0.6) + 4.0;
+            cr->save();
+            cr->rectangle(std::floor(cx) - half, std::floor(cy) - half, 2 * half + 1, 2 * half + 1);
+            cr->clip();
+            cr->push_group();
+        }
 
         switch (m.kind) {
         case Kind::Tag: {
-            drawHeat(cx, cy, strengthOf(m));
-            if (!m.label.empty()) {
-                // Sabaki label: bold, white, centred, soft dark shadow.
-                cr->select_font_face("sans-serif", Cairo::ToyFontFace::Slant::NORMAL,
-                                     Cairo::ToyFontFace::Weight::BOLD);
-                Cairo::TextExtents ext;
-                cr->get_text_extents(m.label, ext);
-                const double tx = cx - ext.width / 2.0 - ext.x_bearing;
-                const double ty = cy - ext.height / 2.0 - ext.y_bearing;
-                cr->set_source_rgba(0.0, 0.0, 0.0, 0.55);
-                cr->move_to(tx + 1, ty + 1);
-                cr->show_text(m.label);
-                cr->set_source_rgba(1.0, 1.0, 1.0, 0.95);
-                cr->move_to(tx, ty);
-                cr->show_text(m.label);
-                cr->begin_new_path();
+            if (m.isBest) {
+                cr->set_source_rgba(0.13, 0.33, 0.04, 0.95);
+                cr->set_line_width(std::max(1.5, cellSize_ * 0.045));
+                cr->arc(cx, cy, cellSize_ * 0.46, 0, 2 * std::numbers::pi);
+                cr->stroke();
             }
+            // "100.0%" carries no more than "100%" but costs two glyphs.
+            std::string value = m.label;
+            if (value.ends_with(".0%")) value.replace(value.size() - 3, 3, "%");
+            // The PV rank is left to the PV list and the cell tooltip.
+            label(value, cx, cy, 0.34);
             break;
         }
         case Kind::Lost: {
             // Losing root move — red ring + diagonal cross.
             cr->set_source_rgba(0.80, 0.12, 0.12, 0.85);
             cr->set_line_width(std::max(1.5, cellSize_ * 0.05));
-            cr->arc(cx, cy, rMark, 0, 2 * M_PI);
+            cr->arc(cx, cy, rMark, 0, 2 * std::numbers::pi);
             cr->stroke();
             double d = rMark * 0.72;
             cr->move_to(cx - d, cy - d);
@@ -640,37 +768,35 @@ void BoardRenderer::drawSearchOverlay(const Cairo::RefPtr<Cairo::Context> &cr)
         case Kind::Best: {
             // Current best root move — filled cyan disc + ring.
             cr->set_source_rgba(0.15, 0.75, 0.85, 0.45);
-            cr->arc(cx, cy, rMark, 0, 2 * M_PI);
+            cr->arc(cx, cy, rMark, 0, 2 * std::numbers::pi);
             cr->fill();
             cr->set_source_rgba(0.10, 0.55, 0.70, 0.95);
             cr->set_line_width(std::max(1.5, cellSize_ * 0.05));
-            cr->arc(cx, cy, rMark, 0, 2 * M_PI);
+            cr->arc(cx, cy, rMark, 0, 2 * std::numbers::pi);
             cr->stroke();
             break;
         }
         case Kind::Examined: {
-            cr->set_source_rgba(0.55, 0.55, 0.55, 0.35);
-            cr->arc(cx, cy, rMark * 0.5, 0, 2 * M_PI);
+            cr->set_source_rgba(0.30, 0.24, 0.18, 0.45);
+            cr->arc(cx, cy, rMark * 0.5, 0, 2 * std::numbers::pi);
             cr->fill();
             break;
         }
         case Kind::Examining: {
-            cr->set_source_rgba(0.95, 0.85, 0.30, 0.55);
-            cr->arc(cx, cy, rMark * 0.6, 0, 2 * M_PI);
-            cr->fill();
+            cr->set_source_rgba(1.0, 0.88, 0.25, 0.90);
+            cr->arc(cx, cy, rMark * 0.6, 0, 2 * std::numbers::pi);
+            cr->fill_preserve();
+            cr->set_source_rgba(0.45, 0.32, 0.02, 0.85);
+            cr->set_line_width(std::max(1.0, cellSize_ * 0.025));
+            cr->stroke();
             break;
         }
         }
 
-        // UI-18: a best move that also carries a non-Tag mark (lost/examined/
-        // examining) still gets the glow; Kind::Tag drew its own above and
-        // Kind::Best is its own cyan disc.
-        if (m.isBest && m.kind != Kind::Best && m.kind != Kind::Tag)
-            drawHeat(cx, cy, 9);
-
         if (fading) {
             cr->pop_group_to_source();
             cr->paint_with_alpha(m.alpha);
+            cr->restore();
         }
     }
 }
@@ -680,7 +806,7 @@ void BoardRenderer::drawPVHighlight(const Cairo::RefPtr<Cairo::Context> &cr)
 {
     if (vm_.pvPreview.empty()) return;
 
-    double r     = stoneRadius();
+    updateStoneSprites();
     Stone  side  = vm_.hoverStone;  // Side to move determines first ghost color.
 
     for (size_t i = 0; i < vm_.pvPreview.size(); ++i) {
@@ -695,25 +821,14 @@ void BoardRenderer::drawPVHighlight(const Cairo::RefPtr<Cairo::Context> &cr)
         Stone ghostColor = (i % 2 == 0) ? side
                            : (side == Stone::Black ? Stone::White : Stone::Black);
 
-        if (ghostColor == Stone::Black)
-            cr->set_source_rgba(0.1, 0.1, 0.1, kGhostAlpha);
-        else
-            cr->set_source_rgba(0.95, 0.95, 0.95, kGhostAlpha);
-
-        cr->arc(cx, cy, r, 0, 2 * M_PI);
+        // RT-05: shading each ghost live cost about 0.07 ms per stone per frame.
+        const double ox = std::floor(cx) - spriteHalf_, oy = std::floor(cy) - spriteHalf_;
+        cr->set_source(ghostColor == Stone::Black ? blackGhost_ : whiteGhost_, ox, oy);
+        cr->rectangle(ox, oy, 2 * spriteHalf_ + 1, 2 * spriteHalf_ + 1);
         cr->fill();
-
-        // Draw move number on ghost stone.
-        cr->set_source_rgba(ghostColor == Stone::Black ? 1.0 : 0.0,
-                            ghostColor == Stone::Black ? 1.0 : 0.0,
-                            ghostColor == Stone::Black ? 1.0 : 0.0,
-                            0.7);
-        cr->set_font_size(std::max(8.0, cellSize_ * 0.30));
-        std::string num = std::to_string(i + 1);
-        Cairo::TextExtents ext;
-        cr->get_text_extents(num, ext);
-        cr->move_to(cx - ext.width / 2.0, cy + ext.height / 2.0);
-        cr->show_text(num);
+        drawText(cr, std::to_string(i + 1), cx, cy, std::max(8.0, cellSize_ * 0.36),
+                 stoneRadius() * 1.5,
+                 ghostColor == Stone::Black ? Ink{1.0, 1.0, 1.0} : Ink{0.10, 0.10, 0.10});
     }
 }
 
@@ -723,15 +838,6 @@ void BoardRenderer::drawHover(const Cairo::RefPtr<Cairo::Context> &cr)
     if (!vm_.hoverMove.isValid(vm_.boardSize)) return;
     if (vm_.isOccupied(vm_.hoverMove)) return;   // UI-16: no hover stone over a real stone
 
-    double cx = cellCenterX(vm_.hoverMove.x);
-    double cy = cellCenterY(vm_.hoverMove.y);
-    double r  = stoneRadius();
-
-    if (vm_.hoverStone == Stone::Black)
-        cr->set_source_rgba(0.1, 0.1, 0.1, kHoverAlpha);
-    else
-        cr->set_source_rgba(0.95, 0.95, 0.95, kHoverAlpha);
-
-    cr->arc(cx, cy, r, 0, 2 * M_PI);
-    cr->fill();
+    drawStoneBody(cr, vm_.hoverStone == Stone::Black ? Stone::Black : Stone::White,
+                  cellCenterX(vm_.hoverMove.x), cellCenterY(vm_.hoverMove.y), kHoverAlpha);
 }

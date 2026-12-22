@@ -97,36 +97,38 @@ TEST_CASE("I18N-02 applyLanguage re-texts the live window and returns to English
     std::set<std::string> en;
     collectMenuLabels(probe.menu(), en);
     CHECK(en.count("Game"));
+    CHECK(en.count("Reduce motion"));
     CHECK(en.count("Settings…"));
     CHECK(en.count("Freestyle Gomoku"));  // rule names are never translated
-    CHECK(probe.newTooltip() == "New game");
+    CHECK(probe.newTooltip() == "New game (Ctrl+N)");
     CHECK(probe.analyzeLabel() == "Analyze");
     CHECK(probe.ruleChip() == "Rule: Freestyle Gomoku");
 
     CHECK_FALSE(window.applyLanguage("fr"));  // unsupported: nothing changes
-    CHECK(probe.newTooltip() == "New game");
+    CHECK(probe.newTooltip() == "New game (Ctrl+N)");
 
     REQUIRE(window.applyLanguage("vi"));
     std::set<std::string> vi;
     collectMenuLabels(probe.menu(), vi);
     CHECK(vi.count("Ván"));
+    CHECK(vi.count("Giảm chuyển động"));
     CHECK(vi.count("Cài đặt…"));
     CHECK_FALSE(vi.count("Game"));
     CHECK(vi.count("Freestyle Gomoku"));
     CHECK(vi.count("Free Renju"));
-    CHECK(probe.newTooltip() == "Ván mới");
+    CHECK(probe.newTooltip() == "Ván mới (Ctrl+N)");
     CHECK(probe.analyzeLabel() == "Phân tích");
     CHECK(probe.ruleChip() == "Luật: Freestyle Gomoku");
 
     std::vector<std::string> labels;
     collectLabels(GTK_WIDGET(window.gobj()), labels);
     CHECK(has(labels, "Nhật ký nước đi"));  // bottom panel tab
-    CHECK(has(labels, "● TẮT"));            // engine status
+    CHECK(has(labels, "◌ Tắt"));            // engine status
     CHECK(has(labels, "Sơ đồ (mọi nhánh)"));
 
     // A plain i18n::setLanguage (no MainWindow call) refreshes too.
     REQUIRE(i18n::setLanguage("en"));
-    CHECK(probe.newTooltip() == "New game");
+    CHECK(probe.newTooltip() == "New game (Ctrl+N)");
     CHECK(probe.ruleChip() == "Rule: Freestyle Gomoku");
     std::set<std::string> back;
     collectMenuLabels(probe.menu(), back);
@@ -134,7 +136,7 @@ TEST_CASE("I18N-02 applyLanguage re-texts the live window and returns to English
     labels.clear();
     collectLabels(GTK_WIDGET(window.gobj()), labels);
     CHECK(has(labels, "Move Log"));
-    CHECK(has(labels, "● OFF"));
+    CHECK(has(labels, "◌ Off"));
 }
 
 TEST_CASE("I18N-02 dialogs built after a switch use the new language")

@@ -7,283 +7,359 @@
  * proves the compiled GResource blob (not just application.cpp's path literal,
  * which string-merging can hide) is actually bundled. Do not remove. */
 
-/* ── Design tokens (UI-21) ──────────────────────────────────────────────────
- * Theme-neutral: every surface/line/hover is a translucent tint of the
- * foreground, so it reads correctly on both light and dark GTK themes without
- * a per-theme override. Spacing scale: 4 / 8 / 12 / 16 px. Radius: 6 / 10 px.
- * Accent: #3584e4.
- *
- * Typography (UI-23, decision in docs/audit/2026-11-11-ui23-typography.md):
- *  - UI text keeps the desktop font (gtk-font-name); no global family override,
- *    so the user's font choice, text scaling and Vietnamese coverage are kept.
- *  - Sizes are relative (em), never px, so they follow desktop text scaling:
- *    caption 0.85em / body 1em / title 1.15em. Weights: 400 body, 600 values
- *    and emphasis, 700 only for state badges.
- *  - Numeric readouts use the UI font with tabular figures ("tnum") instead
- *    of monospace: digits keep a fixed width (no jitter on every engine INFO
- *    line) without the wide, noisy look of a code font.
- *  - Monospace is reserved for raw text: logs and console rows. Stack below
- *    names common coding fonts on Linux/Windows before the generic fallback. */
-@define-color ranls_accent #3584e4;
-@define-color ranls_line   alpha(currentColor, 0.14);
+/* UIR-01. GTK supplies light, dark and system ink/paper. Mixing each hue
+ * toward ink gives dark text on light paper and luminous text on dark paper,
+ * including Cairo's named colors. Keep numerical spacing on the 4/8/12/16/24
+ * scale and corners at 4/8/12 for compatibility with GTK before CSS variables.
+ */
+@define-color ranls_ink          @theme_fg_color;
+@define-color ranls_surface      mix(@theme_base_color, #6688b0, 0.025);
+@define-color ranls_workspace    mix(@theme_bg_color, #6688b0, 0.065);
+@define-color ranls_line         mix(@ranls_surface, @ranls_ink, 0.16);
+@define-color ranls_muted        mix(@ranls_surface, @ranls_ink, 0.76);
+@define-color ranls_accent       mix(@ranls_ink, #0066e2, 0.49);
+@define-color ranls_focus        @ranls_accent;
+@define-color ranls_action       #1859bd;
+@define-color ranls_on_action    white;
+@define-color ranls_pending      mix(@ranls_ink, #be6500, 0.46);
+@define-color ranls_ready        mix(@ranls_ink, #00875f, 0.49);
+@define-color ranls_warning      mix(@ranls_ink, #bf6200, 0.46);
+@define-color ranls_error        mix(@ranls_ink, #e51b3c, 0.46);
+@define-color ranls_message      mix(@ranls_ink, #aa48e0, 0.47);
+@define-color ranls_eval_good    @ranls_ready;
+@define-color ranls_eval_neutral @ranls_muted;
+@define-color ranls_eval_bad     @ranls_error;
+@define-color ranls_graph_black  @ranls_accent;
+@define-color ranls_graph_white  @ranls_ready;
+@define-color ranls_black_stone  #191b20;
+@define-color ranls_white_stone  #f8fafc;
+@define-color ranls_wash         mix(@ranls_surface, @ranls_accent, 0.09);
+@define-color ranls_selected     mix(@ranls_surface, @ranls_accent, 0.15);
 
-/* ── Type roles ─────────────────────────────────────────────────────────── */
-.monospace,
-textview {
-    font-family:      "JetBrains Mono", "Cascadia Mono", "Hack", "Fira Mono",
-                      "DejaVu Sans Mono", "Consolas", monospace;
+/* UI-23. Keep the desktop UI font and its scaling, including Vietnamese.
+ * The engine gutter measures this same font. Do not change its line spacing. */
+.monospace, textview {
+    font-family: "JetBrains Mono", "Cascadia Mono", "Hack", "Fira Mono",
+                 "DejaVu Sans Mono", "Consolas", monospace;
 }
-
-/* ── Panels ─────────────────────────────────────────────────────────────── */
-.panel {
-    border-radius:    10px;
-    padding:          8px;
+textview { font-size: 0.92em; }
+.title { font-size: 1.15em; font-weight: 600; }
+.caption, .engine-status .label-key {
+    color: @ranls_muted;
+    font-size: 0.85em;
 }
-
-/* ── Header bar (UI-21) ─────────────────────────────────────────────────── */
-headerbar {
-    min-height:       46px;
-    padding:          0 8px;
-}
-
-headerbar button {
-    min-height:       30px;
-    min-width:        30px;
-    padding:          0 8px;
-    border-radius:    8px;
-}
-
-headerbar button image {
-    -gtk-icon-size:   16px;
-}
-
-headerbar .linked > button {
-    border-radius:    0;
-}
-
-headerbar .linked > button:first-child {
-    border-top-left-radius:     8px;
-    border-bottom-left-radius:  8px;
-}
-
-headerbar .linked > button:last-child {
-    border-top-right-radius:    8px;
-    border-bottom-right-radius: 8px;
-}
-
-headerbar button.suggested-action {
-    font-weight:      600;
-    padding:          0 14px;
-}
-
-/* Small pill: current rule in the header bar. */
-.chip {
-    padding:          2px 10px;
-    margin:           0 8px;
-    border-radius:    999px;
-    font-size:        0.85em;
-    font-weight:      600;
-    background-color: alpha(@ranls_accent, 0.16);
-    color:            @ranls_accent;
-}
-
-/* ── Engine status labels ───────────────────────────────────────────────── */
-.engine-status {
-    padding:          8px 12px;
-    border-bottom:    1px solid @ranls_line;
-}
-
-.engine-status label {
+.engine-status label, .pv-view row, .tree-explorer row {
     font-feature-settings: "tnum" 1;
 }
 
-/* Key = quiet caption, value = the figure the eye looks for. Opacity 0.7 on
- * the theme foreground keeps keys above 4.5:1 on both Adwaita surfaces. */
-.engine-status .label-key {
-    font-size:        0.85em;
-    opacity:          0.7;
+.board {
+    background-color: @ranls_workspace;
+    color: @ranls_ink;
 }
-
-.engine-status .label-value {
-    font-weight:      600;
+.panel, .pv-view list, .bottom-panel, .tree-node-view, .tree-explorer,
+.engine-gutter, .bottom-panel textview text {
+    background-color: @ranls_surface;
+    color: @ranls_ink;
 }
-
-.engine-stats,
-.engine-stats > flowboxchild {
-    padding:          0;
-    background:       none;
-    min-height:       0;
-}
-
-/* State badge (OFF / THINKING / ...): small caps-like caption. */
-.engine-on, .engine-off, .engine-starting, .engine-thinking,
-.engine-stopping, .engine-crashed {
-    font-size:        0.85em;
-    letter-spacing:   0.04em;
-}
-
-.engine-on {
-    color:            #2eb351;
-    font-weight:      bold;
-}
-
-.engine-off {
-    color:            #e03c3c;
-    font-weight:      bold;
-}
-
-.engine-starting {
-    color:            #d99a1b;
-    font-weight:      bold;
-}
-
-.engine-thinking {
-    color:            #3584e4;
-    font-weight:      bold;
-}
-
-.engine-stopping {
-    color:            #d99a1b;
-    font-weight:      bold;
-}
-
-.engine-crashed {
-    color:            #ffffff;
-    background-color: #e03c3c;
-    font-weight:      bold;
-    padding:          0 4px;
-    border-radius:    3px;
-}
-
-/* ── Engine crash banner (ENG-01: active announcement, not just a label) ─── */
-.crash-banner {
-    padding:          8px 12px;
-    background-color: #e03c3c;
-    color:            #ffffff;
-}
-
-.crash-banner label {
-    color:            #ffffff;
-    font-weight:      bold;
-}
-
-.engine-status button {
-    padding:          3px 8px;
-    min-height:       0;
-    min-width:        0;
-    border-radius:    6px;
-}
-
-.engine-status button image {
-    -gtk-icon-size:   14px;
-}
-
-/* (UI-23 follow-up: the old `.monospace { font-family: monospace; }` rule
- * that stood here overrode the monospace stack in "Type roles" -- same
- * specificity, later in the file. The class is styled only there now.) */
-
-/* ── PV view ────────────────────────────────────────────────────────────── */
-
-.pv-view row {
-    padding:          6px 10px;
-    border-bottom:    1px solid @ranls_line;
-    transition:       background-color 150ms ease-out;
-}
-
-.pv-view row:hover {
-    background-color: alpha(currentColor, 0.06);
-}
-
-.pv-view .pv-index {
-    color:            #3584e4;
-    font-weight:      700;
-    min-width:        36px;
-}
-
-.pv-view .pv-score {
-    font-feature-settings: "tnum" 1;
-    font-weight:      600;
-    min-width:        60px;
-}
-
-.pv-view .pv-strategy {
-    color:            #a3be5c;
-    font-feature-settings: "tnum" 1;
-    font-weight:      700;
-    min-width:        128px;
-}
-
-.pv-view .pv-moves {
-    font-feature-settings: "tnum" 1;
-    opacity:          0.85;
-}
-
-/* ── Tree explorer ──────────────────────────────────────────────────────── */
-
-columnview header {
-    font-weight:      600;
-    font-size:        0.85em;
-    padding:          6px 10px;
-}
-
-columnview row {
-    font-feature-settings: "tnum" 1;
-    padding:          3px 10px;
-    transition:       background-color 150ms ease-out;
-}
-
-columnview row:hover {
-    background-color: alpha(currentColor, 0.06);
-}
-
-/* Current-position row (UI-02: parity with TreeNodeView's path highlight). */
-.tree-explorer .current-row {
-    color:            #3584e4;
-    font-weight:      bold;
-}
-
-/* ── Bottom panel / notebook ────────────────────────────────────────────── */
-.bottom-panel {
-    border-top:       1px solid @ranls_line;
-}
-
-notebook > header {
-    padding:          0 4px;
-}
-
-notebook > header > tabs > tab {
-    padding:          6px 14px;
-    min-height:       0;
-    border-radius:    8px 8px 0 0;
-    font-weight:      500;
-}
-
-notebook > header > tabs > tab:checked {
-    font-weight:      600;
-}
-
-/* Thin, quiet pane dividers with a comfortable grab area. */
+.panel { padding: 8px; }
 paned > separator {
-    min-width:        1px;
-    min-height:       1px;
+    min-width: 1px;
+    min-height: 1px;
     background-color: @ranls_line;
 }
-
-tooltip {
-    border-radius:    6px;
+paned > separator:hover { background-color: @ranls_accent; }
+popover > contents {
+    border-radius: 12px;
+    box-shadow: 0 4px 16px alpha(black, 0.18);
+}
+tooltip { border-radius: 8px; }
+button:focus-visible, entry:focus-visible, tab:focus-visible, row:focus-visible {
+    outline: 2px solid @ranls_focus;
+    outline-offset: -2px;
 }
 
-/* ── Text views (engine log, move log) ──────────────────────────────────── */
-/* Family comes from the "Type roles" block. 0.92em of the UI size keeps a
- * monospace face optically level with the proportional UI text. No
- * line-height here: the Engine Log gutter measures the font, not the line
- * spacing, and would drift out of alignment. */
-textview {
-    font-size:        0.92em;
+headerbar {
+    min-height: 46px;
+    padding: 0 8px;
+    background: @ranls_surface;
+    color: @ranls_ink;
+    border-bottom: 1px solid @ranls_line;
+    box-shadow: none;
+}
+headerbar .linked > button, headerbar menubutton > button, .engine-status button {
+    border: 1px solid @ranls_line;
+    background: @ranls_surface;
+    color: @ranls_ink;
+    text-shadow: none;
+    box-shadow: none;
+    border-radius: 8px;
+    min-height: 30px;
+    min-width: 28px;
+    padding: 0 8px;
+}
+headerbar .linked > button image, headerbar menubutton > button image { -gtk-icon-size: 16px; }
+headerbar .linked > button { border-radius: 0; }
+headerbar .linked > button:first-child { border-radius: 8px 0 0 8px; }
+headerbar .linked > button:last-child { border-radius: 0 8px 8px 0; }
+.engine-status button {
+    min-height: 0;
+    min-width: 0;
+    padding: 4px 8px;
+}
+.engine-status button image { -gtk-icon-size: 14px; }
+headerbar .linked > button:hover, headerbar menubutton > button:hover, .engine-status button:hover { background: @ranls_wash; }
+headerbar .linked > button:active, headerbar menubutton > button:active, .engine-status button:active, .engine-status button:checked {
+    background: @ranls_selected;
+    color: @ranls_accent;
+}
+headerbar .linked > button.suggested-action {
+    font-weight: 600;
+    padding: 0 12px;
+    background: @ranls_action;
+    border-color: @ranls_action;
+    color: @ranls_on_action;
+    outline-color: @ranls_on_action;
+}
+headerbar .linked > button.suggested-action:hover { background: shade(@ranls_action, 1.1); }
+headerbar .linked > button.suggested-action:active { background: shade(@ranls_action, 0.88); }
+headerbar .linked > button:disabled, headerbar menubutton > button:disabled, .engine-status button:disabled { opacity: 0.5; }
+
+.chip {
+    padding: 4px 8px;
+    margin: 0 8px;
+    border-radius: 12px;
+    font-size: 0.85em;
+    font-weight: 600;
+    background-color: @ranls_wash;
+    color: @ranls_accent;
 }
 
-/* ── Engine log gutter (direction labels) ──────────────────────────────────── */
+.engine-status {
+    padding: 8px 12px;
+    border-bottom: 1px solid @ranls_line;
+}
+.engine-status .label-value { font-weight: 600; }
+.engine-stats, .engine-stats > flowboxchild {
+    padding: 0;
+    background: none;
+    min-height: 0;
+}
+
+.engine-on, .engine-off, .engine-starting, .engine-thinking,
+.engine-stopping, .engine-crashed {
+    font-size: 0.85em;
+    letter-spacing: 0.04em;
+    font-weight: 700;
+    padding: 0 8px;
+    border-radius: 8px;
+    background-color: alpha(currentColor, 0.08);
+}
+.engine-on { color: @ranls_ready; }
+.engine-off { color: @ranls_muted; }
+.engine-starting, .engine-stopping { color: @ranls_pending; }
+.engine-thinking { color: @ranls_accent; }
+.engine-crashed, .crash-banner { color: @ranls_error; }
+.crash-banner {
+    padding: 8px 12px;
+    background-color: alpha(@ranls_error, 0.08);
+    border-left: 4px solid @ranls_error;
+}
+.crash-banner label { font-weight: 700; }
+
+.pv-view row {
+    padding: 4px 12px;
+    border-bottom: 1px solid @ranls_line;
+}
+.pv-view row:hover, columnview row:hover:not(:selected) {
+    background-color: @ranls_wash;
+}
+.pv-view .pv-index {
+    color: @ranls_accent;
+    font-weight: 700;
+    min-width: 36px;
+}
+.pv-view .pv-score { font-weight: 600; min-width: 60px; }
+.pv-view .pv-strategy {
+    color: @ranls_eval_good;
+    font-weight: 700;
+    min-width: 128px;
+}
+.pv-view .pv-moves { color: @ranls_muted; }
+columnview header {
+    font-weight: 600;
+    font-size: 0.85em;
+    padding: 4px 8px;
+}
+columnview row { padding: 4px 8px; }
+/* UI-32. A flat list: no grid lines, stone pills and a tinted current row. */
+.tree-explorer columnview, .tree-explorer columnview listview { background: none; }
+.tree-explorer columnview > header {
+    padding: 0 4px;
+    background: none;
+    box-shadow: none;
+    border-bottom: 1px solid @ranls_line;
+}
+.tree-explorer columnview > header > button {
+    padding: 6px 4px;
+    border: none;
+    background: none;
+    box-shadow: none;
+    color: @ranls_muted;
+    font-weight: 500;
+}
+.tree-explorer columnview > listview { padding: 4px 0; }
+.tree-explorer columnview > listview > row {
+    margin: 1px 4px;
+    padding: 0;
+    border-radius: 8px;
+}
+.tree-explorer columnview > listview > row > cell { padding: 4px 4px; }
+.tree-explorer row:selected {
+    color: @ranls_ink;
+    background: @ranls_selected;
+    box-shadow: none;
+}
+.tree-explorer .current-row { font-weight: 700; }
+.tree-explorer .move-number { color: @ranls_muted; }
+.tree-explorer .move-number.current-row { color: @ranls_accent; }
+.tree-explorer .stone-pill {
+    padding: 1px 8px;
+    border-radius: 12px;
+    border: 1px solid @ranls_line;
+    font-weight: 600;
+}
+.tree-explorer .stone-pill.black { background: @ranls_black_stone; color: @ranls_white_stone; }
+.tree-explorer .stone-pill.white { background: @ranls_white_stone; color: @ranls_black_stone; }
+.tree-explorer .line-badge {
+    padding: 1px 8px;
+    border-radius: 6px;
+    background: alpha(@ranls_accent, 0.12);
+    color: @ranls_accent;
+    font-size: 0.9em;
+}
+
+.bottom-panel, notebook > header {
+    border: none;
+    box-shadow: none;
+}
+notebook > header {
+    padding: 0 4px;
+    background: @ranls_workspace;
+    border-bottom: 1px solid @ranls_line;
+}
+notebook > header > tabs > tab {
+    padding: 8px 12px;
+    min-height: 0;
+    border-radius: 8px 8px 0 0;
+    color: @ranls_muted;
+    font-weight: 500;
+}
+notebook > header > tabs > tab:hover { color: @ranls_ink; }
+notebook > header > tabs > tab:checked {
+    color: @ranls_accent;
+    background: @ranls_surface;
+    box-shadow: inset 0 -2px @ranls_accent;
+    font-weight: 600;
+}
 .engine-gutter {
-    border-right:     1px solid @ranls_line;
-    padding:          0 4px;
+    border-right: 1px solid @ranls_line;
+    padding: 0 4px;
+}
+
+/* A solid surface also backs the console when the drawer covers the tree. */
+.workspace-drawer { background: @ranls_surface; }
+.workspace-drawer.floating { border-top: 1px solid @ranls_line; }
+.restore-rail { padding: 4px; min-width: 20px; }
+.restore-rail label { transform: rotate(-90deg); }
+
+/* UIR-04 */
+.engine-disconnected { color: @ranls_warning; font-weight: 700; }
+.engine-status flowboxchild { padding: 0 2px; }
+.pv-view columnview header, .pv-view columnview header button {
+    padding: 0;
+    min-height: 0;
+    border: none;
+    font-size: 0;
+}
+.pv-view columnview row, .pv-view columnview cell { padding: 2px 4px; }
+.pv-bar trough, .pv-bar progress { min-height: 3px; }
+.pv-line:focus-visible, .engine-status label:focus-visible { outline: 2px solid @ranls_accent; }
+
+.workspace-notice {
+    background-color: @ranls_surface;
+    color: @ranls_ink;
+    border: 1px solid @ranls_line;
+    border-radius: 12px;
+    padding: 8px 16px;
+    box-shadow: 0 4px 12px alpha(black, 0.18);
+}
+
+/* UI-31. The log bar reads as tabs under the drawer they control. */
+.log-bar {
+    padding: 0 4px;
+    background: @ranls_workspace;
+    border-top: 1px solid @ranls_line;
+}
+.log-bar button {
+    padding: 8px 12px;
+    min-height: 0;
+    border: none;
+    border-radius: 0 0 8px 8px;
+    background: none;
+    box-shadow: none;
+    color: @ranls_muted;
+    font-weight: 500;
+}
+.log-bar button:hover { color: @ranls_ink; background: @ranls_wash; }
+.log-bar button:checked {
+    color: @ranls_accent;
+    background: @ranls_surface;
+    box-shadow: inset 0 2px @ranls_accent;
+    font-weight: 600;
+}
+.log-bar button.log-errors,
+.log-bar button.log-errors:checked { color: @ranls_error; font-weight: 600; }
+.engine-gutter.empty { border-right-color: transparent; }
+
+/* Dialogs and command search share the workspace palette. */
+.workspace-dialog {
+    background-color: @ranls_workspace;
+    color: @ranls_ink;
+}
+.workspace-dialog notebook, .about-info, .apply-hint {
+    background-color: @ranls_surface;
+    border: 1px solid @ranls_line;
+    border-radius: 8px;
+}
+.workspace-dialog notebook > header { background-color: @ranls_workspace; }
+.workspace-dialog tab:checked { color: @ranls_accent; }
+.workspace-dialog .field-heading, .palette-list .field-heading { font-weight: 600; }
+.workspace-dialog .path-status { color: @ranls_ready; }
+.workspace-dialog .path-status.error { color: @ranls_error; }
+.apply-hint {
+    padding: 8px 12px;
+    background-color: @ranls_wash;
+}
+.about-info { padding: 12px; }
+.palette-popover > contents, .palette-list {
+    color: @ranls_ink;
+    background-color: @ranls_surface;
+}
+.palette-list row { border-radius: 6px; }
+.palette-list row:hover { background-color: @ranls_wash; }
+.palette-list row:selected {
+    background-color: @ranls_selected;
+    color: @ranls_ink;
+}
+.about-info .dim-label { color: @ranls_muted; opacity: 1; }
+.palette-list .dim-label, .palette-kind {
+    color: @ranls_muted;
+    opacity: 1;
+    font-size: 0.92em;
+}
+.palette-shortcut {
+    padding: 2px 6px;
+    background-color: @ranls_workspace;
+    border: 1px solid @ranls_line;
+    border-radius: 4px;
 }

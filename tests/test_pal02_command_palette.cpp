@@ -171,7 +171,7 @@ TEST_CASE("PAL-02 MainWindow: every catalog action has a handler and Ctrl+K path
         set += it.entry.kind == "set";
         cmd += it.entry.kind == "cmd";
     }
-    CHECK(act == 22);   // no dead rows dropped: every act.* has a handler
+    CHECK(act == 25);   // no dead rows dropped: every act.* has a handler
     CHECK(set == 21);
     CHECK(cmd >= 19);   // built-ins (+ any extension commands)
 
@@ -243,4 +243,59 @@ TEST_CASE("PAL-04 palette: scope prefixes filter by kind, the chip and empty sta
     const std::string hint = f.palette->emptyStateText();
     for (const char *p : {"!  commands", ">  actions", "@  settings"})
         CHECK(hint.find(p) != std::string::npos);
+}
+
+TEST_CASE("UIR-07 board size requires confirmation before discarding a position")
+{
+    if (!gtkReady()) { MESSAGE("no display: skipped"); return; }
+    std::remove(SettingsStorage::settingsFilePath().string().c_str());
+    MainWindow window;
+    window.present();
+    pump(200);
+    RanlsPal02Probe probe{window};
+    REQUIRE(probe.gs().makeMove({2, 2}));
+    const int original = probe.gs().boardSize();
+    auto transient = [&]() -> Gtk::Window * {
+        pump();
+        for (auto *dialog : Gtk::Window::list_toplevels())
+            if (dialog->get_transient_for() == &window && dialog->get_visible())
+                return dialog;
+        return nullptr;
+    };
+    for (auto response : {Gtk::ResponseType::CANCEL, Gtk::ResponseType::NO, Gtk::ResponseType::YES}) {
+        window.lookup_action("board-size")->activate();
+        auto *dialog = transient();
+        REQUIRE(dialog != nullptr);
+        auto *box = dialog->get_child();
+        REQUIRE(box != nullptr);
+        Gtk::SpinButton *size = nullptr;
+        for (auto *child = box->get_first_child(); child; child = child->get_next_sibling())
+            if (auto *spin = dynamic_cast<Gtk::SpinButton *>(child))
+                size = spin;
+        REQUIRE(size != nullptr);
+        if (response == Gtk::ResponseType::CANCEL) {
+            size->set_value(5);
+            CHECK(size->get_value_as_int() == 5);
+            auto *cancel = dynamic_cast<Gtk::Button *>(box->get_last_child()->get_first_child());
+            REQUIRE(cancel != nullptr);
+            g_signal_emit_by_name(cancel->gobj(), "clicked");
+            CHECK(transient() == nullptr);
+            CHECK(probe.gs().boardSize() == original);
+            CHECK(probe.gs().history().moveCount() == 1);
+            continue;
+        }
+        size->set_value(22);
+        auto *apply = dynamic_cast<Gtk::Button *>(box->get_last_child()->get_last_child());
+        REQUIRE(apply != nullptr);
+        g_signal_emit_by_name(apply->gobj(), "clicked");
+        auto *confirm = dynamic_cast<Gtk::MessageDialog *>(transient());
+        REQUIRE(confirm != nullptr);
+        CHECK(probe.gs().boardSize() == original);
+        CHECK(probe.gs().history().moveCount() == 1);
+        confirm->response(static_cast<int>(response));
+        pump();
+    }
+    CHECK(probe.gs().boardSize() == 22);
+    CHECK(probe.gs().history().moveCount() == 0);
+    std::remove(SettingsStorage::settingsFilePath().string().c_str());
 }

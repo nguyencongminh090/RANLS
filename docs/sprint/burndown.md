@@ -179,6 +179,22 @@ points at sprint start to 0 at the end date.
 | 2026-11-18 | 1 / 1 items | — | Sprint 28 opened (goal "Design the analysis workspace for a new game and live analysis"). UX-10 moved from Backlog to Active. Backlog has 1 item (PROTO-08). |
 | 2026-11-18 | 0 / 1 items | — | UX-10 done (PR #72, squash `349f2ea`). Two annotated mockups and the analysis workspace interaction spec landed on `main`. |
 | 2026-12-13 | 1 / 2 items | — | UIR-01 added to Sprint 28 after design approval. |
+| 2026-12-18 | 0 / 3 items | — | UIR-02 joined Sprint 28 and merged into feat/ui-redesign (PR #75, `cd51e4a`). UIR-03 remains in the backlog. |
+| 2026-12-19 | 0 / 6 items | — | UIR-03 merged into feat/ui-redesign (PR #76, `ef11ee4`). UIR-04 merged into the same branch (PR #77, `6bfaab0`). UIR-05 merged into the same branch (PR #78, `e5096d4`). UIR-08 tracks the live frame budget. |
+| 2026-12-20 | 2 / 9 items | — | UIR-06 merged into feat/ui-redesign (PR #79, `ddd880c`). UIR-07 and UIR-08 remain. |
+| 2026-12-20 | 1 / 9 items | — | UIR-07 merged into feat/ui-redesign (PR #80, `dfe8e3d`). UIR-08 remains. |
+| 2026-12-20 | 0 / 9 items | — | UIR-08 merged into feat/ui-redesign (PR #81, `8437826`). All Sprint 28 items landed. The 60 FPS target is unmet, so RT-05 in the backlog gates release. |
+| 2026-12-20 | 0 / 10 items | — | UI-26 added on user request and merged into feat/ui-redesign (PR #82, `6f08394`). RT-05 still gates release. |
+| 2026-12-20 | 0 / 11 items | — | UI-27 added on user request and merged into feat/ui-redesign (PR #83, `7bf6ab0`). RT-05 still gates release. |
+| 2026-12-20 | 0 / 12 items | — | UI-28 added on user request and merged into feat/ui-redesign (PR #84, `83b93e2`). RT-05 still gates release. |
+| 2026-12-21 | 0 / 13 items | — | UI-29 added on user request and merged into feat/ui-redesign (PR #86, `31f2439`). RT-05 still gates release. |
+| 2026-12-21 | 0 / 14 items | — | NAME-02 added on user request and merged into feat/ui-redesign (PR #87, `c3fb2f2`). RT-05 still gates release. |
+| 2026-12-22 | 0 / 15 items | — | UI-30 added on user request and merged into feat/ui-redesign (PR #88, `3e967d8`). RT-05 still gates release. |
+| 2026-12-22 | 0 / 16 items | — | UI-31 added on user request and merged into feat/ui-redesign (PR #89, `877f7fe`). RT-05 still gates release. |
+| 2026-12-22 | 0 / 17 items | — | UI-32 added on user request and merged into feat/ui-redesign (PR #90, `8cb81bb`). RT-05 still gates release. |
+| 2026-12-22 | 1 / 18 items | — | RT-05 pulled in on user request. Its drawing fixes go into feat/ui-redesign with PR #85. The 60 FPS target is still unmet, so RT-05 stays in progress and still gates release. |
+| 2026-12-22 | 1 / 19 items | — | NAME-03 added on user request and merged into feat/ui-redesign (PR #91, `440b5d2`). RT-05 still gates release. |
+| 2026-12-22 | 1 / 19 items | — | RT-05 PV preview fix goes into feat/ui-redesign with PR #93. Four lines holds 60 FPS, twenty lines does not, so RT-05 stays in progress and still gates release. |
 
 To render this as a chart, ask for it explicitly (Artifact, on request — see `/CLAUDE.md` "Sprint
 cadence": don't auto-render on every update).

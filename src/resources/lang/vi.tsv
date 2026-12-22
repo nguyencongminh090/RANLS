@@ -9,6 +9,7 @@ Game	Ván
 Players	Người chơi
 Engine plays	Engine chơi
 View	Xem
+Reduce motion	Giảm chuyển động
 Help	Trợ giúp
 New	Mới
 Load	Mở
@@ -26,6 +27,7 @@ Search Winrate Tags	Nhãn tỉ lệ thắng
 Analysis Panel	Bảng phân tích
 Move/Engine Log Panel	Bảng nhật ký nước đi/engine
 Command Palette…	Bảng lệnh…
+Search commands and settings	Tìm lệnh và cài đặt
 About	Giới thiệu
 
 # Header / toolbar
@@ -59,6 +61,7 @@ Could not save game	Không lưu được ván cờ
 RANLS only saves games in the .rdb format.	RANLS chỉ lưu ván ở định dạng .rdb.
 Board Size (5–22):	Kích thước bàn (5–22):
 Apply	Áp dụng
+Applying this path will restart the engine.	Áp dụng đường dẫn này sẽ khởi động lại engine.
 
 # Settings dialog
 Settings	Cài đặt
@@ -165,16 +168,7 @@ Engine Log	Nhật ký engine
 Type command…	Nhập lệnh…
 
 # Engine status
-● OFF	● TẮT
-● STARTING	● ĐANG KHỞI ĐỘNG
-● ON	● BẬT
-● THINKING	● ĐANG NGHĨ
-● STOPPING	● ĐANG DỪNG
-● CRASHED	● BỊ LỖI
-D:	Sâu:
-N:	Nút:
 NPS:	NPS:
-T:	TG:
 Eval:	Đ.giá:
 Best:	Tốt nhất:
 Start Engine	Khởi động engine
@@ -205,7 +199,7 @@ Commands	Lệnh
 Actions	Thao tác
 Actions + settings	Thao tác + cài đặt
 !  commands     >  actions     @  settings	!  lệnh     >  thao tác     @  cài đặt
-Search…   ! commands · > actions · @ settings	Tìm…   ! lệnh · > thao tác · @ cài đặt
+Search…	Tìm…
 Type to search — try "settings" or "cài đặt"	Gõ để tìm — thử "settings" hoặc "cài đặt"
 No matching actions or settings.\nTry ! to search console commands.	Không có thao tác hay cài đặt phù hợp.\nGõ ! để tìm lệnh console.
 No matching commands.	Không có lệnh phù hợp.
@@ -282,3 +276,48 @@ palette|Hotkey: Redo	Phím tắt: Làm lại
 palette|Hotkey: New Game	Phím tắt: Ván mới
 Yes	Có
 No	Không
+
+# Workspace
+Analysis	Phân tích
+Tree	Cây
+Black to move	Đến lượt Đen
+White to move	Đến lượt Trắng
+More controls	Thêm điều khiển
+Collapse logs	Thu gọn nhật ký
+palette|Analysis Panel	Bảng phân tích
+palette|Move Log	Nhật ký nước đi
+palette|Engine Log	Nhật ký engine
+
+# UIR-04
+Start engine	Khởi động máy
+Stop engine	Dừng máy
+Restart	Khởi động lại
+Reconnect	Kết nối lại
+◌ Off	◌ Tắt
+⊘ Disconnected	⊘ Mất kết nối
+⌛ Starting…	⌛ Đang khởi động…
+Ⅱ Paused	Ⅱ Tạm dừng
+✓ Idle	✓ Sẵn sàng
+◔ Analyzing	◔ Đang phân tích
+■ Stopping…	■ Đang dừng…
+ϟ Crashed	ϟ Máy bị lỗi
+Starting…	Đang khởi động…
+Stopping…	Đang dừng…
+Analyzing…	Đang phân tích…
+Analyze again	Phân tích lại
+Failed to start engine	Không thể khởi động máy
+Reported nodes may include the entire search.	Số nút có thể bao gồm toàn bộ quá trình tìm kiếm.
+Analyze again starts a new search.	Phân tích lại sẽ bắt đầu lượt tìm kiếm mới.
+Line	Nhánh
+Fork (%d lines)	Rẽ nhánh (%d nhánh)
+Alternate to %d. %s	Thay cho %d. %s
+Selected	Đã chọn
+%d error	%d lỗi
+%d errors	%d lỗi
+Game loaded	Đã mở ván
+Game saved	Đã lưu ván
+Game board	Bàn cờ
+Empty	Trống
+Win rate graph	Biểu đồ tỷ lệ thắng
+Use arrows to explore. Press Enter to play.	Dùng phím mũi tên để xem các ô. Nhấn Enter để đi quân.
+Use arrows to inspect moves. Press Enter to jump.	Dùng phím mũi tên để xem các nước. Nhấn Enter để chuyển đến nước đã chọn.

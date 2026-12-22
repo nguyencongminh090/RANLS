@@ -26,16 +26,25 @@ public:
     /// banner rather than an Adw::Toast.
     void showEngineCrashBanner(const std::string &enginePath);
     void hideEngineCrashBanner();
+    void setReducedMotion(bool reduced);
 
-    /// PROTO-03: the `toast(message)` sink. Reuses the crash-banner widget
-    /// (no libadwaita Adw::Toast in this build) to show an arbitrary message.
+    /// Persistent, dismissible engine failure details.
     void showInfoBanner(const std::string &message);
 
     /// I18N-02: re-apply translated texts after a language change.
     void retranslate();
+    void setLayout(bool narrow, bool wide);
+    Gtk::Paned &split() { return graphTreePaned_; }
 
 private:
+    friend struct RanlsUir05Probe;
+    friend struct RanlsUir06Probe;
+    friend struct RanlsUir02Probe;  // widget tests
     void connectSignals();
+    void revealBanner(bool show);
+    void paintBanner();
+
+    motion::Curve opacity_;
 
     GameState &gameState_;
 
@@ -45,12 +54,18 @@ private:
     Gtk::Revealer crashBannerRevealer_;
     Gtk::Label    crashBannerLabel_;
     Gtk::Button  *dismissBtn_ = nullptr;
-    Gtk::Label   *tabVisual_  = nullptr;
-    Gtk::Label   *tabTable_   = nullptr;
     WinGraphView     winGraph_;
     PVView           pvView_;
     TreeNodeView     treeNodeView_;
     TreeExplorer     treeExplorer_;
+    Gtk::Box upperBox_{Gtk::Orientation::VERTICAL};
+    Gtk::Stack pages_;
+    Gtk::StackSwitcher switcher_;
+    bool narrow_ = false;
+    bool wide_ = false;
     Gtk::Paned       graphTreePaned_;   // WinGraph+PV | TreeViews split
-    Gtk::Notebook    treeNotebook_;     // Tab: Visual | Table
+    Gtk::Box         treeBox_{Gtk::Orientation::VERTICAL};
+    Gtk::Stack       treePages_;
+    Gtk::StackSwitcher treeSwitcher_;
+    motion::Clock    bannerClock_;
 };

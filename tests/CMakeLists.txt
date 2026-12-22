@@ -27,6 +27,10 @@ add_executable(ranls-gui-tests
     test_gomocup_protocol.cpp
     test_proto09_stable_rounds.cpp
     test_proto09_overlay_animator.cpp
+    test_uir02_curve.cpp
+    test_uir03_layout.cpp
+    test_uir04_display.cpp
+    test_uir05_labels.cpp
     test_proto03_protocol_extension.cpp
     test_game_state.cpp
     test_rt01_throttle.cpp
@@ -157,6 +161,13 @@ add_test(NAME arch01-model-no-engine-includes
         -P ${CMAKE_CURRENT_SOURCE_DIR}/arch01_check_model_includes.cmake
 )
 
+# ── PORT-04: no POSIX M_PI-style constants in src/ (strict C++20 on MinGW) ───
+add_test(NAME port04-no-posix-math-constants
+    COMMAND ${CMAKE_COMMAND}
+        -DSRC_DIR=${PROJECT_SOURCE_DIR}/src
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/port04_check_no_posix_math_constants.cmake
+)
+
 # ── Second target: widget-level UI tests (DOES link gtkmm) ──────────────────
 #
 # UI-07 (second pass) proved that a defect can live entirely inside a widget's
@@ -173,7 +184,25 @@ add_test(NAME arch01-model-no-engine-includes
 # available, so it is safe in a headless CI.
 pkg_check_modules(GTKMM REQUIRED IMPORTED_TARGET gtkmm-4.0)
 
+# NAME-03: the UI tests link their own copy of the app's GResource bundle.
+set(RANLS_UI_TEST_GRESOURCE_C ${CMAKE_CURRENT_BINARY_DIR}/ranls_gresource.c)
+file(GLOB_RECURSE RANLS_UI_TEST_RESOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/resources/*)
+add_custom_command(
+    OUTPUT  ${RANLS_UI_TEST_GRESOURCE_C}
+    COMMAND ${GLIB_COMPILE_RESOURCES}
+            --target=${RANLS_UI_TEST_GRESOURCE_C}
+            --sourcedir=${CMAKE_SOURCE_DIR}/src/resources
+            --generate-source
+            ${RANLS_GRESOURCE_XML}
+    DEPENDS ${RANLS_GRESOURCE_XML} ${RANLS_UI_TEST_RESOURCES}
+    VERBATIM
+)
+set_source_files_properties(${RANLS_UI_TEST_GRESOURCE_C} PROPERTIES
+    COMPILE_OPTIONS "$<IF:$<BOOL:${MSVC}>,/w,-w>")
+
 add_executable(ranls-gui-ui-tests
+    ${RANLS_UI_TEST_GRESOURCE_C}
+    test_name03_app_icon.cpp
     test_ui07_pv_view_rows.cpp
     test_ui08_no_empty_state_text.cpp
     test_ui10_engine_log_scroll_target.cpp
@@ -197,6 +226,15 @@ add_executable(ranls-gui-ui-tests
     test_ui23_paned_min_measure.cpp
     test_ui23_monospace_stack.cpp
     test_ui24_gutter_tag_fits.cpp
+    test_ui26_tag_label_no_plate.cpp
+    test_rt05_board_background_cache.cpp
+    test_uir01_theme.cpp
+    test_uir02_motion.cpp
+    test_uir03_workspace.cpp
+    test_uir04_controls.cpp
+    test_uir05_tree.cpp
+    test_uir06_logs.cpp
+    test_uir08_keyboard.cpp
     test_ux07_board_mark_model.cpp
     test_fix_database_marker_winrate.cpp
     test_ux07_board_marks_render.cpp
@@ -230,6 +268,7 @@ add_executable(ranls-gui-ui-tests
     ${CMAKE_SOURCE_DIR}/src/ui/tree_node_view.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/win_graph_view.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/board_view.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/motion.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/board_renderer.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/settings_dialog.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/language_setting.cpp

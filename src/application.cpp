@@ -24,6 +24,8 @@ void RapfiApplication::on_activate()
     // desktop and on Windows, independent of the installed icon theme.
     Gtk::IconTheme::get_for_display(Gdk::Display::get_default())
         ->add_resource_path("/org/ranls/icons");
+    // NAME-03: every window uses the bundled app icon, named after the app ID.
+    Gtk::Window::set_default_icon_name("com.ranls.gui");
 
     // I18N-03: choose the UI language before any widget exists, so the first
     // frame is already translated. `system` resolves from the desktop locale;
