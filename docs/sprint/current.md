@@ -20,11 +20,11 @@
 | UIR-05 | Keep the selected branch visible across views | UIR-04 | — | ✅ Done into feat/ui-redesign ([PR #78](https://github.com/nguyencongminh090/RANLS/pull/78), `e5096d4`) |
 | UIR-06 | Integrate log drawers, console and notices | UIR-05 | — | ✅ Done into feat/ui-redesign ([PR #79](https://github.com/nguyencongminh090/RANLS/pull/79), `ddd880c`) |
 | UIR-07 | Refresh settings, palette and dialogs | UIR-06 | — | ✅ Done into feat/ui-redesign ([PR #80](https://github.com/nguyencongminh090/RANLS/pull/80), `dfe8e3d`) |
-| UIR-08 | Verify accessibility and live frame pacing | UIR-07 | — | ✅ Done into feat/ui-redesign ([PR #81](https://github.com/nguyencongminh090/RANLS/pull/81), `8437826`). Release gated by [RT-05](../todo/RT-05-live-frame-pacing.md) |
+| UIR-08 | Verify accessibility and live frame pacing | UIR-07 | — | ✅ Done into feat/ui-redesign ([PR #81](https://github.com/nguyencongminh090/RANLS/pull/81), `8437826`). Frame pacing verified in [RT-05](../todo/RT-05-live-frame-pacing.md) |
 | UI-26 | Remove dark plates from board PV labels and restyle the board | UIR-04 | — | ✅ Done into feat/ui-redesign ([PR #82](https://github.com/nguyencongminh090/RANLS/pull/82), `6f08394`). Added mid-sprint on user request |
 | UI-27 | Hide the board keyboard cursor until an arrow key is used | UIR-08 | — | ✅ Done into feat/ui-redesign ([PR #83](https://github.com/nguyencongminh090/RANLS/pull/83), `7bf6ab0`). Added mid-sprint on user request |
 | UI-28 | Remove separator chains from UI text | UI-27 | — | ✅ Done into feat/ui-redesign ([PR #84](https://github.com/nguyencongminh090/RANLS/pull/84), `83b93e2`). Added mid-sprint on user request. |
-| RT-05 | Restore sustained live frame pacing | UIR-08 | — | 🚧 In progress. Drawing fixes in [PR #85](https://github.com/nguyencongminh090/RANLS/pull/85), `dfd4d9f`, and [PR #93](https://github.com/nguyencongminh090/RANLS/pull/93). 60 FPS not yet sustained at 20 lines, so it still gates release. Added mid-sprint on user request |
+| RT-05 | Restore sustained live frame pacing | UIR-08 | — | ✅ Done. Drawing fixes in [PR #85](https://github.com/nguyencongminh090/RANLS/pull/85), `dfd4d9f`, [PR #93](https://github.com/nguyencongminh090/RANLS/pull/93) and [PR #95](https://github.com/nguyencongminh090/RANLS/pull/95), `d2c51a8`. [Wayland checks](../design/rt-05/README.md#wayland-verification) verified 60 FPS at 4 and 20 lines on the quiet desktop. Live pacing gate cleared. Added mid-sprint on user request |
 | UI-29 | Remove fade-in and fade-out of the analysis marks on the board | UIR-08 | — | ✅ Done into feat/ui-redesign ([PR #86](https://github.com/nguyencongminh090/RANLS/pull/86), `31f2439`). Added mid-sprint on user request. |
 | NAME-02 | README title and RANLS logo files | NAME-01 | — | ✅ Done into feat/ui-redesign ([PR #87](https://github.com/nguyencongminh090/RANLS/pull/87), `c3fb2f2`). Added mid-sprint on user request. |
 | UI-30 | Visual tree without move text, with curved edges | UIR-05 | — | ✅ Done into feat/ui-redesign ([PR #88](https://github.com/nguyencongminh090/RANLS/pull/88), `3e967d8`). Added mid-sprint on user request. |
@@ -36,7 +36,7 @@ On 2026-12-13 the approved workspace design entered implementation. UIR-01 start
 
 Points have yet to be estimated.
 
-Projects board sync for UX-10 and UIR-02 through UIR-08 is deferred to sprint close because the GitHub token lacks Projects access.
+Projects board sync for UX-10, UIR-02 through UIR-08 and RT-05 is deferred to sprint close because the GitHub token lacks Projects access.
 
 **Lessons carried in from Sprint 27**
 
