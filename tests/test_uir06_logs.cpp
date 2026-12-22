@@ -124,6 +124,11 @@ struct RanlsUir06Probe {
         panel.clearEngineLog();
         settle();
         CHECK(buf->get_char_count() == 0);
+        CHECK(panel.gutterArea_.has_css_class("empty"));
+        panel.appendSend("START 15");
+        panel.flushPending();
+        CHECK_FALSE(panel.gutterArea_.has_css_class("empty"));
+        panel.clearEngineLog();
         CHECK_FALSE(w.engineLog_.has_css_class("log-errors"));
         CHECK(w.moveLog_.get_label() == "Move Log (1)");
     }

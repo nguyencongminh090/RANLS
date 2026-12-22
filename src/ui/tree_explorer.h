@@ -1,5 +1,6 @@
 #pragma once
 
+#include "model/board_state.h"
 #include "model/variation_tree.h"
 
 #include <gtkmm.h>
@@ -11,7 +12,7 @@ public:
     TreeExplorer();
 
     /// Rebuild the view from the given move history and variation tree.
-    void update(const class MoveHistory &history, const class VariationTree &tree, int boardSize);
+    void update(const class MoveHistory &history, const class VariationTree &tree, const BoardState &board);
 
     /// I18N-02: re-apply the column titles after a language change.
     void retranslate();
@@ -31,6 +32,7 @@ private:
         std::string         depthStr;
         std::vector<Coord>  path;      ///< Full path from root to this node.
         bool                isCurrent = false; ///< Is this row the current game position?
+        Stone               stone = Stone::Empty; ///< Colour of the played stone.
 
         static Glib::RefPtr<RowData> create(
             const std::string &no, const std::string &move,

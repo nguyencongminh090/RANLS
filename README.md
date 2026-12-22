@@ -1,4 +1,11 @@
-# Yixin-Board
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="src/resources/icons/scalable/apps/ranls-minimal-dark.svg">
+    <img src="src/resources/icons/scalable/apps/ranls-minimal-light.svg" alt="RANLS analysis tree logo" width="128" height="128">
+  </picture>
+</p>
+
+<h1 align="center">RANLS</h1>
 
 **This project is a modified version of [Yixin-Board](https://github.com/accreator/Yixin-Board) by [accreator](https://github.com/accreator).**
 

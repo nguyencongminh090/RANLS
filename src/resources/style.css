@@ -191,12 +191,52 @@ columnview header {
     padding: 4px 8px;
 }
 columnview row { padding: 4px 8px; }
-.tree-explorer columnview header, .tree-explorer columnview row { padding: 4px 0; }
+/* UI-32. A flat list: no grid lines, stone pills and a tinted current row. */
+.tree-explorer columnview, .tree-explorer columnview listview { background: none; }
+.tree-explorer columnview > header {
+    padding: 0 4px;
+    background: none;
+    box-shadow: none;
+    border-bottom: 1px solid @ranls_line;
+}
+.tree-explorer columnview > header > button {
+    padding: 6px 4px;
+    border: none;
+    background: none;
+    box-shadow: none;
+    color: @ranls_muted;
+    font-weight: 500;
+}
+.tree-explorer columnview > listview { padding: 4px 0; }
+.tree-explorer columnview > listview > row {
+    margin: 1px 4px;
+    padding: 0;
+    border-radius: 8px;
+}
+.tree-explorer columnview > listview > row > cell { padding: 4px 4px; }
 .tree-explorer row:selected {
     color: @ranls_ink;
     background: @ranls_selected;
+    box-shadow: none;
 }
 .tree-explorer .current-row { font-weight: 700; }
+.tree-explorer .move-number { color: @ranls_muted; }
+.tree-explorer .move-number.current-row { color: @ranls_accent; }
+.tree-explorer .stone-pill {
+    padding: 1px 8px;
+    border-radius: 12px;
+    border: 1px solid @ranls_line;
+    font-weight: 600;
+}
+.tree-explorer .stone-pill.black { background: @ranls_black_stone; color: @ranls_white_stone; }
+.tree-explorer .stone-pill.white { background: @ranls_white_stone; color: @ranls_black_stone; }
+.tree-explorer .line-badge {
+    padding: 1px 8px;
+    border-radius: 6px;
+    background: alpha(@ranls_accent, 0.12);
+    color: @ranls_accent;
+    font-size: 0.9em;
+}
 
 .bottom-panel, notebook > header {
     border: none;
@@ -228,6 +268,7 @@ notebook > header > tabs > tab:checked {
 
 /* A solid surface also backs the console when the drawer covers the tree. */
 .workspace-drawer { background: @ranls_surface; }
+.workspace-drawer.floating { border-top: 1px solid @ranls_line; }
 .restore-rail { padding: 4px; min-width: 20px; }
 .restore-rail label { transform: rotate(-90deg); }
 
@@ -252,7 +293,33 @@ notebook > header > tabs > tab:checked {
     padding: 8px 16px;
     box-shadow: 0 4px 12px alpha(black, 0.18);
 }
-button.log-errors { color: @ranls_error; font-weight: 600; }
+
+/* UI-31. The log bar reads as tabs under the drawer they control. */
+.log-bar {
+    padding: 0 4px;
+    background: @ranls_workspace;
+    border-top: 1px solid @ranls_line;
+}
+.log-bar button {
+    padding: 8px 12px;
+    min-height: 0;
+    border: none;
+    border-radius: 0 0 8px 8px;
+    background: none;
+    box-shadow: none;
+    color: @ranls_muted;
+    font-weight: 500;
+}
+.log-bar button:hover { color: @ranls_ink; background: @ranls_wash; }
+.log-bar button:checked {
+    color: @ranls_accent;
+    background: @ranls_surface;
+    box-shadow: inset 0 2px @ranls_accent;
+    font-weight: 600;
+}
+.log-bar button.log-errors,
+.log-bar button.log-errors:checked { color: @ranls_error; font-weight: 600; }
+.engine-gutter.empty { border-right-color: transparent; }
 
 /* Dialogs and command search share the workspace palette. */
 .workspace-dialog {

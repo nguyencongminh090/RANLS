@@ -45,7 +45,6 @@ struct RanlsUir05Probe {
         auto row = table.store_->get_item(table.selection_->get_selected());
         CHECK(row->path == path);
         CHECK(row->isCurrent);
-        CHECK(row->noStr.starts_with("▶"));
         CHECK(panel.winGraph().currentIndex_ == game.history().currentIndex());
     }
 
@@ -68,6 +67,12 @@ struct RanlsUir05Probe {
         settle();
         checkPath();
         CHECK(picks == 0);
+        // UI-30: nodes are unlabelled, so columns stay one node wide.
+        CHECK(visual.cellW_ == 32);
+        for (int i = 0; i < int(visual.nodes_.size()); ++i) {
+            const auto &n = visual.nodes_[i];
+            CHECK(visual.hit(16 + n.col * 32, 16 + n.row * 32) == i);
+        }
         REQUIRE(visual.drawArea_.grab_focus());
         CHECK_FALSE(visual.navigate(GDK_KEY_Up, 0, Gdk::ModifierType::CONTROL_MASK));
         REQUIRE(visual.navigate(GDK_KEY_Up, 0, {}));
@@ -97,6 +102,21 @@ struct RanlsUir05Probe {
         CHECK(game.history().moveCount() == 3);
     }
 
+    void loadedColours()
+    {
+        // Loaded positions choose their own colours, so ply parity is not enough.
+        REQUIRE(game.loadPosition({{{7,7}, Stone::White}, {{8,6}, Stone::White}, {{6,8}, Stone::Black}}));
+        settle();
+        REQUIRE(table.store_->get_n_items() == 3);
+        CHECK(table.store_->get_item(0)->stone == Stone::White);
+        CHECK(table.store_->get_item(1)->stone == Stone::White);
+        CHECK(table.store_->get_item(2)->stone == Stone::Black);
+        // Same squares, swapped colours: the rows must not stay stale.
+        REQUIRE(game.loadPosition({{{7,7}, Stone::Black}, {{8,6}, Stone::White}, {{6,8}, Stone::Black}}));
+        settle();
+        CHECK(table.store_->get_item(0)->stone == Stone::Black);
+    }
+
     void translate()
     {
         REQUIRE(game.makeMove({7,7}));
@@ -124,9 +144,9 @@ struct RanlsUir05Probe {
     void deep()
     {
         for (int i = 0; i < 96; ++i) REQUIRE(game.makeMove({i%15, i/15}));
-        for (int i = 0; i < 5; ++i) {
+        for (int i = 0; i < 25; ++i) {
             REQUIRE(game.undoMove());
-            REQUIRE(game.makeMove({i, 11}));
+            REQUIRE(game.makeMove({i%15, 11 + i/15}));
         }
         settle();
         checkPath();
@@ -179,6 +199,12 @@ TEST_CASE("UIR-05: reveal deep forks on entry and navigation, leave analysis scr
     RanlsUir05Probe{}.deep();
 }
 
+
+TEST_CASE("UI-32: table stones follow the board, not ply parity")
+{
+    if (!gtk_init_check()) return;
+    RanlsUir05Probe{}.loadedColours();
+}
 
 TEST_CASE("UIR-05: Vietnamese narrow switcher and annotations honor reduced motion")
 {

@@ -607,11 +607,12 @@ void MainWindow::buildLayout()
     engineLog_.set_action_name("win.show-engine-log");
     collapse_.set_icon_name("pan-down-symbolic");
     collapse_.signal_clicked().connect([this] { onToggleBottomPanel(false); });
-    logBar_.add_css_class("linked");
-    for (auto button : {&moveLog_, &engineLog_}) {
-        button->set_hexpand(true);
+    // UI-31: compact tabs on the left, collapse control at the far end.
+    logBar_.add_css_class("log-bar");
+    for (auto button : {&moveLog_, &engineLog_})
         logBar_.append(*button);
-    }
+    collapse_.set_hexpand(true);
+    collapse_.set_halign(Gtk::Align::END);
     logBar_.append(collapse_);
     set_child(rootBox_);
     syncWorkspace();
@@ -728,6 +729,9 @@ void MainWindow::syncWorkspace()
         drawer_.set_size_request(-1, dock ? -1 : 180);
         if (dock) mainVPaned_.set_end_child(drawer_);
         else overlay.add_overlay(drawer_);
+        // UI-31: the docked drawer has the Paned divider; an overlay needs its own edge.
+        if (dock) drawer_.remove_css_class("floating");
+        else drawer_.add_css_class("floating");
     }
     // Floating panels are added after the notice when the window changes size.
     if (workspace_.get_last_child() != &notice_) notice_.insert_at_end(workspace_);
