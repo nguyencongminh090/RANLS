@@ -184,7 +184,25 @@ add_test(NAME port04-no-posix-math-constants
 # available, so it is safe in a headless CI.
 pkg_check_modules(GTKMM REQUIRED IMPORTED_TARGET gtkmm-4.0)
 
+# NAME-03: the UI tests link their own copy of the app's GResource bundle.
+set(RANLS_UI_TEST_GRESOURCE_C ${CMAKE_CURRENT_BINARY_DIR}/ranls_gresource.c)
+file(GLOB_RECURSE RANLS_UI_TEST_RESOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/resources/*)
+add_custom_command(
+    OUTPUT  ${RANLS_UI_TEST_GRESOURCE_C}
+    COMMAND ${GLIB_COMPILE_RESOURCES}
+            --target=${RANLS_UI_TEST_GRESOURCE_C}
+            --sourcedir=${CMAKE_SOURCE_DIR}/src/resources
+            --generate-source
+            ${RANLS_GRESOURCE_XML}
+    DEPENDS ${RANLS_GRESOURCE_XML} ${RANLS_UI_TEST_RESOURCES}
+    VERBATIM
+)
+set_source_files_properties(${RANLS_UI_TEST_GRESOURCE_C} PROPERTIES
+    COMPILE_OPTIONS "$<IF:$<BOOL:${MSVC}>,/w,-w>")
+
 add_executable(ranls-gui-ui-tests
+    ${RANLS_UI_TEST_GRESOURCE_C}
+    test_name03_app_icon.cpp
     test_ui07_pv_view_rows.cpp
     test_ui08_no_empty_state_text.cpp
     test_ui10_engine_log_scroll_target.cpp

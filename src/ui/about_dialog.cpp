@@ -88,10 +88,9 @@ AboutDialog::AboutDialog(Gtk::Window &parent)
     scroll->set_child(*row);
     outer->append(*scroll);
 
-    // Left: app icon. No bespoke logo asset ships yet (UI-11 boundary — do
-    // not commit a new binary), so fall back to a themed stock icon.
+    // Left: app icon (NAME-03, bundled in the GResource).
     auto *logo = Gtk::make_managed<Gtk::Image>();
-    logo->set_from_icon_name("applications-games-symbolic");
+    logo->set_from_icon_name("com.ranls.gui");
     logo->set_pixel_size(56);
     logo->set_valign(Gtk::Align::START);
     row->append(*logo);
