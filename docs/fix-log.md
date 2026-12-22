@@ -111,3 +111,4 @@ delete an existing row — a wrong past entry gets a new correcting entry, not a
 | 2026-12-20 | UI-27 hides the board keyboard cursor until an arrow key is used. | [detail](fix-log/2026-12-20-ui27-idle-cursor.md) |
 | 2026-12-20 | UI-28 removes `·` separator chains from the status bar, log tabs, branch labels, accessible names and palette placeholder. | [detail](fix-log/2026-12-20-ui28-separator-chains.md) |
 | 2026-12-21 | UI-29 removes the fade-in and fade-out of the analysis marks on the board. | [detail](fix-log/2026-12-21-ui29-board-fade.md) |
+| 2026-12-22 | UI-30 removes move text from the Visual tree and curves its edges. | [detail](fix-log/2026-12-22-ui30-tree-nodes.md) |

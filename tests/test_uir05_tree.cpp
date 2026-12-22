@@ -68,6 +68,12 @@ struct RanlsUir05Probe {
         settle();
         checkPath();
         CHECK(picks == 0);
+        // UI-30: nodes are unlabelled, so columns stay one node wide.
+        CHECK(visual.cellW_ == 32);
+        for (int i = 0; i < int(visual.nodes_.size()); ++i) {
+            const auto &n = visual.nodes_[i];
+            CHECK(visual.hit(16 + n.col * 32, 16 + n.row * 32) == i);
+        }
         REQUIRE(visual.drawArea_.grab_focus());
         CHECK_FALSE(visual.navigate(GDK_KEY_Up, 0, Gdk::ModifierType::CONTROL_MASK));
         REQUIRE(visual.navigate(GDK_KEY_Up, 0, {}));
@@ -124,9 +130,9 @@ struct RanlsUir05Probe {
     void deep()
     {
         for (int i = 0; i < 96; ++i) REQUIRE(game.makeMove({i%15, i/15}));
-        for (int i = 0; i < 5; ++i) {
+        for (int i = 0; i < 25; ++i) {
             REQUIRE(game.undoMove());
-            REQUIRE(game.makeMove({i, 11}));
+            REQUIRE(game.makeMove({i%15, 11 + i/15}));
         }
         settle();
         checkPath();
