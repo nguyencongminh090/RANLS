@@ -5,7 +5,7 @@
 
 User request: the Table (Current Line) view looked classic.
 
-- Flat list: no header dividers or button look, rounded rows, accent bar on the current row
+- Flat list: no header dividers or button look, rounded rows, tinted and bold current row
   (replaces the `▶` text marker).
 - Moves are stone-coloured pills. Colour comes from `BoardState`, because loaded positions need
   not alternate.

@@ -191,7 +191,7 @@ columnview header {
     padding: 4px 8px;
 }
 columnview row { padding: 4px 8px; }
-/* UI-32. A flat list: no grid lines, stone pills and a rounded current row. */
+/* UI-32. A flat list: no grid lines, stone pills and a tinted current row. */
 .tree-explorer columnview, .tree-explorer columnview listview { background: none; }
 .tree-explorer columnview > header {
     padding: 0 4px;
@@ -217,7 +217,7 @@ columnview row { padding: 4px 8px; }
 .tree-explorer row:selected {
     color: @ranls_ink;
     background: @ranls_selected;
-    box-shadow: inset 3px 0 @ranls_accent;
+    box-shadow: none;
 }
 .tree-explorer .current-row { font-weight: 700; }
 .tree-explorer .move-number { color: @ranls_muted; }
