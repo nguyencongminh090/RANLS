@@ -33,51 +33,58 @@ TreeExplorer::TreeExplorer()
     columnView_.set_model(selection_);
 
     // ── Column factories ────────────────────────────────────────────────────
-    auto makeColumn = [this](const char *title,
-                             const std::function<std::string(const Glib::RefPtr<RowData>&)> &getter,
-                             float xalign, int widthChars, bool expand = false) {
+    enum class Cell { Number, Move, Value, Line };
+    auto makeColumn = [this](Cell kind, std::string RowData::*field, int widthChars) {
         auto factory = Gtk::SignalListItemFactory::create();
-        factory->signal_setup().connect([xalign, widthChars](const Glib::RefPtr<Gtk::ListItem> &item) {
+        factory->signal_setup().connect([kind, widthChars](const Glib::RefPtr<Gtk::ListItem> &item) {
             auto *label = Gtk::make_managed<Gtk::Label>();
-            label->set_xalign(xalign);
+            label->set_xalign(kind == Cell::Number ? 1 : kind == Cell::Move ? 0.5 : 0);
             // Reserve room so columns don't shift when analysis fills in.
             label->set_width_chars(widthChars);
+            if (kind == Cell::Number) label->add_css_class("move-number");
+            // The move pill and the line badge hug their text.
+            if (kind == Cell::Move || kind == Cell::Line) label->set_halign(Gtk::Align::START);
+            if (kind == Cell::Move) label->add_css_class("stone-pill");
+            if (kind == Cell::Line) label->set_ellipsize(Pango::EllipsizeMode::END);
             item->set_child(*label);
         });
-        factory->signal_bind().connect([getter](const Glib::RefPtr<Gtk::ListItem> &item) {
+        factory->signal_bind().connect([kind, field](const Glib::RefPtr<Gtk::ListItem> &item) {
             auto *label = dynamic_cast<Gtk::Label*>(item->get_child());
             auto  row   = std::dynamic_pointer_cast<RowData>(item->get_item());
-            if (label && row) {
-                const auto text = getter(row);
-                label->set_text(text);
-                // Labels are recycled, so always set or clear the class.
-                if (text == "-")
-                    label->add_css_class("no-data");
-                else
-                    label->remove_css_class("no-data");
-                // Highlight the row that matches the current game position
-                // (UI-02: current-path highlight, parity with TreeNodeView).
-                if (row->isCurrent)
-                    label->add_css_class("current-row");
-                else
-                    label->remove_css_class("current-row");
+            if (!label || !row) return;
+            const std::string &text = (*row).*field;
+            // Missing values stay blank: a grid of dashes is only noise.
+            label->set_text(text == "-" ? "" : text);
+            // Labels are recycled, so always set or clear every state.
+            auto toggle = [label](const char *name, bool on) {
+                if (on) label->add_css_class(name);
+                else label->remove_css_class(name);
+            };
+            // Highlight the row that matches the current game position
+            // (UI-02: current-path highlight, parity with TreeNodeView).
+            toggle("current-row", row->isCurrent);
+            if (kind == Cell::Move) {
+                toggle("black", row->stone == Stone::Black);
+                toggle("white", row->stone == Stone::White);
+            }
+            if (kind == Cell::Line) {
+                toggle("line-badge", !text.empty());
+                label->set_tooltip_text(text);
             }
         });
-        auto col = Gtk::ColumnViewColumn::create(title, factory);
+        auto col = Gtk::ColumnViewColumn::create("", factory);
         col->set_resizable(true);
-        col->set_expand(expand);
+        col->set_expand(kind == Cell::Line);
         columnView_.append_column(col);
         columns_.push_back(col);
     };
 
-    // The move number is right-aligned so digits line up past the current-row
-    // marker; everything else starts under its header.
-    makeColumn("", [](const Glib::RefPtr<RowData> &r) { return r->noStr; }, 1, 5);
-    makeColumn("", [](const Glib::RefPtr<RowData> &r) { return r->moveStr; }, 0, 3);
-    makeColumn("", [](const Glib::RefPtr<RowData> &r) { return r->evalStr; }, 0, 5);
-    makeColumn("", [](const Glib::RefPtr<RowData> &r) { return r->nodesStr; }, 0, 6);
-    makeColumn("", [](const Glib::RefPtr<RowData> &r) { return r->depthStr; }, 0, 3);
-    makeColumn("", [](const Glib::RefPtr<RowData> &r) { return r->line; }, 0, -1, true);
+    makeColumn(Cell::Number, &RowData::noStr, 4);
+    makeColumn(Cell::Move,   &RowData::moveStr, 3);
+    makeColumn(Cell::Value,  &RowData::evalStr, 4);
+    makeColumn(Cell::Value,  &RowData::nodesStr, 6);
+    makeColumn(Cell::Value,  &RowData::depthStr, 3);
+    makeColumn(Cell::Line,   &RowData::line, -1);
     retranslate();
 
     // Selecting a row (click or keyboard) jumps to that position — same target
@@ -126,8 +133,9 @@ void TreeExplorer::retranslate()
         columns_[i]->set_title(titles[i]);
 }
 
-void TreeExplorer::update(const MoveHistory &history, const VariationTree &tree, int boardSize)
+void TreeExplorer::update(const MoveHistory &history, const VariationTree &tree, const BoardState &board)
 {
+    const int boardSize = board.size();
     const TreeNode *node = tree.root();
     const auto &moves = history.moves();
     int count = history.moveCount();
@@ -181,13 +189,14 @@ void TreeExplorer::update(const MoveHistory &history, const VariationTree &tree,
         bool isCurrent = isCurrentHistoryRow(i, count);
 
         newRows.push_back(RowData::create(
-            isCurrent ? "▶ " + noStr : noStr,
+            noStr,
             moveStr,
             evalStr,
             nodesStr,
             depthStr,
             currentPath,
             isCurrent));
+        newRows.back()->stone = board.stoneAt(playedMove);
         if (node) newRows.back()->line = tree_labels::line(*node, i + 1, boardSize);
     }
 
@@ -214,7 +223,8 @@ void TreeExplorer::update(const MoveHistory &history, const VariationTree &tree,
             && existing->nodesStr == fresh->nodesStr
             && existing->depthStr == fresh->depthStr
             && existing->path == fresh->path
-            && existing->isCurrent == fresh->isCurrent;
+            && existing->isCurrent == fresh->isCurrent
+            && existing->stone == fresh->stone;
         if (!same) {
             store_->splice(i, 1, {fresh});
         }

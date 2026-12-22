@@ -118,7 +118,7 @@ void AnalysisPanel::retranslate()
     pvView_.retranslate();
     winGraph_.retranslate();
     treeExplorer_.retranslate();
-    treeExplorer_.update(gameState_.history(), gameState_.tree(), gameState_.boardSize());
+    treeExplorer_.update(gameState_.history(), gameState_.tree(), gameState_.board());
     treeNodeView_.update(gameState_.tree().root(), gameState_.currentPath(), gameState_.boardSize());
 }
 
@@ -138,7 +138,7 @@ void AnalysisPanel::connectSignals()
     // including archive load, emit board_changed and rebuild the geometry.
     gameState_.signal_tree_updated.connect([this]() {
         // Table shows history of moves up to the current position.
-        treeExplorer_.update(gameState_.history(), gameState_.tree(), gameState_.boardSize());
+        treeExplorer_.update(gameState_.history(), gameState_.tree(), gameState_.board());
     });
 
     // Board changes → update the WinGraph highlight and tree path.
@@ -164,7 +164,7 @@ void AnalysisPanel::connectSignals()
         winGraph_.setData(data.black, data.white, gameState_.history().currentIndex(),
                           gameState_.viewConfig().winGraphMode);
         // Update Table with the new position's history
-        treeExplorer_.update(gameState_.history(), gameState_.tree(), gameState_.boardSize());
+        treeExplorer_.update(gameState_.history(), gameState_.tree(), gameState_.board());
         treeNodeView_.update(gameState_.tree().root(), gameState_.currentPath(), gameState_.boardSize());
     });
 
@@ -189,7 +189,7 @@ void AnalysisPanel::connectSignals()
     // Visual tab's click-to-jump).
     treeExplorer_.signal_node_selected.connect([this](std::vector<Coord> path) {
         if (!gameState_.gotoPath(path))
-            treeExplorer_.update(gameState_.history(), gameState_.tree(), gameState_.boardSize());
+            treeExplorer_.update(gameState_.history(), gameState_.tree(), gameState_.board());
     });
 }
 
