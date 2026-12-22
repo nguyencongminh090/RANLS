@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 #include <numbers>
 
 // ── Board colors ─────────────────────────────────────────────────────────────
@@ -74,7 +75,7 @@ BoardRenderer::Geometry BoardRenderer::computeGeometry(int width, int height) co
 // a thin soft contour that follows the glyphs, never a filled plate.
 void BoardRenderer::drawText(const Cairo::RefPtr<Cairo::Context> &cr, const std::string &text,
                              double cx, double cy, double size, double maxWidth,
-                             const Ink &ink, double outline)
+                             const Ink &ink, double outline, TagOutline *tag)
 {
     cr->select_font_face(labelFamily_, Cairo::ToyFontFace::Slant::NORMAL,
                          Cairo::ToyFontFace::Weight::BOLD);
@@ -93,18 +94,56 @@ void BoardRenderer::drawText(const Cairo::RefPtr<Cairo::Context> &cr, const std:
     if (outline > 0.0) {
         cr->save();
         cr->begin_new_path();
-        cr->move_to(tx, ty + size * 0.04);   // a touch lower: reads as a shadow
-        cr->text_path(text);
-        cr->set_line_join(Cairo::Context::LineJoin::ROUND);
-        cr->set_line_width(std::max(1.5, size * 0.17));
         cr->set_source_rgba(0.10, 0.07, 0.04, outline);
-        cr->stroke();
+        auto font = cr->get_scaled_font();
+        if (!tag || !tag->mask || tag->text != text || tag->font->cobj() != font->cobj() ||
+            tag->antialias != cr->get_antialias()) {
+            cr->move_to(tx, ty + size * 0.04);   // a touch lower: reads as a shadow
+            cr->text_path(text);
+            cr->set_line_join(Cairo::Context::LineJoin::ROUND);
+            cr->set_line_width(std::max(1.5, size * 0.17));
+            if (tag) {
+                cacheTagOutline(cr, *tag);
+                tag->text = text;
+                tag->font = font;
+            } else cr->stroke();
+        }
+        if (tag) cr->mask(tag->mask, tag->x, tag->y);
         cr->restore();
     }
     cr->set_source_rgba(ink.r, ink.g, ink.b, ink.a);
     cr->move_to(tx, ty);
     cr->show_text(text);
     cr->begin_new_path();   // show_text leaves a current point
+}
+
+// RT-05: the contour stroke dominates board drawing at twenty tags. Copy the
+// original glyph path so the mask agrees with the target's font metrics even
+// when GTK records at 1× for replay at 2×. The text itself stays on the target.
+void BoardRenderer::cacheTagOutline(const Cairo::RefPtr<Cairo::Context> &cr, TagOutline &tag)
+{
+    ++tagOutlinePaints_;
+    double left, top, right, bottom;
+    cr->get_path_extents(left, top, right, bottom);
+    // Round joins extend half the stroke past the path. Include one more
+    // logical pixel for antialiasing, keeping the origin on a whole pixel.
+    const double pad = 0.5 * cr->get_line_width() + 1;
+    tag.x = std::floor(left - pad);
+    tag.y = std::floor(top - pad);
+    const int w = static_cast<int>(std::ceil(right + pad) - tag.x);
+    const int h = static_cast<int>(std::ceil(bottom + pad) - tag.y);
+    tag.mask = Cairo::ImageSurface::create(Cairo::ImageSurface::Format::A8, w * scale_, h * scale_);
+    tag.mask->set_device_scale(scale_);
+    auto paint = Cairo::Context::create(tag.mask);
+    paint->translate(-tag.x, -tag.y);
+    tag.antialias = cr->get_antialias();
+    paint->set_antialias(tag.antialias);
+    paint->set_line_join(cr->get_line_join());
+    paint->set_line_width(cr->get_line_width());
+    const std::unique_ptr<Cairo::Path> path(cr->copy_path());
+    paint->append_path(*path);
+    paint->stroke();
+    cr->begin_new_path();
 }
 
 // One stone body for real, ghost and hover stones: lit from the top left.
@@ -242,6 +281,7 @@ void BoardRenderer::drawGrid(const Cairo::RefPtr<Cairo::Context> &cr)
     const int side = boardPx_ + 2 * kPad + 1;
     const BackgroundKey key{cellSize_, marginLeft_, marginTop_, boardPx_, bs, scale_};
     if (!background_ || key != backgroundKey_) {
+        tagOutlines_.clear();   // glyph positions also depend on this layout and scale
         background_ = Cairo::ImageSurface::create(Cairo::ImageSurface::Format::ARGB32,
                                                   side * scale_, side * scale_);
         background_->set_device_scale(scale_);
@@ -712,11 +752,6 @@ void BoardRenderer::drawSearchOverlay(const Cairo::RefPtr<Cairo::Context> &cr)
 
     using Kind = BoardViewModel::SearchOverlayMark::Kind;
     const double rMark = stoneRadius() * 0.42;
-    auto label = [&](const std::string &value, double cx, double cy, double scale) {
-        drawText(cr, value, cx, cy, std::max(8.0, cellSize_ * scale), cellSize_ * 0.94,
-                 {1.0, 1.0, 1.0}, 0.70);
-    };
-
     for (const auto &m : marks) {
         if (!m.pos.isValid(vm_.boardSize)) continue;
         if (m.alpha <= 0.0) continue;
@@ -748,7 +783,8 @@ void BoardRenderer::drawSearchOverlay(const Cairo::RefPtr<Cairo::Context> &cr)
             std::string value = m.label;
             if (value.ends_with(".0%")) value.replace(value.size() - 3, 3, "%");
             // The PV rank is left to the PV list and the cell tooltip.
-            label(value, cx, cy, 0.34);
+            drawText(cr, value, cx, cy, std::max(8.0, cellSize_ * 0.34), cellSize_ * 0.94,
+                     {1.0, 1.0, 1.0}, 0.70, &tagOutlines_[m.pos]);
             break;
         }
         case Kind::Lost: {

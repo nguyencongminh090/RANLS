@@ -324,9 +324,151 @@ Findings:
   followed by a late tick, and 2% at 10 to 12 ms. This accounts for most `present` misses
   that session 5 left open: the late frames had a median of 12.7 ms of work.
 
-## Still to do
+## Open after session 6
 
 1. Find what a new analysis delivery makes the window lay out and repaint at twenty lines,
    and bring those frames under about 11 ms.
 2. Separate the HDMI monitor from the browsers: each alone, on an idle machine.
 3. Meet the RT-05 acceptance criteria.
+
+## Session 7 · 2026-12-22
+
+The starting build was main at `bd4389d`, including the three previous fixes.
+This session used the 60 Hz laptop panel with the 120 Hz HDR HDMI display connected
+throughout. Firefox was open initially and exited during the first comparison.
+The matched repeat ran with Firefox closed. Session 6 used only the panel.
+
+- Core i7-1165G7, performance profile, KWin Wayland, GTK 4.22.4 with its default
+  Vulkan renderer. Scale 1, 1280×800 window, 640×708 board.
+- Rapfi `ec8b5e8e`, `Model20260727-V0-FreshValue.bin`, two threads, 64 MiB hash.
+  The [probe](../../../scripts/perf/frame_probe.cpp) moves the hover point every tick
+  and alternates six ticks with preview and six without. The twenty-line run adds
+  the seeded 96-move branch.
+- Each run lasted 96 s. [Results and compressed traces](session7/) cover three 30 s
+  windows after a 5 s warm-up. Work measures update through after-paint. The loop
+  gap is the worst interval of a 16 ms timer. All times below are in ms.
+
+### Where the time went
+
+In the initial twenty-line run, 243 of 5,060 frames followed a new analysis
+delivery. Every such frame went through GTK layout. Only six other frames did.
+The table counts a delivery or log change between consecutive after-paints.
+Late means that presentation followed the previous one by more than 25 ms.
+This counts late frames, while the window reports count missed refreshes.
+
+| Frame | Count | Late | Work median / p95 |
+|---|---:|---:|---:|
+| New analysis, with or without logs | 243 | 28 | 8.69 / 12.81 |
+| Log change only | 208 | 20 | 7.28 / 10.80 |
+| Neither | 4,609 | 292 | 7.32 / 10.62 |
+
+The slowest frame took 15.58 ms. A delivery increased the risk of missing a
+refresh, but most late frames happened during ordinary board motion. That
+differs from session 6, where more than half carried a delivery.
+
+Under Xvfb with Cairo, a separate instrumented run at twenty lines recorded
+108 deliveries after warm-up. A typical delivery refreshed two rows. Median and
+p95 times were 0.35 / 0.70 for PV updates, 0.41 / 0.77 for engine status,
+0.17 / 0.25 for graph drawing, 0.62 / 0.83 for the seven table updates and
+0.09 / 0.11 for the 36 log flushes on delivery frames. The visual tree did
+no layout. These callbacks can run outside the frame and their times are
+not additive.
+
+Only 29 of the 781 frames changed any tag text. In a separate run omitting
+only the text outlines, the median delivery frame went from 10.29 to 9.04
+and an ordinary frame from 8.31 to 7.43. Disabling PV binding instead gave
+9.53 and 8.09 respectively. Repeating the unmodified control gave 10.27 and
+8.12. These diagnostics include Cairo replay, which timing the board draw
+callback alone misses.
+
+To isolate the effect, the [overlay benchmark](../../../scripts/perf/overlay_bench.cpp)
+fixture used 7 stones, 20 tags and Noto Sans. A temporary harness alternated
+four variants in forward and reverse order for 20 rounds, with 35 timed
+frames per variant per round after five warm-ups. Recording and replaying
+the whole board took 1.96 ms at the median. Omitting only the outlines
+took 0.39, omitting all tag text took 0.34, and changing one label every
+frame took 1.97. This identified repeated outline drawing as the largest
+of these costs.
+
+### Physical comparison
+
+The [outline cache](../../fix-log/2026-12-22-rt05-search-outlines.md) at
+`54f6c8a` reuses the alpha mask for each unchanged label. The text fill stays
+on the original target. All 48 off-screen image comparisons were byte-identical.
+The release build passed all six CTest targets including 317 unit and 179
+real-widget cases under X11/Xvfb, with final flush and keyboard focus covered.
+
+**First pass, excluded from the comparison.** The order was base 4, fix 20,
+fix 4, base 20. The Firefox process group exited at 23:41:31 during fix 4.
+Two gaps between GTK ticks lasted 267 and 356 ms. Across the two gaps,
+the 16 ms timer still ran, with maximum intervals of 16.2 and 17.0 ms.
+Linux `/proc/<pid>/schedstat` sampled about every 4 ms around each gap
+showed 266 and 350 ms of CPU time on KWin's main thread. The app's main
+thread used 6.8 and 9.5 ms and waited runnable for less than 0.12 ms each.
+The stalls coincided with compositor work. The trace cannot tell what caused it.
+The [per-window report](session7/report.txt) retains these runs under `first-`
+and the original baselines under `initial-`.
+
+**Repeat, same desktop for both builds.** Reversed each pair, keeping both
+displays on. No mapped popup, display blanking, missing window, idle engine
+sample or concurrent build was observed. The interval column is the worst
+window p95 between ticks. Work and delivery work are p95 over 90 s, the
+latter including only frames after new analysis. Misses are estimates from
+[report.py](../../../scripts/perf/report.py), summed over all three windows.
+
+| Run in order | Presented FPS by window | Misses | Interval | Work | Delivery work | Worst loop gap |
+|---|---|---:|---:|---:|---:|---:|
+| Fix 4 | 60.00 / 60.00 / 60.00 | 2 | 17.48 | 6.82 | 9.59 | 20.7 |
+| Base 4 | 60.00 / 60.00 / 60.00 | 0 | 17.48 | 7.63 | 10.47 | 22.2 |
+| Base 20 | 59.97 / 60.00 / 60.00 | 3 | 17.50 | 9.89 | 12.16 | 21.7 |
+| Fix 20 | 60.00 / 60.00 / 60.00 | 2 | 17.54 | 7.37 | 9.68 | 23.3 |
+
+At twenty lines, 31 of 256 delivery frames took more than 11 ms in the
+control, down to 4 of 257 with the fix. The slowest frame in the fixed
+build took 12.11 ms. The control also came within one frame of 5,400 at
+twenty lines. The clear improvement is in rendering time. Desktop activity
+had a larger effect on presented FPS across these runs.
+
+Each fixed run reported 5,400 distinct presentation times. Both estimated
+misses in each run surround one backward timestamp (frame 1829 at four,
+312 at twenty). The four-line timestamp even precedes the frame's own
+after-paint. Sorting the times removes both gaps, but cannot verify the
+presentation order.
+
+### Wayland verification
+
+Three additional runs of the fixed build collected compositor feedback directly.
+The settings and workload stayed the same. Run the probe with
+`GSK_RENDERER=default WAYLAND_DEBUG=client` and retain the
+`wp_presentation_feedback` presented and discarded events on stderr.
+The [session files](session7/) pair each `wayland-*` log with its filtered
+`.feedback.gz` trace. Each presentation time in microseconds is
+`(seconds_hi * 2^32 + seconds_lo) * 10^6 + nanoseconds / 1000`. Count events
+in three consecutive half-open 30 s windows starting 5 s after the first
+`F` update. Check successive gaps in arrival order against 1.5 refresh
+periods and check for discarded events.
+
+This uses the display's presentation clock for the window boundaries.
+The usual report assigns frames by GTK update time. The same frame near a
+boundary can therefore fall in adjacent windows in the two reports.
+
+| Lines | Wayland FPS by window | Missed refreshes | Presented interval p95 | Worst tick p95 | Worst work p95 | Worst loop gap |
+|---|---|---:|---:|---:|---:|---:|
+| 20 | 60.00 / 60.00 / 60.00 | 0 | 16.674 | 17.54 | 6.84 | 22.0 |
+| 4 | 59.97 / 60.00 / 60.00 | 1 | 16.668 | 17.51 | 7.01 | 22.7 |
+| 4 repeat | 60.00 / 60.00 / 60.00 | 0 | 16.675 | 17.52 | 6.82 | 21.4 |
+
+In the first four-line check, Wayland discarded one frame between two
+presentations 33.327 ms apart. GTK reported a timestamp for frame 347 in
+that gap. We repeated the same check once. The repeat and the twenty-line
+run each had 5,400 compositor presentations, zero discards and a longest
+gap of 16.681 ms. No GTK timestamp ran backward in these three checks.
+
+**RT-05 verified on the quiet desktop.** Both workloads sustained 60 FPS
+for three 30 s windows on the 60 Hz panel with the second display connected.
+The matched control was already close to this rate, so the cache's measured
+benefit is the extra time available per frame. This clears the live pacing
+release gate for the tested workload. The initial runs demonstrate that a
+busy desktop can still miss refreshes. These measurements do not isolate
+the effect of Firefox, reproduce every historical workspace configuration
+or guarantee performance with an open tooltip.

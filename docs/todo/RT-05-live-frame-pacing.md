@@ -1,20 +1,28 @@
 # RT-05 — Restore sustained live frame pacing
 
-**Status:** 🚧 IN PROGRESS (Sprint 28)
+**Status:** ✅ VERIFIED (Sprint 28)
 **Area:** GTK frame clock, board rendering, candidate rows, tree and log delivery
 **Priority:** P2
 **Source:** [UIR-08 frame measurements](../design/ui-redesign/UIR-08/README.md), 2026-12-20
 **Design:** [Frame budget](../../features/ui-redesign/planning.md#migration-and-acceptance)
 **Depends on / relates to:** RT-01, RT-03, RT-04, UIR-03, UIR-08
 
+The [search label fix](../fix-log/2026-12-22-rt05-search-outlines.md)
+reduced p95 work on twenty-line delivery frames from 12.16 to 9.68 ms.
+[Session 7](../design/rt-05/README.md#session-7--2026-12-22) verified
+60 FPS at both line counts on the quiet desktop using direct Wayland
+feedback. The first four-line check had one discard. The repeat had none.
+All six CTest targets passed, including 317 unit and 179 GTK cases.
+The live pacing release gate is cleared for this workload.
+
 ## Problem
 
 The physical 60 Hz test missed refreshes during live motion at four and
 twenty candidate lines. The worst main-loop delays could also interrupt
 keyboard and pointer responses. Both orders of the matched Xvfb stress
-comparison showed a higher p95 tick-to-paint time in UIR-08. The physical
-UIR-07 control and the matched historical UIR-02 versus UIR-03 controls
-remain open. Keep release gated on a measured rerun.
+comparison showed a higher p95 tick-to-paint time in UIR-08. The [physical controls](../design/rt-05/README.md#session-4--2026-12-20)
+include UIR-07. The historical UIR-02 versus UIR-03 comparison remains
+open and separate from verification of the current build.
 
 ## Scope (in order)
 

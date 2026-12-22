@@ -2,6 +2,7 @@
 
 #include "analysis_display.h"
 #include <array>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -86,6 +87,8 @@ public:
     int glowRenders() const { return glowRenders_; }
     /// RT-05: how many stone bodies have been shaded live, gradient and all.
     int stoneBodyPaints() const { return stoneBodyPaints_; }
+    /// RT-05: how many search label outlines have been rasterised.
+    int tagOutlinePaints() const { return tagOutlinePaints_; }
 
     void setEmphasis(Coord best, double strength)
     {
@@ -138,11 +141,24 @@ private:
 
     // ── Shared painters (UI-26) ─────────────────────────────────────────────
     struct Ink { double r, g, b, a = 1.0; };
+    /// One alpha mask per board cell. The scaled font identifies the family,
+    /// size, hinting and transform used on the original target surface.
+    struct TagOutline {
+        std::string text;
+        Cairo::RefPtr<Cairo::ScaledFont> font;
+        Cairo::Antialias antialias{};
+        double x = 0, y = 0;
+        Cairo::RefPtr<Cairo::ImageSurface> mask;
+    };
+    std::map<Coord, TagOutline> tagOutlines_;
+    int tagOutlinePaints_ = 0;
+    void cacheTagOutline(const Cairo::RefPtr<Cairo::Context> &cr, TagOutline &tag);
+
     /// Bold text centred on (cx, cy) by its ink box, shrunk to `maxWidth`.
     /// `outline` > 0 adds a thin dark contour of that alpha for light text on wood.
     void drawText(const Cairo::RefPtr<Cairo::Context> &cr, const std::string &text,
                   double cx, double cy, double size, double maxWidth,
-                  const Ink &ink, double outline = 0.0);
+                  const Ink &ink, double outline = 0.0, TagOutline *tag = nullptr);
     /// Shaded stone, painted live. Used for the cached images and the hover stone.
     void drawStoneBody(const Cairo::RefPtr<Cairo::Context> &cr, Stone stone,
                        double cx, double cy, double alpha);
