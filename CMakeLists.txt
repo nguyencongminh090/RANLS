@@ -222,16 +222,16 @@ if(UNIX AND NOT APPLE)
 
         set(RANLS_ICON com.ranls.gui)
         configure_file(\"\${RANLS_TEMPLATE}\"
-            \"${CMAKE_CURRENT_BINARY_DIR}/com.ranls.gui.desktop\" @ONLY)
-        file(INSTALL \"${CMAKE_CURRENT_BINARY_DIR}/com.ranls.gui.desktop\"
+            \"${CMAKE_CURRENT_BINARY_DIR}/generated/desktop/com.ranls.gui.desktop\" @ONLY)
+        file(INSTALL \"${CMAKE_CURRENT_BINARY_DIR}/generated/desktop/com.ranls.gui.desktop\"
             DESTINATION \"\${CMAKE_INSTALL_PREFIX}/share/applications\")
 
         # Full icon path, so it shows even outside the icon theme's folders.
         # Executable, so desktops treat it as a trusted launcher.
         set(RANLS_ICON \"\${RANLS_BINDIR}/share/icons/hicolor/scalable/apps/com.ranls.gui.svg\")
         configure_file(\"\${RANLS_TEMPLATE}\"
-            \"${CMAKE_CURRENT_BINARY_DIR}/RANLS.desktop\" @ONLY)
-        file(INSTALL \"${CMAKE_CURRENT_BINARY_DIR}/RANLS.desktop\"
+            \"${CMAKE_CURRENT_BINARY_DIR}/generated/desktop/RANLS.desktop\" @ONLY)
+        file(INSTALL \"${CMAKE_CURRENT_BINARY_DIR}/generated/desktop/RANLS.desktop\"
             DESTINATION \"\${CMAKE_INSTALL_PREFIX}\"
             PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE
                 GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
