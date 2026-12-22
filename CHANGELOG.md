@@ -36,6 +36,9 @@ internal tracking files for traceability.
 
 ### Changed
 
+- Moving across the board during live analysis takes less drawing time,
+  especially with twenty candidate lines visible (RT-05).
+
 - Analysis marks on the board appear and disappear at once, without fading (UI-29).
 - Status, log tabs and branch labels no longer chain details with dots. The board caption shows each detail on its own, on up to two lines (UI-28).
 - The square keyboard cursor on the board appears only after you press an arrow key, and goes away when you use the mouse (UI-27).

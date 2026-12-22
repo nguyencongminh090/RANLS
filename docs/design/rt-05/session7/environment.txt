@@ -1,0 +1,111 @@
+Initial measurements
+Tue Dec 22 23:24:53 +07 2026
+ 23:24:54 up  2:32,  1 user,  load average: 0.99, 0.84, 1.00
+performance
+Output: 1 eDP-1
+	enabled
+	connected
+	priority 1
+	Panel
+	replication source:0
+	Modes:  1:1920x1080@60.00*!  10:1600x900@59.95  11:1368x768@59.88  12:1368x768@59.88  13:1280x720@59.85  14:1280x720@59.85  2:1920x1080@40.00  3:1280x1024@59.90  4:1280x1024@59.90  5:1024x768@59.92  6:1024x768@59.92  7:1280x800@59.81  8:1280x800@59.81  9:1600x900@59.95
+	Custom modes: None
+	Geometry: 0,0 1920x1080
+	Scale: 1
+	Rotation: 1
+	Overscan: 0
+	Vrr: incapable
+	RgbRange: Full
+	HDR: incapable
+	Wide Color Gamut: incapable
+	ICC profile: none
+	Color profile source: EDID
+	Color power preference: prefer accuracy
+	Brightness control: supported, set to 100% and dimming to 100%
+	Color resolution: 12 bits per color, range: [6; 12] bits per color
+	Allow EDR: always
+	Sharpness control: unsupported
+	Automatic brightness: unsupported
+Output: 2 HDMI-A-1
+	enabled
+	connected
+	priority 2
+	HDMI
+	replication source:0
+	Modes:  15:2560x1440@59.95!  16:3840x2160@60.00  17:3840x2160@59.94  18:2560x1440@143.97  19:2560x1440@120.00*  20:1920x1080@200.00  21:1920x1080@179.99  22:1920x1080@120.04  23:1920x1080@120.00  24:1920x1080@119.88  25:1920x1080@100.00  26:1920x1080@60.00  27:1920x1080@59.94  28:1920x1080@50.00  29:1920x1080@24.00  30:1920x1080@23.98  31:1680x1050@59.88  32:1280x1024@75.03  33:1280x1024@60.02  34:1440x900@59.90  35:1280x960@60.00  36:1280x800@59.91  37:1152x864@75.00  38:1280x720@100.00  39:1280x720@60.00  40:1280x720@60.00  41:1280x720@59.94  42:1280x720@50.00  43:1024x768@75.03  44:1024x768@70.07  45:1024x768@60.00  46:1440x480@60.00  47:1440x480@59.94  48:832x624@74.55  49:800x600@75.00  50:800x600@72.19  51:800x600@60.32  52:800x600@56.25  53:720x576@50.00  54:720x576@50.00  55:720x480@60.00  56:720x480@60.00  57:720x480@59.94  58:720x480@59.94  59:640x480@75.00  60:640x480@72.81  61:640x480@66.67  62:640x480@60.00  63:640x480@59.94  64:720x400@70.08
+	Custom modes: None
+	Geometry: 1920,0 2560x1440
+	Scale: 1
+	Rotation: 1
+	Overscan: 0
+	Vrr: incapable
+	RgbRange: Full
+	HDR: enabled
+		SDR brightness: 445 nits
+		SDR gamut wideness: 0%
+		Peak brightness: 446 nits, overridden with: 446 nits
+		Max average brightness: 446 nits
+		Min brightness: 0.0537 nits
+	Wide Color Gamut: enabled
+	ICC profile: none
+	Color profile source: sRGB
+	Color power preference: prefer efficiency and performance
+	Brightness control: supported, set to 100% and dimming to 100%
+	Color resolution: 12 bits per color, range: [8; 12] bits per color
+	Allow EDR: unsupported
+	Sharpness control: unsupported
+	Automatic brightness: unsupported
+run base-20-default 23:24:54 load 0.99 0.84 1.00
+other build/test processes 0
+run base-4-default 23:26:35 load 2.64 1.51 1.23
+other build/test processes 0
+First comparison
+Firefox exited during fix-4-default at 23:41:31.
+Tue Dec 22 23:37:00 +07 2026
+ 23:37:00 up  2:44,  1 user,  load average: 2.17, 3.82, 2.72
+performance
+run base-4-default 23:37:00 load 2.17 3.82 2.72
+other build/test processes 0
+run fix-20-default 23:38:41 load 2.01 3.30 2.65
+other build/test processes 0
+run fix-4-default 23:40:23 load 2.18 3.02 2.62
+other build/test processes 0
+run base-20-default 23:42:04 load 2.53 2.93 2.62
+other build/test processes 0
+Matched repeat, 4 lines, Firefox closed
+Tue Dec 22 23:43:46 +07 2026
+ 23:43:46 up  2:51,  1 user,  load average: 2.84, 2.94, 2.66
+performance
+run fix-4-default 23:43:46 load 2.70 2.91 2.65
+other build/test processes 0
+run base-4-default 23:45:27 load 2.26 2.72 2.61
+other build/test processes 0
+Matched repeat, 20 lines, Firefox closed
+Tue Dec 22 23:47:08 +07 2026
+ 23:47:08 up  2:54,  1 user,  load average: 3.45, 3.03, 2.74
+performance
+run base-20-default 23:47:09 load 3.45 3.03 2.74
+other build/test processes 0
+run fix-20-default 23:48:50 load 3.54 3.24 2.85
+other build/test processes 0
+All probes reported monitor eDP-1 scale 1 renderer GskVulkanRenderer. At 20 lines each reported deep 96.
+SHA-256
+43df37edecf24ec434b9b966775bf43aba135e1ae3f69bf0a1b5aed169ee4713  engine/Model20260727-V0-FreshValue.bin
+070e99bb79cddc5d72f8ef506ba9fe0a377f3641911f494494f1d74cb2b95c2b  engine/config.toml
+6bc0d1b0ff8e1d857f7f412923cd458f38f1a435087c91ae71fec3676c23ef62  engine/mix9svqfreestyle_bsmix.bin.lz4
+84334f5db96f45b3e36ebdde06d2259d878ae1eb347b7cf74574ac908b8d9e7d  engine/mix9svqstandard_bs15.bin.lz4
+ec8b5e8ed6b44365f30999dd2f2516f352b188d99023bf7fb7906fdfef449917  engine/pbrain-rapfi
+Final checks, Firefox closed, WAYLAND_DEBUG=client (filtered for presentation feedback)
+Tue Dec 22 23:50:53 +07 2026
+ 23:50:53 up  2:58,  1 user,  load average: 2.45, 3.10, 2.86
+performance
+run fix-20-default 23:50:53 load 2.45 3.10 2.86
+other build/test processes 0
+run fix-4-default 23:52:34 load 2.81 3.04 2.86
+other build/test processes 0
+Repeat at 4 lines with Wayland feedback
+Tue Dec 22 23:54:26 +07 2026
+ 23:54:26 up  3:02,  1 user,  load average: 2.27, 2.89, 2.84
+performance
+run fix-4-default 23:54:26 load 2.27 2.89 2.84
+other build/test processes 0

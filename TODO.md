@@ -30,7 +30,7 @@ Prefix legend: `UIR` analysis workspace redesign · `RT` realtime pipeline · `S
 - ✅ **UI-30.** Visual tree without move text, with curved edges. [Model: Sonnet 5.6] — [detail](docs/todo/UI-30-tree-nodes.md)
 - ✅ **UI-32.** Modern current-line move table. [Model: Sonnet 5.6] — [detail](docs/todo/UI-32-move-table.md)
 
-- 🚧 **RT-05.** Restore sustained live frame pacing. [Model: Opus 5] — [detail](docs/todo/RT-05-live-frame-pacing.md) · [instruction](docs/instruction/RT-05-live-frame-pacing.md)
+- ✅ **RT-05.** Restore sustained live frame pacing. [Model: Opus 5] — [detail](docs/todo/RT-05-live-frame-pacing.md) · [instruction](docs/instruction/RT-05-live-frame-pacing.md)
 
 ## Backlog
 

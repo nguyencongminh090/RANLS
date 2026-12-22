@@ -1,0 +1,52 @@
+session7/base-20-default.log (refresh 60 Hz)
+  window 1: fps 59.97 | interval p95 17.50 | work p95 10.47 | unpainted 0% | missed {'no_paint': 0, 'late_tick': 0, 'overrun': 0, 'present': 3} | max loop gap 21.7 | pv [20] idle 0 | board 640x708
+  window 2: fps 60.00 | interval p95 17.49 | work p95 9.71 | unpainted 0% | missed {'no_paint': 0, 'late_tick': 0, 'overrun': 0, 'present': 0} | max loop gap 21.0 | pv [20] idle 0 | board 640x708
+  window 3: fps 60.00 | interval p95 17.50 | work p95 9.19 | unpainted 0% | missed {'no_paint': 0, 'late_tick': 0, 'overrun': 0, 'present': 0} | max loop gap 20.0 | pv [20] idle 0 | board 640x708
+session7/base-4-default.log (refresh 60 Hz)
+  window 1: fps 60.00 | interval p95 17.48 | work p95 7.85 | unpainted 0% | missed {'no_paint': 0, 'late_tick': 0, 'overrun': 0, 'present': 0} | max loop gap 22.2 | pv [4] idle 0 | board 640x708
+  window 2: fps 60.00 | interval p95 17.44 | work p95 7.45 | unpainted 0% | missed {'no_paint': 0, 'late_tick': 0, 'overrun': 0, 'present': 0} | max loop gap 21.2 | pv [4] idle 0 | board 640x708
+  window 3: fps 60.00 | interval p95 17.41 | work p95 7.47 | unpainted 0% | missed {'no_paint': 0, 'late_tick': 0, 'overrun': 0, 'present': 0} | max loop gap 20.0 | pv [4] idle 0 | board 640x708
+session7/first-base-20-default.log (refresh 60 Hz)
+  window 1: fps 59.17 | interval p95 17.73 | work p95 10.53 | unpainted 0% | missed {'no_paint': 0, 'late_tick': 15, 'overrun': 2, 'present': 7} | max loop gap 30.7 | pv [20] idle 0 | board 640x708
+  window 2: fps 60.00 | interval p95 17.59 | work p95 9.51 | unpainted 0% | missed {'no_paint': 0, 'late_tick': 0, 'overrun': 0, 'present': 0} | max loop gap 20.6 | pv [20] idle 0 | board 640x708
+  window 3: fps 60.00 | interval p95 17.61 | work p95 9.52 | unpainted 0% | missed {'no_paint': 0, 'late_tick': 0, 'overrun': 0, 'present': 0} | max loop gap 22.2 | pv [20] idle 0 | board 640x708
+session7/first-base-4-default.log (refresh 60 Hz)
+  window 1: fps 59.53 | interval p95 17.61 | work p95 7.79 | unpainted 0% | missed {'no_paint': 0, 'late_tick': 6, 'overrun': 0, 'present': 8} | max loop gap 21.8 | pv [4] idle 0 | board 640x708
+  window 2: fps 59.30 | interval p95 17.62 | work p95 7.70 | unpainted 0% | missed {'no_paint': 0, 'late_tick': 1, 'overrun': 0, 'present': 20} | max loop gap 23.5 | pv [4] idle 0 | board 640x708
+  window 3: fps 59.77 | interval p95 17.58 | work p95 7.46 | unpainted 0% | missed {'no_paint': 0, 'late_tick': 0, 'overrun': 0, 'present': 8} | max loop gap 21.0 | pv [4] idle 0 | board 640x708
+session7/first-fix-20-default.log (refresh 60 Hz)
+  window 1: fps 59.43 | interval p95 17.64 | work p95 7.87 | unpainted 0% | missed {'no_paint': 0, 'late_tick': 1, 'overrun': 0, 'present': 16} | max loop gap 21.9 | pv [20] idle 0 | board 640x708
+  window 2: fps 59.67 | interval p95 17.59 | work p95 7.26 | unpainted 0% | missed {'no_paint': 0, 'late_tick': 0, 'overrun': 0, 'present': 12} | max loop gap 22.9 | pv [20] idle 0 | board 640x708
+  window 3: fps 59.77 | interval p95 17.61 | work p95 6.92 | unpainted 0% | missed {'no_paint': 0, 'late_tick': 0, 'overrun': 0, 'present': 9} | max loop gap 21.7 | pv [20] idle 0 | board 640x708
+session7/first-fix-4-default.log (refresh 60 Hz)
+  window 1: fps 58.63 | interval p95 17.78 | work p95 7.47 | unpainted 0% | missed {'no_paint': 0, 'late_tick': 0, 'overrun': 0, 'present': 42} | max loop gap 22.5 | pv [4] idle 0 | board 640x708
+  window 2: fps 57.57 | interval p95 20.19 | work p95 7.15 | unpainted 0% | missed {'no_paint': 0, 'late_tick': 0, 'overrun': 0, 'present': 75} | max loop gap 23.4 | pv [4] idle 0 | board 640x708
+  window 3: fps 58.33 | interval p95 17.68 | work p95 7.00 | unpainted 0% | missed {'no_paint': 0, 'late_tick': 5, 'overrun': 1, 'present': 43} | max loop gap 28.4 | pv [4] idle 0 | board 640x708
+session7/fix-20-default.log (refresh 60 Hz)
+  window 1: fps 60.00 | interval p95 17.53 | work p95 8.18 | unpainted 0% | missed {'no_paint': 0, 'late_tick': 0, 'overrun': 0, 'present': 2} | max loop gap 23.3 | pv [20] idle 0 | board 640x708
+  window 2: fps 60.00 | interval p95 17.54 | work p95 7.01 | unpainted 0% | missed {'no_paint': 0, 'late_tick': 0, 'overrun': 0, 'present': 0} | max loop gap 21.9 | pv [20] idle 0 | board 640x708
+  window 3: fps 60.00 | interval p95 17.49 | work p95 6.59 | unpainted 0% | missed {'no_paint': 0, 'late_tick': 0, 'overrun': 0, 'present': 0} | max loop gap 20.2 | pv [20] idle 0 | board 640x708
+session7/fix-4-default.log (refresh 60 Hz)
+  window 1: fps 60.00 | interval p95 17.48 | work p95 6.90 | unpainted 0% | missed {'no_paint': 0, 'late_tick': 0, 'overrun': 0, 'present': 2} | max loop gap 20.7 | pv [4] idle 0 | board 640x708
+  window 2: fps 60.00 | interval p95 17.46 | work p95 6.86 | unpainted 0% | missed {'no_paint': 0, 'late_tick': 0, 'overrun': 0, 'present': 0} | max loop gap 19.7 | pv [4] idle 0 | board 640x708
+  window 3: fps 60.00 | interval p95 17.48 | work p95 6.73 | unpainted 0% | missed {'no_paint': 0, 'late_tick': 0, 'overrun': 0, 'present': 0} | max loop gap 19.8 | pv [4] idle 0 | board 640x708
+session7/initial-20-default.log (refresh 60 Hz)
+  window 1: fps 55.93 | interval p95 33.10 | work p95 11.11 | unpainted 0% | missed {'no_paint': 0, 'late_tick': 31, 'overrun': 0, 'present': 91} | max loop gap 26.7 | pv [20] idle 0 | board 640x708
+  window 2: fps 57.67 | interval p95 19.76 | work p95 10.73 | unpainted 0% | missed {'no_paint': 0, 'late_tick': 7, 'overrun': 0, 'present': 64} | max loop gap 26.8 | pv [20] idle 0 | board 640x708
+  window 3: fps 55.07 | interval p95 33.19 | work p95 10.41 | unpainted 0% | missed {'no_paint': 0, 'late_tick': 21, 'overrun': 0, 'present': 127} | max loop gap 25.8 | pv [20] idle 0 | board 640x708
+session7/initial-4-default.log (refresh 60 Hz)
+  window 1: fps 58.53 | interval p95 20.16 | work p95 8.76 | unpainted 0% | missed {'no_paint': 0, 'late_tick': 0, 'overrun': 0, 'present': 44} | max loop gap 24.7 | pv [4] idle 0 | board 640x708
+  window 2: fps 58.57 | interval p95 17.80 | work p95 8.06 | unpainted 0% | missed {'no_paint': 0, 'late_tick': 0, 'overrun': 0, 'present': 43} | max loop gap 22.4 | pv [4] idle 0 | board 640x708
+  window 3: fps 57.20 | interval p95 21.44 | work p95 7.89 | unpainted 0% | missed {'no_paint': 0, 'late_tick': 9, 'overrun': 0, 'present': 75} | max loop gap 20.7 | pv [4] idle 0 | board 640x708
+session7/wayland-20-default.log (refresh 60 Hz)
+  window 1: fps 59.97 | interval p95 17.54 | work p95 6.70 | unpainted 0% | missed {'no_paint': 0, 'late_tick': 0, 'overrun': 0, 'present': 0} | max loop gap 22.0 | pv [20] idle 0 | board 640x708
+  window 2: fps 60.03 | interval p95 17.45 | work p95 6.73 | unpainted 0% | missed {'no_paint': 0, 'late_tick': 0, 'overrun': 0, 'present': 0} | max loop gap 20.3 | pv [20] idle 0 | board 640x708
+  window 3: fps 60.00 | interval p95 17.48 | work p95 6.84 | unpainted 0% | missed {'no_paint': 0, 'late_tick': 0, 'overrun': 0, 'present': 0} | max loop gap 20.4 | pv [20] idle 0 | board 640x708
+session7/wayland-4-default.log (refresh 60 Hz)
+  window 1: fps 60.00 | interval p95 17.49 | work p95 7.01 | unpainted 0% | missed {'no_paint': 0, 'late_tick': 0, 'overrun': 0, 'present': 0} | max loop gap 21.2 | pv [4] idle 0 | board 640x708
+  window 2: fps 60.00 | interval p95 17.48 | work p95 6.84 | unpainted 0% | missed {'no_paint': 0, 'late_tick': 0, 'overrun': 0, 'present': 0} | max loop gap 22.7 | pv [4] idle 0 | board 640x708
+  window 3: fps 60.00 | interval p95 17.51 | work p95 6.81 | unpainted 0% | missed {'no_paint': 0, 'late_tick': 0, 'overrun': 0, 'present': 0} | max loop gap 19.9 | pv [4] idle 0 | board 640x708
+session7/wayland-repeat-4-default.log (refresh 60 Hz)
+  window 1: fps 59.97 | interval p95 17.47 | work p95 6.81 | unpainted 0% | missed {'no_paint': 0, 'late_tick': 0, 'overrun': 0, 'present': 0} | max loop gap 21.4 | pv [4] idle 0 | board 640x708
+  window 2: fps 60.00 | interval p95 17.52 | work p95 6.82 | unpainted 0% | missed {'no_paint': 0, 'late_tick': 0, 'overrun': 0, 'present': 0} | max loop gap 20.2 | pv [4] idle 0 | board 640x708
+  window 3: fps 60.00 | interval p95 17.52 | work p95 6.82 | unpainted 0% | missed {'no_paint': 0, 'late_tick': 0, 'overrun': 0, 'present': 0} | max loop gap 20.3 | pv [4] idle 0 | board 640x708
