@@ -208,20 +208,33 @@ endif()
 # file to copy at build time or install alongside the binary.
 install(TARGETS ranls-gui RUNTIME DESTINATION .)
 
-# NAME-03: Linux launcher entry and icon. Wayland takes the taskbar icon from
-# the .desktop file named after the app ID. The binary sits at the prefix root,
-# which is rarely on PATH, so Exec is written at install time from the real
-# prefix (this also covers `cmake --install --prefix`).
+# NAME-03: Linux launcher entries and icon. Wayland takes the taskbar icon from
+# the .desktop file named after the app ID. A file manager cannot give the
+# binary itself an icon, so a second entry, RANLS.desktop, sits beside it. The
+# binary sits at the prefix root, which is rarely on PATH, so both are written
+# at install time from the real prefix (this also covers `--prefix`).
 if(UNIX AND NOT APPLE)
     install(FILES src/resources/icons/scalable/apps/com.ranls.gui.svg
         DESTINATION share/icons/hicolor/scalable/apps)
     install(CODE "
         get_filename_component(RANLS_BINDIR \"\${CMAKE_INSTALL_PREFIX}\" ABSOLUTE)
-        configure_file(
-            \"${CMAKE_CURRENT_SOURCE_DIR}/packaging/linux/com.ranls.gui.desktop.in\"
+        set(RANLS_TEMPLATE \"${CMAKE_CURRENT_SOURCE_DIR}/packaging/linux/com.ranls.gui.desktop.in\")
+
+        set(RANLS_ICON com.ranls.gui)
+        configure_file(\"\${RANLS_TEMPLATE}\"
             \"${CMAKE_CURRENT_BINARY_DIR}/com.ranls.gui.desktop\" @ONLY)
         file(INSTALL \"${CMAKE_CURRENT_BINARY_DIR}/com.ranls.gui.desktop\"
             DESTINATION \"\${CMAKE_INSTALL_PREFIX}/share/applications\")
+
+        # Full icon path, so it shows even outside the icon theme's folders.
+        # Executable, so desktops treat it as a trusted launcher.
+        set(RANLS_ICON \"\${RANLS_BINDIR}/share/icons/hicolor/scalable/apps/com.ranls.gui.svg\")
+        configure_file(\"\${RANLS_TEMPLATE}\"
+            \"${CMAKE_CURRENT_BINARY_DIR}/RANLS.desktop\" @ONLY)
+        file(INSTALL \"${CMAKE_CURRENT_BINARY_DIR}/RANLS.desktop\"
+            DESTINATION \"\${CMAKE_INSTALL_PREFIX}\"
+            PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE
+                GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
     ")
 endif()
 

@@ -21,6 +21,11 @@ Linux launcher and taskbar, and the Windows executable.
   reliably follow the theme.
 - **`ranls.svg` (the stone logo).** Reads on both themes as it is. The user chose the minimal mark.
 
+## Launcher beside the binary
+
+Added 2026-12-22 on user request: an ELF binary cannot carry an icon, so `cmake --install` also
+writes `RANLS.desktop` next to `ranls-gui`.
+
 ## Scope boundary
 
 - No macOS icon. README logo unchanged.
