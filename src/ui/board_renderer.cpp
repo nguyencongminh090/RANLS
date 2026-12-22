@@ -713,6 +713,7 @@ void BoardRenderer::drawSearchOverlay(const Cairo::RefPtr<Cairo::Context> &cr)
     using Kind = BoardViewModel::SearchOverlayMark::Kind;
     const double rMark = stoneRadius() * 0.42;
     auto label = [&](const std::string &value, double cx, double cy, double scale) {
+        ++tagLabelPaints_;
         drawText(cr, value, cx, cy, std::max(8.0, cellSize_ * scale), cellSize_ * 0.94,
                  {1.0, 1.0, 1.0}, 0.70);
     };

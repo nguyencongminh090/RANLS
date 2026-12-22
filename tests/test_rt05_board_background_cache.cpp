@@ -15,15 +15,16 @@
 
 namespace {
 
-std::vector<unsigned char> render(BoardRenderer &r, int size, int scale = 1)
+std::vector<unsigned char> render(BoardRenderer &r, int size, int scale = 1, int extraHeight = 0)
 {
+    const int height = size + extraHeight;
     auto surf = Cairo::ImageSurface::create(Cairo::ImageSurface::Format::ARGB32,
-                                            size * scale, size * scale);
+                                            size * scale, height * scale);
     surf->set_device_scale(scale);
     r.setScaleFactor(scale);
-    r.draw(Cairo::Context::create(surf), size, size);
+    r.draw(Cairo::Context::create(surf), size, height);
     surf->flush();
-    return {surf->get_data(), surf->get_data() + surf->get_stride() * size * scale};
+    return {surf->get_data(), surf->get_data() + surf->get_stride() * height * scale};
 }
 
 } // namespace
@@ -128,6 +129,51 @@ TEST_CASE("rt05: the group bounds of a fading mark never crop it")
         // with no clip at all; a cropped glyph or ring differs by over 200.
         CHECK(worst <= 40);
     }
+}
+
+TEST_CASE("rt05: motion and a single evaluation change only repaint one search label")
+{
+    GameState gs{15};
+    BoardViewModel vm{gs};
+    vm.update();
+    for (int i = 0; i < 20; ++i) {
+        BoardViewModel::SearchOverlayMark mark;
+        mark.pos = {i % 10, i / 10};
+        mark.label = std::to_string(25 + i) + "%";
+        vm.searchOverlay.push_back(mark);
+    }
+    BoardRenderer reused(vm);
+    const auto first = render(reused, 640);
+    vm.hoverMove = {7, 7};
+    render(reused, 640);
+    vm.hoverMove = {};
+    CHECK(render(reused, 640) == first);
+    CHECK(reused.tagLabelPaints() == 20);
+
+    vm.searchOverlay[1].label = "-M123";
+    const auto updated = render(reused, 640);
+    CHECK(updated != first);
+    CHECK(reused.tagLabelPaints() == 21);
+    BoardRenderer fresh(vm);
+    CHECK(updated == render(fresh, 640));
+}
+
+TEST_CASE("rt05: search labels follow the cell origin, font, size and scale")
+{
+    GameState gs{15};
+    BoardViewModel vm{gs};
+    vm.update();
+    addTags(vm, 1.0);
+    BoardRenderer reused(vm);
+    render(reused, 640);
+    BoardRenderer shifted(vm);
+    CHECK(render(reused, 640, 1, 1) == render(shifted, 640, 1, 1));
+    BoardRenderer small(vm), sharp(vm), serif(vm);
+    CHECK(render(reused, 320) == render(small, 320));
+    CHECK(render(reused, 320, 2) == render(sharp, 320, 2));
+    reused.setLabelFontFamily("serif");
+    serif.setLabelFontFamily("serif");
+    CHECK(render(reused, 320, 2) == render(serif, 320, 2));
 }
 
 TEST_CASE("rt05: PV preview stones are shaded once per layout, not per stone per frame")

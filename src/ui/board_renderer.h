@@ -86,6 +86,8 @@ public:
     int glowRenders() const { return glowRenders_; }
     /// RT-05: how many stone bodies have been shaded live, gradient and all.
     int stoneBodyPaints() const { return stoneBodyPaints_; }
+    /// RT-05: how many search labels have had their text and outline drawn.
+    int tagLabelPaints() const { return tagLabelPaints_; }
 
     void setEmphasis(Coord best, double strength)
     {
@@ -164,6 +166,7 @@ private:
     int    glowScale_   = 0;
     int    glowHalf_    = 0;   ///< sprite side is 2 * half + 1 logical pixels
     int    glowRenders_ = 0;
+    int    tagLabelPaints_ = 0;
 
     // ── Coordinate helpers ──────────────────────────────────────────────────
     /// Convert board coordinate (x, y) to pixel center.
