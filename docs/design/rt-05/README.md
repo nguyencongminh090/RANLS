@@ -322,7 +322,7 @@ Findings:
   which fits the weak first window.
 - Being under 16.7 ms is not enough. On Vulkan 56% of frames with 12 to 14 ms of work were
   followed by a late tick, and 2% at 10 to 12 ms. This accounts for most `present` misses
-  that session 5 left open: the late frames had a median of 12.8 ms of work.
+  that session 5 left open: the late frames had a median of 12.7 ms of work.
 
 ## Still to do
 
