@@ -228,6 +228,7 @@ notebook > header > tabs > tab:checked {
 
 /* A solid surface also backs the console when the drawer covers the tree. */
 .workspace-drawer { background: @ranls_surface; }
+.workspace-drawer.floating { border-top: 1px solid @ranls_line; }
 .restore-rail { padding: 4px; min-width: 20px; }
 .restore-rail label { transform: rotate(-90deg); }
 
@@ -252,7 +253,33 @@ notebook > header > tabs > tab:checked {
     padding: 8px 16px;
     box-shadow: 0 4px 12px alpha(black, 0.18);
 }
-button.log-errors { color: @ranls_error; font-weight: 600; }
+
+/* UI-31. The log bar reads as tabs under the drawer they control. */
+.log-bar {
+    padding: 0 4px;
+    background: @ranls_workspace;
+    border-top: 1px solid @ranls_line;
+}
+.log-bar button {
+    padding: 8px 12px;
+    min-height: 0;
+    border: none;
+    border-radius: 0 0 8px 8px;
+    background: none;
+    box-shadow: none;
+    color: @ranls_muted;
+    font-weight: 500;
+}
+.log-bar button:hover { color: @ranls_ink; background: @ranls_wash; }
+.log-bar button:checked {
+    color: @ranls_accent;
+    background: @ranls_surface;
+    box-shadow: inset 0 2px @ranls_accent;
+    font-weight: 600;
+}
+.log-bar button.log-errors,
+.log-bar button.log-errors:checked { color: @ranls_error; font-weight: 600; }
+.engine-gutter.empty { border-right-color: transparent; }
 
 /* Dialogs and command search share the workspace palette. */
 .workspace-dialog {

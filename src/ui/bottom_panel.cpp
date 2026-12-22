@@ -67,6 +67,7 @@ BottomPanel::BottomPanel()
         engineLogView_.get_buffer()->end(), /*left_gravity=*/false);
 
     gutterArea_.add_css_class("engine-gutter");
+    gutterArea_.add_css_class("empty");  // UI-31: no divider beside an empty log
     gutterArea_.set_valign(Gtk::Align::FILL);
     gutterArea_.set_draw_func(sigc::mem_fun(*this, &BottomPanel::drawGutter));
 
@@ -165,6 +166,8 @@ BottomPanel::BottomPanel()
     ghostLabel_.set_can_target(false);   // never steal a click from the entry
     ghostLabel_.set_visible(false);
     commandOverlay_.set_child(commandEntry_);
+    // UI-31: on the overlay, not the entry, so the ghost text stays aligned.
+    commandOverlay_.set_margin(8);
     commandOverlay_.add_overlay(ghostLabel_);
 
     suggestionList_.set_selection_mode(Gtk::SelectionMode::SINGLE);
@@ -707,6 +710,7 @@ bool BottomPanel::flushPending()
     }
     buf->insert(buf->end(), payload);
     buf->end_user_action();
+    gutterArea_.remove_css_class("empty");
     if (previousErrors != retainedErrors()) signal_errors_changed.emit();
 
     if (wantStick) {
@@ -792,5 +796,6 @@ void BottomPanel::clearEngineLog()
     // the next analysis run follows its output from the first line.
     stickToBottom_      = true;
     programmaticScroll_ = false;
+    gutterArea_.add_css_class("empty");
     gutterArea_.queue_draw();
 }
