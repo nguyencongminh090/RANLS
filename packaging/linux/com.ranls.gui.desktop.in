@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=RANLS
+GenericName=Renju/Gomoku Analysis
+Comment=Analyze Renju and Gomoku games with an engine
+Exec="@RANLS_BINDIR@/ranls-gui"
+Icon=com.ranls.gui
+Terminal=false
+Categories=Game;BoardGame;
+StartupNotify=true
+StartupWMClass=ranls-gui

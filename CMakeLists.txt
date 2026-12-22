@@ -194,10 +194,36 @@ endif()
 set_source_files_properties(${RANLS_GRESOURCE_C} PROPERTIES
     COMPILE_OPTIONS "$<IF:$<BOOL:${MSVC}>,/w,-w>")
 
+# NAME-03: Windows takes the .exe's Explorer and taskbar icon from a resource.
+if(WIN32)
+    enable_language(RC)
+    target_sources(ranls-gui PRIVATE packaging/windows/ranls.rc)
+    set_source_files_properties(packaging/windows/ranls.rc PROPERTIES
+        OBJECT_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/packaging/windows/ranls.ico)
+    target_include_directories(ranls-gui PRIVATE packaging/windows)
+endif()
+
 # ── Install rules (used by package.sh via cmake --install) ──────────────────
 # style.css is bundled into the binary as a GResource (PORT-02) — no sidecar
 # file to copy at build time or install alongside the binary.
 install(TARGETS ranls-gui RUNTIME DESTINATION .)
+
+# NAME-03: Linux launcher entry and icon. Wayland takes the taskbar icon from
+# the .desktop file named after the app ID. The binary sits at the prefix root,
+# which is rarely on PATH, so Exec is written at install time from the real
+# prefix (this also covers `cmake --install --prefix`).
+if(UNIX AND NOT APPLE)
+    install(FILES src/resources/icons/scalable/apps/com.ranls.gui.svg
+        DESTINATION share/icons/hicolor/scalable/apps)
+    install(CODE "
+        get_filename_component(RANLS_BINDIR \"\${CMAKE_INSTALL_PREFIX}\" ABSOLUTE)
+        configure_file(
+            \"${CMAKE_CURRENT_SOURCE_DIR}/packaging/linux/com.ranls.gui.desktop.in\"
+            \"${CMAKE_CURRENT_BINARY_DIR}/com.ranls.gui.desktop\" @ONLY)
+        file(INSTALL \"${CMAKE_CURRENT_BINARY_DIR}/com.ranls.gui.desktop\"
+            DESTINATION \"\${CMAKE_INSTALL_PREFIX}/share/applications\")
+    ")
+endif()
 
 # ── Tests (model/engine layers only, no gtkmm/display server required) ──────
 option(RANLS_GUI_BUILD_TESTS "Build the ranls-gui-tests target" ON)
