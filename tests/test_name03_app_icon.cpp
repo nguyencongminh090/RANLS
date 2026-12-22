@@ -7,6 +7,7 @@
 #include "ui/about_dialog.h"
 
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -28,10 +29,12 @@ TEST_CASE("NAME-03: the app icon resolves from the bundled resources")
 {
     if (!gtk_init_check()) return;
 
-    auto theme = Gtk::IconTheme::get_for_display(Gdk::Display::get_default());
+    // A private theme with no directories: the display's theme would prefer a
+    // copy installed on this machine (e.g. ~/.local/share/icons).
+    auto theme = Gtk::IconTheme::create();
+    theme->set_search_path(std::vector<std::string>{});
     theme->add_resource_path("/org/ranls/icons");
 
-    // has_icon() alone would also accept a copy installed in the system theme.
     auto paintable = theme->lookup_icon("com.ranls.gui", 64);
     REQUIRE(paintable);
     auto file = paintable->get_file();
