@@ -284,9 +284,49 @@ the same evening was discarded because another project's test runs overlapped mo
 this one, other test and build processes were polled every second and none was seen. Real use
 with a tooltip or popover open paints less often, as explained above.
 
+## PV preview cost · 2026-12-22
+
+`scripts/perf/preview_bench.cpp`, no display, recorded and replayed as `Gtk::DrawingArea`
+does. Whole-board median in ms, two alternated runs per build:
+
+| Ghost stones | Before | Stone bodies removed | Numbers removed | Cached ghosts |
+|---|---|---|---|---|
+| 0 | 0.26, 0.25 | 0.24, 0.26 | 0.25, 0.24 | 0.27, 0.26 |
+| 20 | 1.88, 1.80 | 0.29, 0.30 | 1.66, 1.70 | 0.35, 0.34 |
+| 40 | 3.24, 3.24 | 0.33, 0.34 | 3.04, 3.47 | 0.42, 0.39 |
+
+The cost was shading each stone body live, not its number.
+Cause and fix: [fix log](../../fix-log/2026-12-22-rt05-pv-preview.md).
+
+## Session 6 · 2026-12-22
+
+`fix` is `feat/ui-redesign` (`e2e80a3`) with cached ghost stones. Machine, engine, window and
+settings as in session 5. Kept to three runs to save time, so there is no control run and
+four lines on GL was not repeated. Logs and report in [session6](session6/).
+
+| Renderer | Lines | Presented FPS | Work, median / p95 (ms) | Worst interval p95 (ms) | Missed | Longest loop gap (ms) |
+|---|---|---|---|---|---|---|
+| Vulkan | 4 | 59.93 / 60.00 / 59.97 | 5.6 / 8.1 | 17.45 | 5 | 21.9 |
+| Vulkan | 20 | 57.00 / 59.37 / 59.67 | 7.4 / 11.4 | 31.24 | 121 | 29.5 |
+| GL | 20 | 59.50 / 59.83 / 59.87 | 7.3 / 10.7 | 17.47 | 29 | 26.0 |
+
+Findings:
+
+- The preview now adds 0.2 to 0.3 ms to the median frame, down from 2.3 to 3.0 ms in session 5. No frame took
+  over 16.7 ms.
+- Four lines now holds 60 FPS on Vulkan. **Twenty lines still does not**, mostly in the
+  first window. On Vulkan it averaged 58.7 FPS against 59.0 in session 5, so the
+  cheaper frames did not raise FPS there.
+- At twenty lines, frames that paint a new analysis delivery are 5% of all frames but 54 to
+  56% of the late ones (`scripts/perf/late_frames.py`). Deliveries are most frequent at the start of a search,
+  which fits the weak first window.
+- Being under 16.7 ms is not enough. On Vulkan 56% of frames with 12 to 14 ms of work were
+  followed by a late tick, and 2% at 10 to 12 ms. This accounts for most `present` misses
+  that session 5 left open: the late frames had a median of 12.7 ms of work.
+
 ## Still to do
 
-1. Profile `drawPVHighlight` and make the preview cheaper, then repeat session 5.
-2. Explain the `present` misses of frames that were ready in time.
-3. Separate the HDMI monitor from the browsers: each alone, on an idle machine.
-4. Meet the RT-05 acceptance criteria.
+1. Find what a new analysis delivery makes the window lay out and repaint at twenty lines,
+   and bring those frames under about 11 ms.
+2. Separate the HDMI monitor from the browsers: each alone, on an idle machine.
+3. Meet the RT-05 acceptance criteria.

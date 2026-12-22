@@ -111,6 +111,7 @@ void BoardRenderer::drawText(const Cairo::RefPtr<Cairo::Context> &cr, const std:
 void BoardRenderer::drawStoneBody(const Cairo::RefPtr<Cairo::Context> &cr, Stone stone,
                                   double cx, double cy, double alpha)
 {
+    ++stoneBodyPaints_;
     const double r = stoneRadius();
     const bool black = stone == Stone::Black;
     auto g = Cairo::RadialGradient::create(cx - r * 0.35, cy - r * 0.40, r * 0.05,
@@ -157,6 +158,13 @@ void BoardRenderer::updateStoneSprites()
         cr->paint();
         drawStoneBody(cr, stone, c, c, 1.0);
         (stone == Stone::Black ? blackSprite_ : whiteSprite_) = surf;
+
+        // RT-05: the translucent stone of the PV preview, without a shadow.
+        auto ghost = Cairo::ImageSurface::create(Cairo::ImageSurface::Format::ARGB32,
+                                                 side * scale_, side * scale_);
+        ghost->set_device_scale(scale_);
+        drawStoneBody(Cairo::Context::create(ghost), stone, c, c, kGhostAlpha);
+        (stone == Stone::Black ? blackGhost_ : whiteGhost_) = ghost;
     }
 }
 
@@ -798,6 +806,7 @@ void BoardRenderer::drawPVHighlight(const Cairo::RefPtr<Cairo::Context> &cr)
 {
     if (vm_.pvPreview.empty()) return;
 
+    updateStoneSprites();
     Stone  side  = vm_.hoverStone;  // Side to move determines first ghost color.
 
     for (size_t i = 0; i < vm_.pvPreview.size(); ++i) {
@@ -812,7 +821,11 @@ void BoardRenderer::drawPVHighlight(const Cairo::RefPtr<Cairo::Context> &cr)
         Stone ghostColor = (i % 2 == 0) ? side
                            : (side == Stone::Black ? Stone::White : Stone::Black);
 
-        drawStoneBody(cr, ghostColor, cx, cy, kGhostAlpha);
+        // RT-05: shading each ghost live cost about 0.07 ms per stone per frame.
+        const double ox = std::floor(cx) - spriteHalf_, oy = std::floor(cy) - spriteHalf_;
+        cr->set_source(ghostColor == Stone::Black ? blackGhost_ : whiteGhost_, ox, oy);
+        cr->rectangle(ox, oy, 2 * spriteHalf_ + 1, 2 * spriteHalf_ + 1);
+        cr->fill();
         drawText(cr, std::to_string(i + 1), cx, cy, std::max(8.0, cellSize_ * 0.36),
                  stoneRadius() * 1.5,
                  ghostColor == Stone::Black ? Ink{1.0, 1.0, 1.0} : Ink{0.10, 0.10, 0.10});

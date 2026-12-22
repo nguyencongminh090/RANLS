@@ -84,6 +84,8 @@ public:
     int backgroundRenders() const { return backgroundRenders_; }
     /// RT-05: how many heat-glow images have been painted.
     int glowRenders() const { return glowRenders_; }
+    /// RT-05: how many stone bodies have been shaded live, gradient and all.
+    int stoneBodyPaints() const { return stoneBodyPaints_; }
 
     void setEmphasis(Coord best, double strength)
     {
@@ -141,17 +143,19 @@ private:
     void drawText(const Cairo::RefPtr<Cairo::Context> &cr, const std::string &text,
                   double cx, double cy, double size, double maxWidth,
                   const Ink &ink, double outline = 0.0);
-    /// Shaded stone; alpha < 1 for PV ghosts and hover.
+    /// Shaded stone, painted live. Used for the cached images and the hover stone.
     void drawStoneBody(const Cairo::RefPtr<Cairo::Context> &cr, Stone stone,
                        double cx, double cy, double alpha);
 
     /// Re-render the cached stone images when the cell size or scale changed.
     void updateStoneSprites();
     Cairo::RefPtr<Cairo::ImageSurface> blackSprite_, whiteSprite_;
+    Cairo::RefPtr<Cairo::ImageSurface> blackGhost_, whiteGhost_;   ///< PV preview stones
     double spriteCell_  = 0.0;
     int    spriteScale_ = 0;
     int    spriteHalf_  = 0;   ///< sprite side is 2 * half + 1 logical pixels
     int    scale_       = 1;
+    int    stoneBodyPaints_ = 0;
 
     /// RT-05: heat-glow images by strength 1..9, painted on first use and
     /// dropped when the cell size or scale changes.
