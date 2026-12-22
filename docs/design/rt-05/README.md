@@ -229,8 +229,47 @@ Supporting facts:
 - On the virtual KWin `new` used about 2 ms of GPU time per frame, so its own GPU work
   is small there. GPU time with the HDMI monitor connected was not measured.
 
+## Session 5 · 2026-12-22
+
+The merged code against its base on the real display. Builds: `after` (`1b76d21`, this
+branch with UI-29 to UI-32 merged in) and `before` (`692d9a6`, `feat/ui-redesign` without
+the fixes). eDP-1 only, 1920×1080 at 60 Hz, scale 1, performance profile, 1280×800 window,
+two engine threads, Firefox open. Rapfi `ec8b5e8e` with `Model20260727-V0-FreshValue.bin`.
+Pointer ignored, as in session 4. Logs and report in [session5](session5/).
+
+`default` leaves `GSK_RENDERER` unset, so GTK picks its own renderer, as it does for users.
+Here that is Vulkan, which no earlier session measured. FPS is per 30 s window, work is
+update to after-paint, median / p95 in ms, and misses are over 90 s:
+
+| Build | Renderer | Lines | Presented FPS | Work | Worst interval p95 (ms) | Missed | Longest loop gap (ms) |
+|---|---|---|---|---|---|---|---|
+| after | GL | 4 | 59.97 / 60.00 / 59.97 | 6.9 / 11.7 | 17.43 | 7 | 24.6 |
+| before | GL | 4 | 55.77 / 56.60 / 55.73 | 11.6 / 20.1 | 26.10 | 480 | 38.6 |
+| after | GL | 20 | 58.40 / 59.73 / 59.77 | 8.6 / 14.3 | 18.57 | 88 | 34.9 |
+| before | GL | 20 | 47.17 / 48.17 / 49.53 | 16.0 / 24.6 | 32.95 | 1084 | 41.1 |
+| after | Vulkan | 4 | 60.00 / 58.30 / 59.10 | 7.2 / 11.5 | 17.80 | 78 | 30.0 |
+| after | Vulkan | 20 | 57.77 / 59.37 / 59.80 | 8.8 / 14.8 | 22.37 | 144 | 34.5 |
+
+Findings:
+
+- On GL the fixes cut median work by 40 to 46% and misses by over 90%.
+- **Sustained 60 FPS is still not met**, by the standard of the
+  [UIR-07 review](../ui-redesign/UIR-07/README.md#frame-timing), which judged 59.54 FPS as
+  not sustained. Only four lines on GL held it. RT-05 stays open.
+- At twenty lines a late tick follows almost no frame under 12 ms of work, 8 to 11% of those
+  at 14 to 16 ms and over a quarter above 16 ms. So the remaining misses there still follow
+  the dearest frames. What makes those frames dear has not been profiled.
+- On Vulkan at four lines, late ticks start at less work: 21% at 12 to 14 ms, none on GL.
+- Since UI-29 nothing sets a mark's alpha below 1, so the clipped fade groups are not
+  exercised here. The gain comes from the cached background and glows.
+
+Limits: each configuration ran once, and `before` was not run on Vulkan. An earlier attempt
+the same evening was discarded because another project's test runs overlapped most of it. For
+this one, other test and build processes were polled every second and none was seen. Real use
+with a tooltip or popover open paints less often, as explained above.
+
 ## Still to do
 
-1. Separate the HDMI monitor from the browsers: each alone, on an idle machine.
-2. Repeat on GTK's default renderer. Every run so far used `GSK_RENDERER=gl`.
+1. Profile the frames over 12 ms at twenty lines, on Vulkan as well as GL.
+2. Separate the HDMI monitor from the browsers: each alone, on an idle machine.
 3. Meet the RT-05 acceptance criteria.

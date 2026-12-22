@@ -1,0 +1,39 @@
+Tue Dec 22 06:35:30 PM +07 2026
+ 18:35:30 up  8:05,  1 user,  load average: 4.23, 9.01, 7.47
+performance
+Output: 1 eDP-1 44ac69f2-f0df-4d41-b43a-45aa79f91d3d
+	enabled
+	connected
+	priority 1
+	Panel
+	replication source:0
+	Modes:  1:1920x1080@60.00*!  2:1920x1080@40.00  3:1280x1024@59.90  4:1280x1024@59.90  5:1024x768@59.92  6:1024x768@59.92  7:1280x800@59.81  8:1280x800@59.81  9:1600x900@59.95  10:1600x900@59.95  11:1368x768@59.88  12:1368x768@59.88  13:1280x720@59.85  14:1280x720@59.85 
+	Custom modes: None
+	Geometry: 0,0 1920x1080
+	Scale: 1
+	Rotation: 1
+	Overscan: 0
+	Vrr: incapable
+	RgbRange: Full
+	HDR: incapable
+	Wide Color Gamut: incapable
+	ICC profile: none
+	Color profile source: EDID
+	Color power preference: prefer accuracy
+	Brightness control: supported, set to 100% and dimming to 100%
+	Color resolution: 12 bits per color, range: [6; 12] bits per color
+	Allow EDR: always
+	Sharpness control: unsupported
+	Automatic brightness: unsupported
+run after-4-gl try 1 18:35:40 load 3.58 8.71 7.39
+after-4-gl clean (other work seen 0s)
+run before-20-gl try 1 18:37:27 load 2.19 6.77 6.83
+before-20-gl clean (other work seen 0s)
+run after-4-default try 1 18:39:15 load 2.87 5.65 6.42
+after-4-default clean (other work seen 0s)
+run after-20-gl try 1 18:41:02 load 2.72 4.82 6.03
+after-20-gl clean (other work seen 0s)
+run before-4-gl try 1 18:42:49 load 2.38 4.10 5.64
+before-4-gl clean (other work seen 0s)
+run after-20-default try 1 18:44:37 load 3.75 4.10 5.47
+after-20-default clean (other work seen 0s)

@@ -24,7 +24,7 @@
 | UI-26 | Remove dark plates from board PV labels and restyle the board | UIR-04 | — | ✅ Done into feat/ui-redesign ([PR #82](https://github.com/nguyencongminh090/RANLS/pull/82), `6f08394`). Added mid-sprint on user request |
 | UI-27 | Hide the board keyboard cursor until an arrow key is used | UIR-08 | — | ✅ Done into feat/ui-redesign ([PR #83](https://github.com/nguyencongminh090/RANLS/pull/83), `7bf6ab0`). Added mid-sprint on user request |
 | UI-28 | Remove separator chains from UI text | UI-27 | — | ✅ Done into feat/ui-redesign ([PR #84](https://github.com/nguyencongminh090/RANLS/pull/84), `83b93e2`). Added mid-sprint on user request. |
-| RT-05 | Restore sustained live frame pacing | UIR-08 | — | 🚧 In progress. Added mid-sprint on user request |
+| RT-05 | Restore sustained live frame pacing | UIR-08 | — | 🚧 In progress. Drawing fixes in [PR #85](https://github.com/nguyencongminh090/RANLS/pull/85). 60 FPS not yet sustained, so it still gates release. Added mid-sprint on user request |
 | UI-29 | Remove fade-in and fade-out of the analysis marks on the board | UIR-08 | — | ✅ Done into feat/ui-redesign ([PR #86](https://github.com/nguyencongminh090/RANLS/pull/86), `31f2439`). Added mid-sprint on user request. |
 | NAME-02 | README title and RANLS logo files | NAME-01 | — | ✅ Done into feat/ui-redesign ([PR #87](https://github.com/nguyencongminh090/RANLS/pull/87), `c3fb2f2`). Added mid-sprint on user request. |
 | UI-30 | Visual tree without move text, with curved edges | UIR-05 | — | ✅ Done into feat/ui-redesign ([PR #88](https://github.com/nguyencongminh090/RANLS/pull/88), `3e967d8`). Added mid-sprint on user request. |

@@ -114,3 +114,4 @@ delete an existing row — a wrong past entry gets a new correcting entry, not a
 | 2026-12-20 | RT-05 (part 2): fading search marks are composited per cell and heat glows are cached, cutting median draw time at twenty fading tags from about 7.3 to 2.4 ms. | [detail](fix-log/2026-12-20-rt05-overlay-cost.md) |
 | 2026-12-21 | UI-29 removes the fade-in and fade-out of the analysis marks on the board. | [detail](fix-log/2026-12-21-ui29-board-fade.md) |
 | 2026-12-22 | UI-30 removes move text from the Visual tree and curves its edges. | [detail](fix-log/2026-12-22-ui30-tree-nodes.md) |
+| 2026-12-22 | RT-05: the two drawing fixes measured on the real display, 48.3 to 59.3 FPS at twenty lines on GL. Sustained 60 FPS is not met yet. | [detail](fix-log/2026-12-22-rt05-display-check.md) |

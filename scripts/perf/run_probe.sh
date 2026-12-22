@@ -26,6 +26,8 @@ theme=1
 multipv=$2
 CFG
 cd "$dir"
+# GSK_RENDERER=default lets GTK choose, as it does for users.
 export GSK_RENDERER=${GSK_RENDERER:-gl}
+if [[ $GSK_RENDERER == default ]]; then unset GSK_RENDERER; fi
 if [[ $2 -ge 20 ]]; then export STRESS=1; fi
 timeout 150 "$bin" > "$log.log" 2> "$log.err"
