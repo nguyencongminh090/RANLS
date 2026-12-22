@@ -1,6 +1,6 @@
 # UI-32 — Modern current-line move table
 
-**Status:** in review ([PR #90](https://github.com/nguyencongminh090/RANLS/pull/90))
+**Status:** ✅ DONE (into feat/ui-redesign, PR #90)
 **Size:** M
 
 User request: the Table (Current Line) view looked classic.
