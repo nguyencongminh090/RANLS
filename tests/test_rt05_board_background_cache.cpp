@@ -129,3 +129,34 @@ TEST_CASE("rt05: the group bounds of a fading mark never crop it")
         CHECK(worst <= 40);
     }
 }
+
+TEST_CASE("rt05: PV preview stones are shaded once per layout, not per stone per frame")
+{
+    GameState gs{15};
+    gs.makeMove({7, 7});
+    BoardViewModel vm{gs};
+    vm.update();
+    for (int i = 0; i < 12; ++i) vm.pvPreview.push_back({i, 2 + i % 3});
+    BoardRenderer reused(vm);
+
+    const auto first = render(reused, 640);
+    const int painted = reused.stoneBodyPaints();
+    for (int i = 0; i < 5; ++i) render(reused, 640);
+    CHECK(reused.stoneBodyPaints() == painted);
+    CHECK(render(reused, 640) == first);
+
+    // The preview is really drawn, in both colours, and gone when it ends.
+    const auto shown = vm.pvPreview;
+    vm.pvPreview.clear();
+    CHECK(render(reused, 640) != first);
+    vm.pvPreview = {shown[0]};
+    const auto black = render(reused, 640);
+    vm.hoverStone = vm.hoverStone == Stone::Black ? Stone::White : Stone::Black;
+    CHECK(render(reused, 640) != black);
+    vm.pvPreview = shown;
+
+    // A new size or scale never reuses a stale stone.
+    BoardRenderer small(vm), sharp(vm);
+    CHECK(render(reused, 500) == render(small, 500));
+    CHECK(render(reused, 500, 2) == render(sharp, 500, 2));
+}
