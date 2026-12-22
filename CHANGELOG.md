@@ -13,6 +13,8 @@ internal tracking files for traceability.
 
 ### Added
 
+- RANLS has its own icon in the window, the About dialog, the Linux launcher
+  and the Windows executable (NAME-03).
 - See move and engine error counts with the logs folded. Successful game loads and saves now show brief confirmations. Extension messages appear briefly and stay in the Engine Log (UIR-06).
 - Explore board cells and win-rate samples with the arrow keys. Press Enter
   to play or jump to the inspected move. Keyboard focus has its own outline

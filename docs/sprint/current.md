@@ -30,6 +30,7 @@
 | UI-30 | Visual tree without move text, with curved edges | UIR-05 | — | ✅ Done into feat/ui-redesign ([PR #88](https://github.com/nguyencongminh090/RANLS/pull/88), `3e967d8`). Added mid-sprint on user request. |
 | UI-31 | Polish the log bar and log drawer | UIR-06 | — | ✅ Done into feat/ui-redesign ([PR #89](https://github.com/nguyencongminh090/RANLS/pull/89), `877f7fe`). Added mid-sprint on user request. |
 | UI-32 | Modern current-line move table | UIR-05 | — | ✅ Done into feat/ui-redesign ([PR #90](https://github.com/nguyencongminh090/RANLS/pull/90), `8cb81bb`). Added mid-sprint on user request. |
+| NAME-03 | Use the ranls-minimal logo as the application icon | NAME-02 | — | ✅ Done into feat/ui-redesign ([PR #91](https://github.com/nguyencongminh090/RANLS/pull/91), `440b5d2`). Added mid-sprint on user request. |
 
 On 2026-12-13 the approved workspace design entered implementation. UIR-01 starts the theme work on feat/ui-redesign. UIR-02 through UIR-08 follow in order.
 
