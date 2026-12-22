@@ -7,6 +7,11 @@
 **Design:** [Frame budget](../../features/ui-redesign/planning.md#migration-and-acceptance)
 **Depends on / relates to:** RT-01, RT-03, RT-04, UIR-03, UIR-08
 
+The [search label fix](../fix-log/2026-12-22-rt05-search-outlines.md)
+reduces drawing work during both motion and live analysis delivery.
+Keep release gated until the [physical measurements](../design/rt-05/README.md)
+show sustained 60 FPS for both workloads.
+
 ## Problem
 
 The physical 60 Hz test missed refreshes during live motion at four and
