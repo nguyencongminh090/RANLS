@@ -16,4 +16,5 @@ what users see drawn or its cost. The code and its test stay for any mark with a
 **Verification.** On the merged tree all 174 GTK cases passed under Xvfb with X11 forced, run as
 three shards, and so did the other five CTest targets.
 
-**Not met.** Sustained 60 FPS. RT-05 stays open and still gates release.
+**Not met.** Sustained 60 FPS. The frames still over 12 ms are mostly those drawing the PV
+preview. RT-05 stays open and still gates release.

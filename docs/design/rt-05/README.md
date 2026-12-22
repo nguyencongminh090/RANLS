@@ -257,8 +257,24 @@ Findings:
   [UIR-07 review](../ui-redesign/UIR-07/README.md#frame-timing), which judged 59.54 FPS as
   not sustained. Only four lines on GL held it. RT-05 stays open.
 - At twenty lines a late tick follows almost no frame under 12 ms of work, 8 to 11% of those
-  at 14 to 16 ms and over a quarter above 16 ms. So the remaining misses there still follow
-  the dearest frames. What makes those frames dear has not been profiled.
+  at 14 to 16 ms and over a quarter above 16 ms. So the late ticks there still follow the
+  dearest frames.
+- Late ticks are not all of it. The report charges 38 of the 88 misses on GL at twenty lines
+  to `present`, 78 of 144 on Vulkan at twenty and 43 of 78 on Vulkan at four: frames
+  ready in time but shown late. Their cause is unexplained.
+- The dear frames are the ones that draw the PV preview, the numbered ghost stones of
+  `drawPVHighlight`. The probe shows the preview for six frames in every twelve:
+
+  | `after` run | Work without preview | With preview | Frames over 12 ms without / with |
+  |---|---|---|---|
+  | GL, 4 lines | 4.7 / 7.5 | 7.5 / 11.9 | 0 / 116 |
+  | GL, 20 lines | 6.3 / 10.2 | 9.3 / 15.0 | 31 / 732 |
+  | Vulkan, 4 lines | 5.6 / 8.2 | 7.9 / 11.8 | 2 / 100 |
+  | Vulkan, 20 lines | 6.9 / 10.6 | 9.9 / 15.9 | 25 / 738 |
+
+  The time is in painting, not layout, and 84% of the frames over 12 ms at twenty lines
+  carried no engine update. Which part of the preview costs most, stones or numbers, is not
+  measured. Outside the probe, the preview only shows while a candidate line is hovered.
 - On Vulkan at four lines, late ticks start at less work: 21% at 12 to 14 ms, none on GL.
 - Since UI-29 nothing sets a mark's alpha below 1, so the clipped fade groups are not
   exercised here. The gain comes from the cached background and glows.
@@ -270,6 +286,7 @@ with a tooltip or popover open paints less often, as explained above.
 
 ## Still to do
 
-1. Profile the frames over 12 ms at twenty lines, on Vulkan as well as GL.
-2. Separate the HDMI monitor from the browsers: each alone, on an idle machine.
-3. Meet the RT-05 acceptance criteria.
+1. Profile `drawPVHighlight` and make the preview cheaper, then repeat session 5.
+2. Explain the `present` misses of frames that were ready in time.
+3. Separate the HDMI monitor from the browsers: each alone, on an idle machine.
+4. Meet the RT-05 acceptance criteria.
