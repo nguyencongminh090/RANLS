@@ -1,10 +1,14 @@
 # PROTO-11 — Integrate libgomo across the Gomocup engine session
 
 **Status:** ✅ DONE on `proto-11/libgomo-integration`. All suites passed on Linux with both
-libgomo sources, under sanitizers and with two real Rapfi versions. See the
+libgomo sources and under sanitizers. Searches, stops and database commands also
+passed with real Rapfi 0.43.02 and 0.44.01. See the
 [verification](../fix-log/2026-12-23-proto11-libgomo-session.md#verification).
-Step 5 is done except for removing the old code. It stays as a way back until
-Windows and macOS are checked, see [PROTO-13](PROTO-13-retire-legacy-backend.md).
+
+**Open part of scope item 5:** the old request and reply code is still there. The
+[plan](../../features/libgomo-integration/planning.md#sequence-and-rollback) removes it
+only after the supported builds pass, and Windows and macOS have not been checked.
+[PROTO-13](PROTO-13-retire-legacy-backend.md) tracks both.
 
 **Area:** Engine, command dispatcher, application wiring, configuration, packaging and tests
 **Priority:** P2

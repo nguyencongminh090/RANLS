@@ -114,7 +114,8 @@ copies so that no original database was touched.
 | Release build with `RANLS_LIBGOMO_SOURCE_DIR` on a clean export of `151bf43` | No warnings. All 350 unit cases, 180 UI cases and 4 small checks passed |
 | Bundled libgomo against that export | Identical files |
 | AddressSanitizer and UndefinedBehaviorSanitizer | No reports. All 350 unit cases passed with leak detection and all 180 UI cases without it |
-| Installed program outside the source tree | Clicked through start, analyze, stop, play and analyze again with each engine. One engine process, no logged errors, and it ended with the app |
+| Installed program outside the source tree | Clicked through start, analyze, stop, play and analyze again with each engine. One engine process, no logged errors, and it ended with the app. The installed `rapfi.ext`, selected as a file, gave the same result |
+| Installed program with `RANLS_ENGINE_BACKEND=legacy` | Same clicks and result with each engine. 521 of the 530 cases pass on this backend. The other nine check features that only the new session has |
 | 16 real searches with 4 and 20 lines and `SHOW_DETAIL` 0–3 | Each ended idle with one final update and every line |
 | 4 real stops followed by a move request | One stone each, never the late move. The engine confirmed the stop within 2 ms |
 | 6 real runs of database edits, restricted analysis and the `gomocup` profile | Passed. 0.43.02 reports that it does not support restricted analysis |

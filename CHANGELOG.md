@@ -41,6 +41,7 @@ internal tracking files for traceability.
 
 ### Changed
 
+- Building from source needs CMake 3.25 or newer (PROTO-11).
 - Moving across the board during live analysis takes less drawing time,
   especially with twenty candidate lines visible (RT-05).
 
