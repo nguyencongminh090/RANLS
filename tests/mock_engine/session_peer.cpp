@@ -62,8 +62,8 @@ int main(int argc, char **argv)
             continue;
         }
         if (line.starts_with("START ")) {
-            std::cerr << "diagnostic\n";
-            std::cout << "OK\n";
+            std::cerr << "\ndiagnostic\n";
+            std::cout << "\nOK\n\n"; // some engines pad their replies with blank lines
         } else if (line == "BOARD" || line == "YXBOARD" || line == "YXANALZ"
                    || line == "yxquerydatabaseallt") {
             block = line;

@@ -276,6 +276,7 @@ void EngineProcess::read(const std::shared_ptr<Pipes> &pipes, bool diagnostic)
             auto &line = pipes->partial[diagnostic];
             auto emit = [&] {
                 if (line.ends_with('\r')) line.pop_back();
+                if (line.empty()) return true; // padding, not a reply
                 if (diagnostic) signal_error_received.emit(line);
                 else signal_line_received.emit(line);
                 line.clear();
