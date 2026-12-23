@@ -115,7 +115,7 @@ neither is a database query. The bar offers three actions.
 - **Continue waiting** folds the bar and changes nothing else. Waiting commands
   keep their place.
 - **Reload engine** ends the engine in the normal way, which includes saving, and
-  starts it again. An engine that is stuck for good is ended after 15 seconds.
+  starts it again. An engine that is stuck for good is ended within 15 seconds.
 - **Force stop** ends the engine at once without saving. The log lists the
   database changes that were never sent. RANLS asks first if this engine has had
   a database open or if changes are still waiting.

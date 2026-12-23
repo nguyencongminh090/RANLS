@@ -1296,6 +1296,7 @@ void MainWindow::requestGracefulClose()
     // (EngineController::stopEngine, state_ == Stopping) — so calling this
     // twice is safe and never double-sends END.
     controller_.stopEngine([this]() {
+        controller_.stopEngine(); // ENG-08: forget a reload asked for meanwhile
         closeReady_ = true;
         close();
     });

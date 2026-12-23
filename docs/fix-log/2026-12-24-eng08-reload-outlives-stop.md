@@ -23,10 +23,17 @@ settings twice.
 sets it, a stop, a window close or a forced stop clears it, and the completion
 uses it once. The latest request decides.
 
+Closing the window is final. A reload asked for after that, such as
+`!engine reload` in the console, is dropped when the stop is complete and before
+the window closes (`MainWindow::requestGracefulClose`).
+
 ## Verification
 
 The first case in `tests/test_eng08_health.cpp` failed on the old code: the engine
 ran again after the stop, and the settings went out more than once. It passes now.
 It also covers the other order, where a reload after a stop does start the engine.
+
+A new case in `tests/test_eng03_close_request.cpp` covers a reload after a close
+request. Without the change in the window the engine started again.
 
 Not tried in the real app, on Windows or on macOS.

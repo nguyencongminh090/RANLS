@@ -351,3 +351,21 @@ TEST_CASE("ENG-08: an observer may stop or reload from the health signal")
         CHECK(f.count(State::Crashed) == 0);
     }
 }
+
+TEST_CASE("ENG-08: a slow database load is reported, and the same engine carries on")
+{
+    session_test::Files files;
+    Fixture f("db '" + session_test::utf8(files.dir / "read.log") + "' load=1000");
+    f.ctrl.startEngine();
+    settle();
+    const auto child = f.proc.pid();
+    f.ctrl.database(DatabaseOperation::Select, {}, "trial.db");
+    f.ctrl.analyze();
+    f.ctrl.stopAnalysis();
+    REQUIRE(f.reaches(Health::Unresponsive));
+    CHECK(f.ctrl.health().databaseRisk);
+    REQUIRE(f.reaches(Health::Responsive));
+    CHECK(f.count(State::Crashed) == 0);
+    CHECK(f.proc.pid() == child);
+    CHECK(f.played.empty());
+}
