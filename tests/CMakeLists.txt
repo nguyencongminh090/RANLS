@@ -326,8 +326,11 @@ target_compile_definitions(ranls-gui-ui-tests PRIVATE
     PALETTE_LEXICON_PATH="${CMAKE_SOURCE_DIR}/src/resources/palette_lexicon.tsv"
     I18N_VI_PATH="${CMAKE_SOURCE_DIR}/src/resources/lang/vi.tsv"
     STYLE_CSS_PATH="${CMAKE_SOURCE_DIR}/src/resources/style.css"
+    SESSION_PEER_PATH="$<TARGET_FILE:session_peer>"
     MOCK_ENGINE_PATH="$<TARGET_FILE:mock_engine>"
     MOCK_ENGINE_QUIT_PATH="$<TARGET_FILE:mock_engine_quit>"
 )
+
+add_dependencies(ranls-gui-ui-tests session_peer)
 
 add_test(NAME ranls-gui-ui-tests COMMAND ranls-gui-ui-tests)

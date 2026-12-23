@@ -60,7 +60,7 @@ struct Closing {
     Clock::time_point end, step, again;
     std::chrono::milliseconds gap{50};
     Phase phase = Phase::Settle;
-    int asked = 0, replies = 0, wanted = 0; // ABOUT and its answers
+    int replies = 0, wanted = 0;            // answers to ABOUT
     int saves = 0, saved = 0;               // requested and reported done
     bool database = false, failed = false, delivered = false, hadChild = false;
 };
@@ -431,7 +431,6 @@ class Session final : public EngineSession, private gomo::EventSink {
         if (closing_->phase != Phase::Confirm && rapfi_ && now >= closing_->again) {
             closing_->again = now + closing_->gap;
             closing_->gap *= 2;
-            ++closing_->asked;
             ask();
         }
     }
@@ -446,7 +445,8 @@ class Session final : public EngineSession, private gomo::EventSink {
         closing_->phase = Closing::Phase::Confirm;
         stepWithin(closing_->database ? launch_.databaseTimeoutMs : launch_.exitTimeoutMs);
         // Questions that may still be answered, ahead of the one that counts.
-        const int stale = std::max(0, closing_->asked - closing_->replies);
+        // Some were dropped for good, so ask one more than all of them.
+        const int stale = asked_;
         closing_->wanted = closing_->replies + stale + 1;
         bool saved = false;
         while (!closing_->work.empty()) {
@@ -467,10 +467,7 @@ class Session final : public EngineSession, private gomo::EventSink {
         }
         closing_->delivered = true;
         if (!rapfi_) return finishShutdown(); // no other peer says when it is done
-        for (int i = 0; i <= stale && closing_; ++i) {
-            ++closing_->asked;
-            ask();
-        }
+        for (int i = 0; i <= stale && closing_; ++i) ask();
     }
 
     // Replies are still needed while closing, but nothing may reach the board,
@@ -583,9 +580,10 @@ class Session final : public EngineSession, private gomo::EventSink {
                 return false;
             }
         }
-        const auto &head = lines.front();
-        if (head == "info usedatabase 0") databaseTouched_ = false;
-        else if (head == "info usedatabase 1" || head.starts_with("YXSETDATABASE") ||
+        auto head = lines.front().substr(0, 32); // typed commands may be lower case
+        std::ranges::transform(head, head.begin(), [](char c) { return g_ascii_toupper(c); });
+        if (head == "INFO USEDATABASE 0") databaseTouched_ = false;
+        else if (head == "INFO USEDATABASE 1" || head.starts_with("YXSETDATABASE") ||
                  head.starts_with("YXEDIT") || head.starts_with("YXDELETEDATABASE"))
             databaseTouched_ = true;
         if (legacy_) {
@@ -769,7 +767,8 @@ public:
         Closing closing;
         closing.done = std::move(completion);
         closing.work = retain(std::exchange(queue_, {}), closing.dropped);
-        closing.database = databaseTouched_ || !closing.work.empty();
+        // A database that went with an earlier child is not this stop's concern.
+        closing.database = connected_ && (databaseTouched_ || !closing.work.empty());
         closing.hadChild = process_.isRunning();
         closing.end = Clock::now() + std::chrono::milliseconds(launch_.shutdownTimeoutMs);
         closing_ = std::move(closing);
@@ -781,7 +780,8 @@ public:
         }
         // Only Rapfi drops input while it thinks. Another peer has to finish
         // its search only if something is waiting to be sent after it.
-        const bool settle = !profile_.generic() && (rapfi_ || !closing_->work.empty());
+        // A peer that has not named itself yet may be a Rapfi still loading.
+        const bool settle = !profile_.generic() && (rapfi_ || closing_->database);
         if (operation_ != Operation::Idle) {
             interrupt(launch_.useYxStop);
             if (!closing_) return; // the stop could not be written

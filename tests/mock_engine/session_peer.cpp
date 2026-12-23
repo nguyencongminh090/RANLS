@@ -102,16 +102,19 @@ int endings(const std::string &mode, const char *argument)
 
 // ENG-06: a database engine that behaves like Rapfi. It records what it reads,
 // drops every command except STOP and END while it thinks, and answers ABOUT and
-// save requests in order. Options: save=<ms>, lossy, hang, die, failsave, plain.
+// save requests in order. Options: save=<ms>, load=<ms>, lossy,
+// hang, die, failsave, plain, slowstop.
 int database(int argc, char **argv)
 {
     using namespace std::chrono_literals;
     std::ofstream record(argv[2], std::ios::app);
-    bool lossy = false, hang = false, die = false, failsave = false, plain = false;
-    int saveMs = 0;
+    bool lossy = false, hang = false, die = false, failsave = false, plain = false, slowstop = false;
+    int saveMs = 0, loadMs = 0;
     for (int i = 3; i < argc; ++i) {
         const std::string option = argv[i];
         if (option.starts_with("save=")) saveMs = std::stoi(option.substr(5));
+        if (option.starts_with("load=")) loadMs = std::stoi(option.substr(5));
+        slowstop |= option == "slowstop";
         lossy |= option == "lossy";
         hang |= option == "hang";
         die |= option == "die";
@@ -135,6 +138,7 @@ int database(int argc, char **argv)
         if (stop) {
             if (die) return 3;
             if (hang) { hung = true; continue; }
+            if (slowstop) std::this_thread::sleep_for(200ms);
             if (thinking) say("5,2");
             thinking = false;
             lose = lossy; // the first line after the move is lost, as on Rapfi 0.43
@@ -142,6 +146,8 @@ int database(int argc, char **argv)
             if (!plain) say("name=\"Rapfi\", version=\"0.43.02\", author=\"fixture\"");
         } else if (line.starts_with("START ")) {
             say("OK");
+        } else if (line.starts_with("YXSETDATABASE ")) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(loadMs));
         } else if (line == "BOARD" || line == "YXBOARD") {
             block = line;
         } else if (line.starts_with("YXNBEST ") || line == "BEGIN" ||

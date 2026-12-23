@@ -185,7 +185,8 @@ void EngineController::setState(EngineState next)
 
 bool EngineController::isRunning() const
 {
-    return engine_.accepting();
+    // A stopping engine still reads input, but takes nothing new.
+    return isUsable() && engine_.accepting();
 }
 
 bool EngineController::isUsable() const
@@ -377,7 +378,10 @@ void EngineController::queryDatabase()
 
 void EngineController::database(DatabaseOperation op, Coord target, std::string text)
 {
-    if (isUsable()) session_->database(op, gameState_.currentPath(), target, std::move(text));
+    if (isUsable())
+        session_->database(op, gameState_.currentPath(), target, std::move(text));
+    else if (state_ == EngineState::Stopping && op != DatabaseOperation::Query)
+        signal_engine_output.emit("Error", "Database changes were not sent: the engine is stopping");
 }
 
 void EngineController::sendRawCommand(const std::string &command)

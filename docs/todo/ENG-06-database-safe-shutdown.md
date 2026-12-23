@@ -1,6 +1,6 @@
 # ENG-06 — Preserve pending database edits on stop and reload
 
-**Status:** 🔲 OPEN (Backlog)
+**Status:** Active (Sprint 28)
 **Area:** `src/engine/engine_session.cpp`, `engine_process.*`, session and close-request tests
 **Priority:** P1
 **Source:** PROTO-11 exit review, 2026-12-23 (ENG-C)

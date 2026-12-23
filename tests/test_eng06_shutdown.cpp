@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <fstream>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -254,4 +255,73 @@ TEST_CASE("ENG-06: a raw search is stopped, and a generic peer gets no Yixin com
         if (!profile.empty())
             CHECK(std::ranges::none_of(lines, [](auto &l) { return l.starts_with("YX"); }));
     }
+}
+
+TEST_CASE("ENG-06: an edit made while stopping is refused with a warning")
+{
+    Shutdown s("hang");
+    auto cfg = s.game.engineConfig();
+    cfg.databaseTimeoutMs = 600;
+    cfg.shutdownTimeoutMs = 900;
+    s.game.setEngineConfig(cfg);
+    s.search();
+    s.edit();
+    s.stop();
+    CHECK_FALSE(s.ctrl.isRunning());
+    s.ctrl.database(Label, {7, 1}, "XX");
+    CHECK(std::ranges::count_if(s.errors, [](auto &e) { return contains(e, "not sent"); }) == 1);
+    s.ctrl.queryDatabase();
+    CHECK(s.errors.size() == 1);
+    REQUIRE(s.stopped());
+}
+
+TEST_CASE("ENG-06: a database that went with a crashed engine is not reported again")
+{
+    Shutdown s("die");
+    s.ctrl.startEngine();
+    pump([] { return false; }, 100ms);
+    s.ctrl.database(Select, {}, "trial.db");
+    s.ctrl.analyze();
+    s.ctrl.sendRawCommand("STOP");
+    REQUIRE(pump([&] { return s.ctrl.engineState() == EngineController::EngineState::Crashed; }));
+    s.errors.clear();
+    s.stop();
+    REQUIRE(s.stopped());
+    CHECK(s.errors.empty());
+}
+
+TEST_CASE("ENG-06: questions asked before the stop do not end the wait for the save")
+{
+    Shutdown s("load=800 save=100");
+    auto cfg = s.game.engineConfig();
+    cfg.stopTimeoutMs = 200;
+    s.game.setEngineConfig(cfg);
+    s.ctrl.startEngine();
+    pump([] { return false; }, 100ms);
+    s.ctrl.database(Select, {}, "trial.db");
+    s.ctrl.analyze();
+    s.ctrl.stopAnalysis();
+    pump([] { return false; }, 300ms); // the drain deadline has asked ABOUT
+    s.stop();
+    REQUIRE(s.stopped());
+    CHECK(s.errors.empty());
+}
+
+TEST_CASE("ENG-06: a peer that has not named itself still finishes its search before the save")
+{
+    Shutdown s("plain slowstop");
+    std::optional<std::chrono::steady_clock::time_point> saved;
+    s.proc.signal_line_sent.connect([&](auto &line) {
+        if (line == "YXSAVEDATABASE") saved = std::chrono::steady_clock::now();
+    });
+    s.ctrl.startEngine();
+    s.ctrl.sendRawCommand("yxsetdatabase trial.db");
+    s.ctrl.analyze();
+    const auto begin = std::chrono::steady_clock::now();
+    s.stop();
+    REQUIRE(s.stopped());
+    REQUIRE(saved);
+    CHECK(*saved - begin >= 200ms); // not before the delayed move
+    REQUIRE(s.errors.size() == 1);
+    CHECK(contains(s.errors[0], "not confirmed"));
 }
