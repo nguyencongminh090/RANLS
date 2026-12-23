@@ -29,7 +29,6 @@ Prefix legend: `UIR` analysis workspace redesign · `RT` realtime pipeline · `S
 - ✅ **NAME-02.** README title and RANLS logo files — [detail](docs/todo/NAME-02-readme-branding.md)
 - ✅ **UI-30.** Visual tree without move text, with curved edges. [Model: Sonnet 5.6] — [detail](docs/todo/UI-30-tree-nodes.md)
 - ✅ **UI-32.** Modern current-line move table. [Model: Sonnet 5.6] — [detail](docs/todo/UI-32-move-table.md)
-- ✅ **ENG-06.** Preserve pending database edits on stop and reload. [Model: Opus 5] [Owner: Codex] — [detail](docs/todo/ENG-06-database-safe-shutdown.md) · [instruction](docs/instruction/ENG-06-database-safe-shutdown.md)
 
 ## Backlog
 
@@ -228,3 +227,4 @@ Sprint 28:
 - ✅ **PROTO-11.** Integrate libgomo across the Gomocup engine session. [Model: Opus 5] [Owner: Codex] — [detail](docs/todo/PROTO-11-libgomo-integration.md) · [instruction](docs/instruction/PROTO-11-libgomo-integration.md) (PR #97)
 - ✅ **ENG-04.** Drain both engine output pipes during shutdown. [Model: Sonnet 5] — [detail](docs/todo/ENG-04-drain-shutdown-pipes.md) · [instruction](docs/instruction/ENG-04-drain-shutdown-pipes.md) (PR #98)
 - ✅ **ENG-05.** Report each engine exit once with its cause. [Model: Opus 5] — [detail](docs/todo/ENG-05-engine-exit-reporting.md) · [instruction](docs/instruction/ENG-05-engine-exit-reporting.md) (PR #99)
+- ✅ **ENG-06.** Preserve pending database edits on stop and reload. [Model: Opus 5] [Owner: Codex] — [detail](docs/todo/ENG-06-database-safe-shutdown.md) · [instruction](docs/instruction/ENG-06-database-safe-shutdown.md) (PR #100)
