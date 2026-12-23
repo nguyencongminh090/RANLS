@@ -23,8 +23,8 @@ Project dir is always `.` (YixinBoard keeps `TODO.md` / `instruction.md` / `docs
 Every sprint transition in this repo is several coordinated edits across `docs/sprint/current.md`,
 `docs/sprint/archive/`, `docs/sprint/burndown.md`, `TODO.md`, `CHANGELOG.md`, `CMakeLists.txt`, a
 git tag, and GitHub (milestone / labels / board). `.claude/rules/sprint-cadence.md` and the `github`
-skill describe all of it, but done by hand a step gets dropped (Sprint 7 shipped with no milestone
-or labels at all — see the `github` skill retro). This command runs the same steps every time.
+skill describe all of it, but done by hand a step gets dropped. This command runs the same steps
+every time.
 
 **It is doc/process only** — every edit here is a tracking-file or release-metadata change, which
 `/CLAUDE.md` and the `github` skill both permit straight on `main` with no branch or PR. It never
@@ -34,7 +34,8 @@ touches `src/`. Implementing a `CODE` is `/implement-task`, not this.
 
 1. `git -C . fetch origin && git -C . switch main && git -C . pull --ff-only`.
 2. `git -C . status --porcelain` — only doc-only tracking edits may be pending; never inherit a
-   dirty `src/` tree. Stop and report if it is dirty with code.
+   dirty `src/` tree. Stop and report if it is dirty with code. Note any file that is already
+   changed: each commit below stages, by name, only the files this command changed.
 3. Read `docs/sprint/current.md` (the active sprint + its Active table), the `TODO.md`
    **Backlog** / **Active** sections, and `docs/sprint/burndown.md` (last row).
 4. Note the current sprint number `N` from `docs/sprint/current.md`.
@@ -47,8 +48,8 @@ touches `src/`. Implementing a `CODE` is `/implement-task`, not this.
 
 - `CODE` = `<2–5 uppercase letters>-<number>` (e.g. `ANLZ-04`, `UI-14`). Reject anything else.
 - The prefix must already appear in `TODO.md` (existing area) **or** you explicitly tell the user
-  you are introducing a new area prefix — if new, also add the `area:<prefix>` label line to the
-  `github` skill's label list and create the label (`gh label create "area:<prefix>" --force`).
+  you are introducing a new area prefix — if new, also add it to the prefix legend at the top of
+  `TODO.md` and create the label (`gh label create "area:<prefix>" --force`).
 - `CODE` must not already exist in `TODO.md` or as a `docs/todo/<CODE>-*.md` file. If it does,
   stop — this is a re-file; the user wants a new number or an edit to the existing detail file.
 - Derive `<slug>` from `"<summary>"`: lowercase, kebab-case, ≤ 6 words.
@@ -87,8 +88,8 @@ new source is being cited.
 ### 5. Land it
 
 - `node scripts/check-tracking-sync.js --full` — must pass.
-- `git add -A && git commit -m "<CODE>: file task (<Backlog|Sprint N Active>)"` with the
-  `Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>` trailer. `git push`.
+- `git add <files changed above> && git commit -m "<CODE>: file task (<Backlog|Sprint N Active>)"` with the
+  `Co-Authored-By` trailer from the `github` skill. `git push`.
 - Report: files created, where the line landed, and whether an instruction file was written.
 
 ---
@@ -161,7 +162,7 @@ Append to `docs/sprint/burndown.md`:
 ### 6. Land it
 
 - `node scripts/check-tracking-sync.js --full` — must pass.
-- `git add -A && git commit -m "Sprint <N>: open (<CODE, CODE…>)"` + `Co-Authored-By` trailer.
+- `git add <files changed above> && git commit -m "Sprint <N>: open (<CODE, CODE…>)"` + `Co-Authored-By` trailer.
   `git push`.
 - Report: sprint number, goal, committed CODEs, milestone/label state, and that implementation is
   next via `/implement-task <CODE>` (this command does not implement).
@@ -178,8 +179,8 @@ For the current sprint `N`, for each `CODE` in `docs/sprint/current.md`'s Active
   disagree → stop and report the drift (`.claude/rules/tracking-files.md`: bring the index in line
   with the detail file's evidence — do not "close" over drift).
 - `gh pr list --state merged --search "<CODE> in:title"` returns the squash-merge PR. Note its
-  number + SHA. A `CODE` with no merged PR → stop (it was hand-landed — that is the Sprint 7
-  anti-pattern; log it in `docs/audit.md` before proceeding, per the `github` skill retro).
+  number + SHA. A `CODE` with no merged PR → stop (it was hand-landed; log it in `docs/audit.md`
+  before proceeding).
 
 Any Active item **not** ✅ → it rolls over (step 3), it does not block the close, but call it out.
 
@@ -245,7 +246,7 @@ Run those steps verbatim:
    `releases/tag/v0.N.0`.
 5. `CMakeLists.txt`: bump `project(... VERSION 0.N.P ...)` to the new version (REL-02 single source
    — `rel02-version-single-source` ctest pins CLI == CMake, so this must move with the tag).
-6. `git add -A && git commit -m "Release v0.N.0"` + `Co-Authored-By` trailer.
+6. `git add CHANGELOG.md CMakeLists.txt && git commit -m "Release v0.N.0"` + `Co-Authored-By` trailer.
 7. `git tag v0.N.0 && git push && git push --tags`.
 8. Verify: `git tag -l | grep v0.N.0`; `git ls-remote --tags origin | grep v0.N.0`.
 
@@ -281,9 +282,9 @@ Append to `docs/sprint/burndown.md`:
 ### 8. Land + report
 
 - `node scripts/check-tracking-sync.js --full` — must pass.
-- The tracking edits + the `Release v0.N.0` commit are already pushed (step 4.7 pushed the tag
-  commit; push any remaining doc edits: `git add -A && git commit -m "Sprint <N>: close + archive" ;
-  git push`).
+- The `Release v0.N.0` commit and its tag are already pushed (step 4.7). Commit the tracking edits
+  from steps 2, 3, 5 and 6: `git add <those files> && git commit -m "Sprint <N>: close + archive"`
+  + `Co-Authored-By` trailer. `git push`.
 - Report: archive file path, release version + tag (pushed y/n), rolled-over CODEs, milestone
   closed y/n, board state, and the next action (`/sprint open <N+1> …`).
 

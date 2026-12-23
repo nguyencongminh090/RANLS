@@ -31,7 +31,9 @@ skills (loaded on demand) — don't duplicate them here.
 6. **Tracking files are append-only** (fix-log, audit): correct with a new entry, never a rewrite.
 7. **Branch → PR → squash-merge** (`<code>/<slug>`) for anything outside `docs/`/tracking Markdown —
    i.e. `src/`, `tests/`, `scripts/`, `.claude/`, build files. Only doc-only edits (under `docs/`,
-   `features/`, root tracking `.md`) may land straight on `main`. Details: `github` skill.
+   `features/`, root tracking `.md`) may land straight on `main`. One exception: the `Release v…`
+   commit at sprint close, which changes only `CHANGELOG.md` and the version in `CMakeLists.txt`.
+   Details: `github` skill.
 8. **Dependency rule:** `ui → command/engine → model`; `model/` must not include gtk or `engine/`
    (`software-architecture` skill; `docs/knowledge/principle-layering-dependency-rule.md`).
    Enforced for `engine/` includes by the `arch01-model-no-engine-includes` ctest.

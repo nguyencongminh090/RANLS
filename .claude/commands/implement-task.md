@@ -17,13 +17,10 @@ Every tracked `CODE` must reach `main` as **one squash-merged PR of its own** �
 `<code>/<slug>`, PR title `<CODE>: <summary>`, GitHub label + milestone + board card synced. This
 command automates that lifecycle so it actually happens.
 
-**Anti-pattern this command prevents (Sprint 7):** ENG-02, UI-08, UI-09, and REL-02 were
-implemented by hand in the main session and pushed as a single commit (`314d434`) straight onto
-`main` — no per-`CODE` branch, no PR, no labels/milestone/board. Branch protection didn't stop it
-(it doesn't enforce on the repo owner), which is exactly why the discipline has to live here. Do
-not do this. If a `CODE` is scoped enough to implement, it goes through this command (or, done by
-hand, through the identical `github` skill "PR lifecycle for one CODE" — same steps, nothing
-skipped).
+Do not implement a `CODE` by hand and push it straight onto `main`. Branch protection doesn't stop
+that (it doesn't enforce on the repo owner), which is why the discipline has to live here. If a `CODE`
+is scoped enough to implement, it goes through this command (or, done by hand, through the identical
+`github` skill "PR lifecycle for one CODE" — same steps, nothing skipped).
 
 ## What to do
 
@@ -56,7 +53,7 @@ lowercased (e.g. `ENG-02` → `eng-02/engine-play-interrupted-reverts-to-manual`
 ### 3. Dispatch one Agent
 
 `subagent_type: general-purpose` unless the todo file names a more specific one; model per the
-`[Model: <tier>]` tag or `AGENTS.md` default (Sonnet 5). Use `isolation: "worktree"` so it works on
+`[Model: <tier>]` tag or `AGENTS.md` default (Sonnet). Use `isolation: "worktree"` so it works on
 an isolated branch. The self-contained prompt must include:
 
 - Absolute paths of the todo/instruction/design files to read first, and an instruction to treat
@@ -69,14 +66,13 @@ an isolated branch. The self-contained prompt must include:
   more tiers — say so explicitly.
 - **Git discipline for the agent:**
   - Do all work on branch `<code>/<slug>` (create it off `main` if the worktree didn't).
-  - Commit in logical chunks; every message `<CODE>: <imperative summary>`, keeping the
-    `Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>` trailer. Intermediate messages are
-    unconstrained but must still start `<CODE>:`.
+  - Commit in logical chunks; every message `<CODE>: <imperative summary>`, with a `Co-Authored-By`
+    trailer naming the model that did the work.
   - Write the regression test (`CLAUDE.md` bug-fix rule) — never discard it.
   - Update the tracking files **in the same branch**, per `.claude/rules/tracking-files.md`: flip
-    `docs/todo/<CODE>-*.md` `**Status:**` to `✅ <verb>` with a summary + verification notes, flip
-    the `TODO.md` Active line to `✅` (leave it in Active — the orchestrator moves it after merge),
-    add the `docs/fix-log/<date>-<slug>.md` detail file + one `docs/fix-log.md` row.
+    `docs/todo/<CODE>-*.md` `**Status:**` to a one-line `✅ <verb>`, flip the `TODO.md` Active line to `✅` (leave it in Active — the orchestrator moves it after merge),
+    add the `docs/fix-log/<date>-<slug>.md` detail file (summary + verification notes) + one
+    `docs/fix-log.md` row.
   - **Do NOT push, open a PR, merge, or touch `main`.** Stop after the last commit on the branch.
   - A partially-done task: leave `Status:` `Active` with a note on what's left, still commit what
     exists on the branch, and say so in the report.

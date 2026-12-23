@@ -41,8 +41,8 @@ Which project skill pairs with which phase: `perf-optimization` for phases 1–3
 lag report (always measure first); `gtk-ui-design` when the trace lands in `src/ui/` (draw_func,
 ListStore, RefPtr lifetime); `data-architecture` when a model invariant (`BoardState`,
 `VariationTree`, `PVLine`) is violated; `software-architecture` at phase 4 when the fix would cross
-a layer boundary. `systematic-debugging` references `superpowers:test-driven-development` /
-`verification-before-completion`, which are not installed — use the regression-test rule below instead.
+a layer boundary. Where `systematic-debugging` points to `superpowers:test-driven-development` or
+`verification-before-completion`, follow the regression-test rule below instead.
 
 ## Scope discipline and unit tests
 
