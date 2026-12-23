@@ -868,14 +868,14 @@ TEST_CASE("ENG-07: unknown, basic and rejected profiles cannot borrow Rapfi orde
     }
 }
 
-TEST_CASE("ENG-07: replay both Rapfi releases with ignored probes and delayed extension replies")
+TEST_CASE("ENG-07: replay the verified Rapfi releases with ignored probes and delayed extension replies")
 {
     session_test::Files files;
     const auto ptc = files.dir / "ask.ptc", ext = files.dir / "ask.ext";
     std::ofstream(ptc) << "ptc_version = 1\nextends = \"gomocup\"\n[[command]]\n"
                           "name = \"identify\"\ngroup = \"info\"\nsend = \"about\"\n";
     std::ofstream(ext) << "command probe name=ABOUT\n";
-    for (const char *backend : {"managed", "legacy"}) for (const std::string version : {"0.43.02", "0.44.01"}) {
+    for (const char *backend : {"managed", "legacy"}) for (const std::string version : {"0.43.01", "0.43.02", "0.44.01"}) {
         CAPTURE(backend);
         CAPTURE(version);
         const auto build = version + " (clang++ 21.1.8 on Linux SSE41 AVX2 AVX512 BMI2 VNNI)";
@@ -969,7 +969,7 @@ TEST_CASE("ENG-07: possible databases and identity conflicts bar even a disposab
     }
 }
 
-TEST_CASE("ENG-07: an unverified Rapfi patch still lacks 0.43 restricted analysis")
+TEST_CASE("ENG-07: an unverified Rapfi patch lacks restricted analysis and cannot end a search with ABOUT")
 {
     SessionFixture f;
     f.game.setEngineConfig(SessionFixture::silent(f.game.engineConfig()));
@@ -983,7 +983,11 @@ TEST_CASE("ENG-07: an unverified Rapfi patch still lacks 0.43 restricted analysi
     f.ctrl.requestEngineMove();
     REQUIRE(pump([&]{ return f.errors.size() == 2; }));
     CHECK(f.count("ABOUT") == 0);
+    f.reply("name=\"Rapfi\", version=\"0.43.020 (custom)\"");
     CHECK(f.count("BEGIN") == 1);
+    f.reply("5,2");
+    CHECK(f.count("BEGIN") == 2);
+    CHECK(f.played.empty());
 }
 
 TEST_CASE("ENG-07: rejected requests create no probe debt and a solicited identity can verify Rapfi")
@@ -1033,6 +1037,30 @@ TEST_CASE("ENG-07: a stale manual ABOUT cannot satisfy an extension waiting for 
         f.reply(answer);
         CHECK(f.count("BEGIN") == 0);
         f.reply(answer);
+        CHECK(f.count("BEGIN") == 1);
+        CHECK(f.errors.empty());
+    }
+}
+
+TEST_CASE("ENG-07: a comment that contains the word about cannot block a profile's own ABOUT")
+{
+    // Words count as questions wherever they appear in a line. The peer below
+    // answers every ABOUT that it is really sent, and nothing else.
+    session_test::Files files;
+    const auto ext = files.dir / "probe.ext";
+    std::ofstream(ext) << "command probe name=ABOUT until=token:name=\n";
+    for (const auto *answer : {kAbout, "name=\"Other\", version=\"2\""}) {
+        CAPTURE(answer);
+        SessionFixture f;
+        auto cfg = SessionFixture::silent(f.game.engineConfig());
+        cfg.protocolProfilePath = session_test::utf8(ext);
+        f.game.setEngineConfig(cfg);
+        f.ctrl.startEngine();
+        f.ctrl.database(DatabaseOperation::Comment, {3, 2}, "how about this");
+        f.ctrl.sendCustomCommand("probe", {});
+        f.ctrl.requestEngineMove();
+        CHECK(f.count("BEGIN") == 0);
+        for (int answers = 0; answers < f.count("ABOUT") && answers < 5; ++answers) f.reply(answer);
         CHECK(f.count("BEGIN") == 1);
         CHECK(f.errors.empty());
     }

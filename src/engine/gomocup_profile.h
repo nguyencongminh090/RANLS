@@ -34,6 +34,10 @@ public:
     explicit RecoveryPolicy(const Profile &profile);
     Strategy strategy() const;
     bool ordered() const { return strategy() == Strategy::OrderedAboutProbe; }
+    // It has said so consistently, in any version and with any profile. That
+    // is enough to pace the last commands of a shutdown, which starts no new
+    // search. It is never enough to give up on a move.
+    bool isRapfi() const;
     bool restrictedSupported() const { return restricted_; }
     void sent(std::string_view line);
     void begin() { older_ = outstanding_; }
@@ -43,7 +47,7 @@ public:
     bool hasLaterProbe() const { return outstanding_ > older_; }
 
 private:
-    enum class Peer { Unidentified, Rapfi43, Rapfi44, Disposable, Unknown };
+    enum class Peer { Unidentified, Rapfi43, Rapfi44, OtherRapfi, Disposable, Unknown };
     Peer rapfi(std::string_view version);
     void identify(Peer peer);
 

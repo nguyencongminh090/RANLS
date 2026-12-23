@@ -419,7 +419,7 @@ class Session final : public EngineSession, private gomo::EventSink {
         const auto now = Clock::now();
         if (now >= closing_->step) return finishShutdown();
         if (closing_->phase == Phase::Settle && operation_ == Operation::Idle) {
-            if (!recovery_.ordered()) return deliver();
+            if (!recovery_.isRapfi()) return deliver();
             // Rapfi 0.43 can still drop input right after its move. An answer
             // shows that it reads commands again.
             closing_->phase = Phase::Barrier;
@@ -434,7 +434,11 @@ class Session final : public EngineSession, private gomo::EventSink {
             if (closing_->delivered || closing_->saved < closing_->saves) return finishShutdown();
             return deliver();
         }
-        if (closing_->phase != Phase::Confirm && recovery_.ordered() && now >= closing_->again) {
+        // Only a verified peer can end its search with an answer. Any other
+        // Rapfi is asked once its move is in, to see that it reads again.
+        const bool asking = closing_->phase == Phase::Settle ? recovery_.ordered()
+            : closing_->phase == Phase::Barrier && recovery_.isRapfi();
+        if (asking && now >= closing_->again) {
             closing_->again = now + closing_->gap;
             closing_->gap *= 2;
             ask();
@@ -475,7 +479,7 @@ class Session final : public EngineSession, private gomo::EventSink {
             }
             closing_->delivered = true;
         }
-        if (!recovery_.ordered()) return finishShutdown(); // no ordered reply guarantee
+        if (!recovery_.isRapfi()) return finishShutdown(); // no ordered reply guarantee
         // Old unanswered questions may have been dropped. Send one more
         // than the number that could still reply, before waiting for proof.
         const auto stale = recovery_.outstanding();
@@ -516,7 +520,7 @@ class Session final : public EngineSession, private gomo::EventSink {
         if (!closing.dropped.empty()) add("Commands were not sent: " + closing.dropped);
         if (!closing.failure.empty()) add(closing.failure);
         else if (unsent.empty() && closing.database && !profile_.generic() &&
-                 !(recovery_.ordered() && closing.confirmed()))
+                 !(recovery_.isRapfi() && closing.confirmed()))
             add("The database save was not confirmed by the engine");
         return text;
     }
@@ -547,7 +551,7 @@ class Session final : public EngineSession, private gomo::EventSink {
             if (writeFailed) problem += std::string(problem.empty() ? "" : ". ") + "Failed to send END";
         }
         disconnectChild();
-        const bool saving = closing.database && !(recovery_.ordered() && closing.confirmed());
+        const bool saving = closing.database && !(recovery_.isRapfi() && closing.confirmed());
         const int grace = writeFailed ? 0 : closing.deadline.remaining(Clock::now(),
             saving ? launch_.databaseTimeoutMs : launch_.exitTimeoutMs);
         std::weak_ptr<void> guard = alive_;
@@ -635,9 +639,11 @@ class Session final : public EngineSession, private gomo::EventSink {
         const auto reply = recovery_.observe(line);
         using Reply = wire::RecoveryPolicy::Reply;
         const bool waiting = previous != Operation::Idle && previous != Operation::Query;
-        // A question ignored during search may never be answered. Keep
-        // asking until the answer cannot belong to an earlier request.
-        if (waiting && reply == Reply::Older && recovery_.ordered() && recovery_.hasLaterProbe()) ask();
+        // An earlier question may never be answered, because the engine ignored
+        // it or because it was only a word in a comment. Keep asking until the
+        // answer cannot belong to it. A peer without ordered replies gets here
+        // only if the current profile command sent a question of its own.
+        if (waiting && reply == Reply::Older && recovery_.hasLaterProbe()) ask();
         if (!connected_) return;
         // Log a stale ABOUT without letting an extension's completion
         // matcher claim it. A current reply goes through the matcher first.
@@ -687,7 +693,7 @@ class Session final : public EngineSession, private gomo::EventSink {
         if (line.starts_with("MESSAGE DATABASE LOAD DONE")) loadFailed_ = false;
         if (closing_) {
             replay_.clear();
-            observe(line, recovery_.ordered() && reply != Reply::None);
+            observe(line, recovery_.isRapfi() && reply != Reply::None);
             if (desynced) finishShutdown();
             return;
         }
@@ -806,7 +812,7 @@ public:
         // Only Rapfi drops input while it thinks. Another peer has to finish
         // its search only if something is waiting to be sent after it.
         // A peer that has not named itself yet may be a Rapfi still loading.
-        const bool settle = !profile_.generic() && (recovery_.ordered() || closing_->database);
+        const bool settle = !profile_.generic() && (recovery_.isRapfi() || closing_->database);
         if (operation_ != Operation::Idle) {
             interrupt(launch_.useYxStop);
             if (!closing_) return; // the stop could not be written

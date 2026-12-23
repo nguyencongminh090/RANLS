@@ -129,19 +129,21 @@ RecoveryPolicy::Strategy RecoveryPolicy::strategy() const
     return Strategy::WaitForTerminal;
 }
 
+bool RecoveryPolicy::isRapfi() const
+{
+    return peer_ == Peer::Rapfi43 || peer_ == Peer::Rapfi44 || peer_ == Peer::OtherRapfi;
+}
+
 RecoveryPolicy::Peer RecoveryPolicy::rapfi(std::string_view version)
 {
-    // Restricted analysis is absent across 0.43.x. Ordering was checked
-    // only on two releases. Both can append a parenthesized build string.
+    // Restricted analysis is absent across 0.43.x. Ordering was checked only
+    // on the releases below. All of them append a parenthesized build string.
     if (version.starts_with("0.43.")) restricted_ = false;
-    auto suffix = version.find(" (");
-    if (suffix != version.npos) {
-        if (!version.ends_with(')')) return Peer::Unknown;
-        version = version.substr(0, suffix);
-    }
-    if (version == "0.43.02") return Peer::Rapfi43;
+    const auto suffix = version.find(" (");
+    if (suffix != version.npos && version.ends_with(')')) version = version.substr(0, suffix);
+    if (version == "0.43.01" || version == "0.43.02") return Peer::Rapfi43;
     if (version == "0.44.01") return Peer::Rapfi44;
-    return Peer::Unknown;
+    return Peer::OtherRapfi;
 }
 
 void RecoveryPolicy::identify(Peer peer)
