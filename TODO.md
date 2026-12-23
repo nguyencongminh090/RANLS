@@ -32,8 +32,6 @@ Prefix legend: `UIR` analysis workspace redesign · `RT` realtime pipeline · `S
 
 ## Backlog
 
-- 🔲 **ENG-08.** Show delayed engine replies and offer recovery actions. [Model: Opus 5] — [detail](docs/todo/ENG-08-engine-health.md) · [instruction](docs/instruction/ENG-08-engine-health.md)
-
 - 🔲 **PROTO-15.** Remove taken-back stones from a basic engine's board. Affects the `gomocup` profile. [Model: Sonnet 5] — [detail](docs/todo/PROTO-15-taken-back-stones-basic-engine.md)
 
 - 🔲 **PROTO-12.** Track searches started by raw commands. [Model: Opus] — [detail](docs/todo/PROTO-12-raw-search-commands.md)
@@ -234,3 +232,4 @@ Sprint 28:
 - ✅ **ENG-09.** Fix lost and misplaced database edits on stop. [Model: Opus 5] — [detail](docs/todo/ENG-09-lost-misplaced-database-edits.md) · [instruction](docs/instruction/ENG-09-lost-misplaced-database-edits.md) (PR #102)
 - ✅ **ENG-10.** Close the window on the first try without an engine. [Model: Sonnet 5] — [detail](docs/todo/ENG-10-first-window-close-ignored.md) (PR #103)
 - ✅ **PROTO-14.** Clear the engine's board before its first move. [Model: Sonnet 5] — [detail](docs/todo/PROTO-14-clear-board-before-first-move.md) (PR #104)
+- ✅ **ENG-08.** Show delayed engine replies and offer recovery actions. [Model: Opus 5] — [detail](docs/todo/ENG-08-engine-health.md) · [instruction](docs/instruction/ENG-08-engine-health.md)

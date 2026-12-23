@@ -1,6 +1,6 @@
 # ENG-08 — Show delayed engine replies and offer recovery actions
 
-**Status:** 🔲 OPEN (Backlog)
+**Status:** ✅ DONE. A bar above the workspace reports a late engine and offers the three actions. The [audit entry](../audit/2026-12-log.md#2026-12-24--reporting-a-late-engine) has the decisions and measurements. A reload that a stop or window close could not cancel was fixed on the way ([fix-log](../fix-log/2026-12-24-eng08-reload-outlives-stop.md)).
 **Area:** `src/engine/engine_session.*`, `engine_controller.*`, `src/main_window.cpp`, UI translations and tests
 **Priority:** P2
 **Source:** PROTO-11 exit review, 2026-12-23 (ENG-E)

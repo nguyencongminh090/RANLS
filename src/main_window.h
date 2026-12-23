@@ -9,6 +9,7 @@
 #include "ui/board_view.h"
 #include "ui/ui_preferences.h"
 #include "ui/workspace_pane.h"
+#include "ui/health_bar.h"
 #include "ui/notice.h"
 #include "ui/analysis_panel.h"
 #include "ui/bottom_panel.h"
@@ -56,6 +57,7 @@ private:
     // requestGracefulClose()/the signal_close_request handler and observe
     // closeInFlight_ + controller_ state without a live WM to click the X.
     friend struct RanlsEng03Probe;
+    friend struct RanlsEng08Probe;  // recovery actions for a late engine
     // PAL-02: the palette test drives onCommandPalette()/paletteItems() and the
     // palette_ member without synthesising a Ctrl+K key event.
     friend struct RanlsPal02Probe;
@@ -101,6 +103,11 @@ private:
     // current close attempt (close-request handler) or not (menu Quit, which
     // isn't itself a close attempt GTK is waiting on an answer to).
     void requestGracefulClose();
+    /// ENG-08: the actions of the health bar, for the request that it showed.
+    /// They do nothing if the engine has answered it in the meantime.
+    void onReloadStuckEngine(uint64_t request);
+    void onForceStop(uint64_t request);
+    void forceStop(uint64_t request);
     void onSetRule(GameRule rule);
     void onBoardSize();
 
@@ -249,6 +256,9 @@ private:
     Gtk::Popover morePopover_;
     Gtk::Overlay workspace_, analysisArea_;
     Notice notice_;
+    EngineHealthBar healthBar_{[this] { return controller_.health(); }};
+    std::unique_ptr<Gtk::MessageDialog> forcePrompt_;
+    uint64_t forcePromptRequest_ = 0;
     Gtk::ScrolledWindow analysisScroll_;
     Gtk::Box caption_{Gtk::Orientation::VERTICAL, 2};
     std::array<Gtk::Box, 2> captionRows_;  ///< turn and rule, then the situational facts

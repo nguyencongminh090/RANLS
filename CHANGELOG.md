@@ -13,6 +13,11 @@ internal tracking files for traceability.
 
 ### Added
 
+- A bar above the board tells you when the engine is slow or has stopped
+  responding, what it is waiting for and for how long. You can keep waiting,
+  reload the engine or force it to stop. If a database may have unsaved changes,
+  the bar says so and a forced stop asks first. The bar goes away by itself when
+  the engine answers (ENG-08).
 - Add console commands for your own engine with a profile file. It describes
   their arguments and replies, and no rebuild is needed. The `gomocup` profile
   plays against engines without Yixin analysis (PROTO-11).
@@ -88,6 +93,8 @@ internal tracking files for traceability.
 - An engine that plays Black moves again after you go back to an empty board with
   the database view off (`!db off`). The app used to stay on "Analyzing" until you
   stopped the analysis (PROTO-14).
+- Stopping the engine or closing the window during a reload no longer starts the
+  engine once more (ENG-08).
 
 ## [0.12.0] - 2026-11-12
 

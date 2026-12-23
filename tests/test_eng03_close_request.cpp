@@ -274,3 +274,23 @@ TEST_CASE("ENG-10: a shown window stays open until the engine has saved, then cl
     const std::string all((std::istreambuf_iterator<char>(in)), {});
     CHECK(all.find("YXSAVEDATABASE\nABOUT\nEND\n") != std::string::npos);
 }
+
+TEST_CASE("ENG-08: a reload asked for while the window is closing does not start the engine")
+{
+    if (!gtkReady()) return;
+
+    using State = EngineController::EngineState;
+    const CleanSettings clean;
+    MainWindow window;
+    RanlsEng03Probe p{window};
+    p.start(kFakeEngine);
+    REQUIRE(p.ctrl().engineState() == State::Idle);
+    int starts = 0;
+    p.ctrl().signal_state_changed.connect([&](State state) { starts += state == State::Starting; });
+    CHECK(p.emitCloseRequest());
+    p.ctrl().reloadEngine(); // such as !engine reload
+    REQUIRE(pumpUntil([&] { return p.ctrl().engineState() == State::NotStarted || starts; }));
+    pumpUntil([] { return false; }, 100);
+    CHECK(starts == 0);
+    CHECK_FALSE(p.eng().isRunning());
+}

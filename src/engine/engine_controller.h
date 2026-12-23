@@ -49,6 +49,16 @@ public:
     /// after the stop actually completes.
     void reloadEngine();
 
+    /// Is the engine late to answer, for how long, and what would a forced stop
+    /// cost? Independent of engineState(): a late engine has not crashed.
+    EngineHealth health() const { return session_->health(); }
+    sigc::signal<void()> signal_health_changed;
+
+    /// Kill the engine now, without a save. Only while the overdue request
+    /// `id` (EngineHealth::id) is still the one outstanding. Otherwise the
+    /// engine has moved on, nothing happens and the result is false.
+    bool forceStop(uint64_t id);
+
     /// Send the current board position and request analysis.
     void analyze();
 
@@ -157,6 +167,7 @@ public:
 
 private:
     void endSearch();
+    void beginStop(std::function<void()> onComplete, bool force);
     void connectProtocolSignals();
     /// PROTO-03: (re)load the `.ptc` file named by EngineConfig on engine
     /// start/reload. Clears any prior table first. On any load failure the
@@ -225,4 +236,8 @@ private:
     // caller like onQuit() close/destroy `this` before the original async
     // stop has actually settled).
     std::function<void()> pendingStopComplete_;
+
+    // Start again once the stop is complete? The latest request decides, so
+    // closing the window during a reload does not start another engine.
+    bool restart_ = false;
 };

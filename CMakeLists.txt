@@ -178,6 +178,7 @@ set(GUI_SOURCES
     src/command/palette_search.cpp
     src/ui/about_dialog.cpp
     src/ui/confirm_dialog.cpp
+    src/ui/health_bar.cpp
 )
 
 # ── Generated version header (single source of truth: project(VERSION) above) ─

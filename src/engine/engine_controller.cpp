@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <utility>
 
 EngineController::EngineController(GameState &gameState, EngineProcess &engine)
     : gameState_(gameState)
@@ -21,6 +22,7 @@ EngineController::EngineController(GameState &gameState, EngineProcess &engine)
         setState(EngineState::Analyzing);
     });
     session_->signal_search_aborted.connect([this] { endSearch(); });
+    session_->signal_health_changed.connect([this] { signal_health_changed.emit(); });
     session_->signal_crashed.connect([this] {
         if (state_ == EngineState::NotStarted || state_ == EngineState::Crashed) return;
         gameState_.setAnalyzing(false);
@@ -278,6 +280,21 @@ std::string EngineController::customCommandGroup(const std::string &name) const
 
 void EngineController::stopEngine(std::function<void()> onComplete)
 {
+    restart_ = false;
+    beginStop(std::move(onComplete), false);
+}
+
+bool EngineController::forceStop(uint64_t id)
+{
+    const auto health = session_->health();
+    if (!isUsable() || !health.overdue() || health.id != id) return false;
+    restart_ = false;
+    beginStop(nullptr, true);
+    return true;
+}
+
+void EngineController::beginStop(std::function<void()> onComplete, bool force)
+{
     if (state_ == EngineState::NotStarted) {
         if (onComplete) onComplete();
         return;
@@ -313,21 +330,25 @@ void EngineController::stopEngine(std::function<void()> onComplete)
     // Guard with a weak_ptr to lifetimeGuard_ rather than touching `this`
     // unconditionally.
     std::weak_ptr<void> guard = lifetimeGuard_;
-    session_->shutdown([this, guard, onComplete]() {
+    auto completion = [this, guard, onComplete]() {
         if (guard.expired()) return; // EngineController was destroyed meanwhile.
         setState(EngineState::NotStarted);
         auto pending = std::move(pendingStopComplete_);
         if (onComplete) onComplete();
         if (pending) pending();
-    });
+    };
+    if (force) session_->kill(std::move(completion));
+    else session_->shutdown(std::move(completion));
 }
 
 void EngineController::reloadEngine()
 {
-    stopEngine([this]() {
+    restart_ = true;
+    beginStop([this]() {
+        if (!std::exchange(restart_, false)) return;
         startEngine();
         if (state_ == EngineState::Idle) sendConfig();
-    });
+    }, false);
 }
 
 void EngineController::sendConfig()

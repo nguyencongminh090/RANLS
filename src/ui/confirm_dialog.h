@@ -11,3 +11,7 @@
 /// GTK's own locale rather than the app's UI language). No default response is
 /// set, so Enter never confirms a destructive action.
 Gtk::MessageDialog *makeDiscardConfirmDialog(Gtk::Window &parent, const Glib::ustring &action);
+
+/// ENG-08: asks before the engine is killed while a database may have unsaved
+/// changes. Same ownership and button rules as above. YES means force stop.
+Gtk::MessageDialog *makeForceStopDialog(Gtk::Window &parent);

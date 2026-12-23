@@ -26,6 +26,7 @@ std::string describe(const EngineExitInfo &exit)
         exit.forced == StopTimeout ? "Engine did not exit in time and was terminated" :
         exit.forced == TransportFailure ? "Engine was terminated after its connection failed" :
         exit.forced == Teardown ? "Engine was terminated" :
+        exit.forced == User ? "Engine was force stopped" :
         !exit.waitError.empty() ? "Engine exit status is unavailable" :
         exit.requested ? "Engine exited" :
         exit.termSignal ? "Engine crashed or was killed" : "Engine exited unexpectedly";
@@ -286,7 +287,8 @@ void EngineProcess::stop()
     }
 }
 
-void EngineProcess::stopAsync(std::function<void()> onComplete, int graceMs)
+void EngineProcess::stopAsync(std::function<void()> onComplete, int graceMs,
+                              EngineExitInfo::Forced reason)
 {
     const auto child = child_ ? child_ : stopping_;
     if (!child) {
@@ -305,8 +307,8 @@ void EngineProcess::stopAsync(std::function<void()> onComplete, int graceMs)
     if (child->waited) return; // the drain bound finishes it
     child->timer.disconnect();
     child->timer = Glib::signal_timeout().connect(
-        [child] {
-            force(*child, EngineExitInfo::Forced::StopTimeout);
+        [child, reason] {
+            force(*child, reason);
             return false;
         }, graceMs);
 }

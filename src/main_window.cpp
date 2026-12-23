@@ -538,6 +538,7 @@ void MainWindow::refreshTranslatedUi()
     boardView_.retranslate();
     analysisPanel_.retranslate();
     bottomPanel_.retranslate();
+    healthBar_.retranslate();
     if (palette_)
         palette_->retranslate();
 }
@@ -580,6 +581,7 @@ void MainWindow::buildLayout()
     rail_.add_css_class("flat");
     rail_.signal_clicked().connect([this] { onToggleAnalysisPanel(true); });
     row_.append(rail_);
+    rootBox_.append(healthBar_); // above the workspace, so it shows without the analysis panel
     workspace_.set_child(row_);
     workspace_.add_overlay(notice_);
     workspace_.set_vexpand(true);
@@ -1063,6 +1065,16 @@ void MainWindow::connectSignals()
         }
     });
 
+    // ENG-08: the engine is late to answer, or no longer is.
+    controller_.signal_health_changed.connect([this] {
+        healthBar_.sync();
+        // The question is obsolete once its request is.
+        if (forcePrompt_ && controller_.health().id != forcePromptRequest_) forcePrompt_.reset();
+    });
+    healthBar_.signal_reload.connect(sigc::mem_fun(*this, &MainWindow::onReloadStuckEngine));
+    healthBar_.signal_force_stop.connect(sigc::mem_fun(*this, &MainWindow::onForceStop));
+    healthBar_.signal_focus_released.connect([this] { boardView_.grab_focus(); });
+
     // Start/Stop/Reload buttons in EngineStatusView.
     analysisPanel_.engineStatus().signal_settings.connect([this] { onSettings(); });
     analysisPanel_.engineStatus().signal_start.connect([this]() {
@@ -1284,9 +1296,40 @@ void MainWindow::requestGracefulClose()
     // (EngineController::stopEngine, state_ == Stopping) — so calling this
     // twice is safe and never double-sends END.
     controller_.stopEngine([this]() {
+        controller_.stopEngine(); // ENG-08: forget a reload asked for meanwhile
         closeReady_ = true;
         close();
     });
+}
+
+void MainWindow::onReloadStuckEngine(uint64_t request)
+{
+    const auto health = controller_.health();
+    if (health.overdue() && health.id == request) controller_.reloadEngine();
+}
+
+void MainWindow::onForceStop(uint64_t request)
+{
+    const auto health = controller_.health();
+    if (!health.overdue() || health.id != request || forcePrompt_) return;
+    if (!health.databaseRisk) return forceStop(request);
+    forcePromptRequest_ = request;
+    forcePrompt_.reset(makeForceStopDialog(*this));
+    forcePrompt_->signal_response().connect([this, request](int response) {
+        // Delete it after this handler. Stopping the engine must not find it.
+        std::shared_ptr<Gtk::MessageDialog> done = std::move(forcePrompt_);
+        if (!done) return;
+        done->set_visible(false);
+        Glib::signal_idle().connect_once([done] {});
+        if (response == static_cast<int>(Gtk::ResponseType::YES)) forceStop(request);
+    });
+    forcePrompt_->set_visible(true);
+}
+
+void MainWindow::forceStop(uint64_t request)
+{
+    // ENG-02: like the other Stop buttons, this cancels an armed auto-play.
+    if (controller_.forceStop(request)) revertEnginePlaysToOff();
 }
 
 void MainWindow::onSetRule(GameRule rule)
