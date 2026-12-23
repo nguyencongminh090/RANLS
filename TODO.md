@@ -29,6 +29,7 @@ Prefix legend: `UIR` analysis workspace redesign · `RT` realtime pipeline · `S
 - ✅ **NAME-02.** README title and RANLS logo files — [detail](docs/todo/NAME-02-readme-branding.md)
 - ✅ **UI-30.** Visual tree without move text, with curved edges. [Model: Sonnet 5.6] — [detail](docs/todo/UI-30-tree-nodes.md)
 - ✅ **UI-32.** Modern current-line move table. [Model: Sonnet 5.6] — [detail](docs/todo/UI-32-move-table.md)
+- ✅ **DOC-03.** Refresh agent configuration — [detail](docs/todo/DOC-03-refresh-agent-configuration.md)
 
 ## Backlog
 

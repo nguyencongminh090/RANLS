@@ -84,6 +84,8 @@ With 27 frameworks, identify the user's **primary intent** first, then use the d
 | Verify reasoning didn't overlook conditions | **RCoT** |
 | Linear step-by-step reasoning | **Chain of Thought** |
 
+*Several of these rows add step-by-step or show-your-reasoning text. Leave that text out of prompts for models that reason on their own, which includes current Claude models: control depth with the `effort` setting, and ask for a short explanation of the answer if the reader needs one.*
+
 ---
 
 **F. CRITIQUE** — Stress-testing, attacking, or verifying output

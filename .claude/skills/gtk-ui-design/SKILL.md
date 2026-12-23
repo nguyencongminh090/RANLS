@@ -5,10 +5,8 @@ description: GTK4/gtkmm4 UI implementation patterns for YixinBoard — custom Ca
 
 # GTK4/gtkmm4 UI implementation — YixinBoard
 
-**This app is on GTK4** (`pkg_check_modules(GTKMM REQUIRED IMPORTED_TARGET gtkmm-4.0)` in
-`CMakeLists.txt:15`, `#include <gtkmm.h>` throughout `src/ui/`), despite `README.md` still claiming
-"migrated to GTK3" — that's a stale doc, not the current target. Write GTK4/gtkmm4 idiom, not GTK3.
-(Worth filing a `docs/fix-log` or `TODO.md` entry to correct the README — see `/CLAUDE.md`.)
+**This app is on GTK4** (`gtkmm-4.0` in `CMakeLists.txt`, `#include <gtkmm.h>` throughout `src/ui/`).
+Write GTK4/gtkmm4 idiom, not GTK3.
 
 ## Two established custom-widget patterns in this codebase — follow them, don't invent a third
 
@@ -26,9 +24,9 @@ class TreeNodeView : public Gtk::ScrolledWindow {
 ```
 
 Rules for this pattern:
-- The widget owning the drawing state is a `Gtk::ScrolledWindow`/`Gtk::Box` etc. wrapping an inner
-  `Gtk::DrawingArea` — don't subclass `DrawingArea` directly if the widget needs scroll or layout
-  children around it (see `TreeNodeView`, `BoardView`).
+- A widget that needs scrolling or layout children around its drawing is a `Gtk::ScrolledWindow`/
+  `Gtk::Box` wrapping an inner `Gtk::DrawingArea` (see `TreeNodeView`). A widget that only draws
+  subclasses `Gtk::DrawingArea` directly (see `BoardView`).
 - Layout computation (`layoutTree` in `TreeNodeView`) is separated from drawing (`onDraw`) — compute
   positions into a member vector (`nodes_`) in `update()`, then have `onDraw` only paint from that
   cache. Don't recompute layout inside the draw callback; it runs on every repaint.
@@ -51,25 +49,25 @@ struct RowData : public Glib::Object {
 };
 Gtk::ColumnView                       columnView_;
 Glib::RefPtr<Gio::ListStore<RowData>> store_;
-Glib::RefPtr<Gtk::NoSelection>        selection_;
+Glib::RefPtr<Gtk::SingleSelection>    selection_;
 ```
 
 Rules:
 - Row data is a `Glib::Object` subclass with a private constructor + a `static create()` factory
   returning `Glib::RefPtr<T>` — GTK4's ref-counted ownership, never construct one with `new` directly
   outside `create()`.
-- `update()` rebuilds the whole store from the model on every call (see `TreeExplorer::update`,
-  `TreeNodeView::update`) — this is the established pattern here, not a shortcut to fix. If a future
-  screen needs incremental updates for a large data set, that's a deliberate deviation worth calling
-  out, not silently different behavior (see `perf-optimization` skill on when it actually matters).
-- Selection model (`Gtk::NoSelection` here, since click handling goes through a gesture/signal
-  instead of ColumnView's own selection) — match what the existing view does unless the new widget
-  genuinely needs GTK-managed selection.
+- `TreeExplorer::update` builds the new rows first, then replaces only the rows that differ. Don't
+  empty the store and re-append: doing that on each analysis tick resets the scroll position.
+  `TreeNodeView::update` still lays out the whole tree on every call (see the `perf-optimization`
+  skill on when that matters).
+- Match the selection model to the view. `TreeExplorer` uses `Gtk::SingleSelection` and navigates on
+  `signal_selection_changed`; its handler ignores changes made while `inUpdate_` is set, because
+  `update()` changes the selection too. `PVView` uses `Gtk::NoSelection`.
 
 ## Signal wiring convention
 
 All custom widgets expose `sigc::signal<...>` members (`signal_node_clicked`, `signal_node_selected`,
-`signal_analyzing_state`, etc.) rather than taking callbacks in the constructor or exposing internal
+`signal_move_clicked`, etc.) rather than taking callbacks in the constructor or exposing internal
 GTK signals directly. New widgets should do the same — the composition root (`main_window.cpp`)
 connects `sigc::mem_fun`/lambdas to these, never the reverse (a widget reaching into `MainWindow`).
 
@@ -83,10 +81,9 @@ connects `sigc::mem_fun`/lambdas to these, never the reverse (a widget reaching 
   loading code (likely in `application.cpp`) rather than assuming GTK3 syntax.
 - `Glib::RefPtr` and `Gio::ListStore<T>::append/remove` replace manual `GtkTreeIter` manipulation —
   don't reach for GTK3-era `TreeIter` patterns anywhere in this codebase.
-- Custom `DrawingArea`-based widgets (`BoardRenderer`, `TreeNodeView`) get no automatic focus ring or
-  screen-reader semantics — GTK4's `Gtk::Accessible` interface (role + property updates via
-  `update_property`) and a manually-drawn focus indicator in `onDraw` are how to close that gap when
-  asked to implement it. See `ui-ux-review`'s "Accessibility" section for which widgets currently lack this.
+- Custom `DrawingArea`-based widgets get no automatic focus ring or screen-reader semantics. Follow
+  `BoardView` and `TreeNodeView`: make the area focusable, set an accessible role, update the
+  accessible label or description as the keyboard cursor moves, and draw the focus indicator in `onDraw`.
 
 ## Scope boundary
 

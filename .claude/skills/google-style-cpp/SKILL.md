@@ -1,6 +1,6 @@
 ---
 name: cpp
-description: Google's official C++ style guide. Covers headers, naming conventions, formatting, classes, memory management, RAII, smart pointers, and modern C++ features.
+description: Google's official C++ style guide (headers, naming, formatting, classes, ownership). Use when the user asks for Google C++ style or a comparison with it. Not for YixinBoard's own code, which follows different conventions.
 ---
 
 # Google C++ Style Guide
@@ -150,17 +150,9 @@ const std::string& str;
 
 ## When to Use This Guide
 
-- Writing new C++ code
-- Refactoring existing C++
-- Code reviews
-- Setting up clang-format rules
-- Onboarding new team members
-
-## Install
-
-```bash
-npx skills add testdino-hq/google-styleguides-skills/cpp
-```
+- The user asks for Google C++ style, or for a comparison with it
+- Not for YixinBoard's own code, which follows other conventions: `.cpp` files, `#pragma once`,
+  camelCase methods. Match the surrounding code there.
 
 ## Full Guide
 

@@ -17,8 +17,8 @@ to change it — never mutates it directly. Keep new data structures inside this
 | `BoardState` | `board_state.h/.cpp` | grid of `Stone` per `Coord` | current position only, no history |
 | `MoveHistory` | `move_history.h/.cpp` | linear sequence | undo/redo along the *current* line, not branches |
 | `VariationTree` / `TreeNode` | `variation_tree.h/.cpp` | tree, `unique_ptr` children + raw `parent` | full branching move tree — see below |
-| `PVLine` / `EngineStatus` | `engine/engine_types.h` | flat structs | one engine analysis snapshot, MultiPV-indexed |
-| `DatabaseEntry` | `engine/engine_types.h` | struct, keyed by `Coord` in `GameState::currentDatabase_` | engine's opening-book/eval database entries |
+| `PVLine` / `EngineStatus` | `analysis_types.h` | flat structs | one engine analysis snapshot, MultiPV-indexed |
+| `DatabaseEntry` | `analysis_types.h` | struct, keyed by `Coord` in `GameState::currentDatabase_` | engine's opening-book/eval database entries |
 
 ## `VariationTree`: ownership and addressing
 
@@ -60,11 +60,8 @@ conflate "current analysis" state with "historical eval" state — they're diffe
 
 - New per-move data (an annotation, a custom rule flag, etc.) belongs as a field on `TreeNode`
   alongside `eval`/`nodes`/`depth`/`comment`, addressed by path — not as a separate
-  `std::map<Coord, T>` unless the data is genuinely position-keyed rather than move-in-tree-keyed
-  (that distinction matters: two different lines can reach the same `Coord` sequence via different
-  paths in Renju/Standard rules with transpositions... actually transpositions aren't merged here,
-  each path is its own node — confirm this assumption against `addMove`/`findChild` before relying
-  on it for new code).
+  `std::map<Coord, T>` unless the data is genuinely position-keyed rather than move-in-tree-keyed.
+  Transpositions are not merged: one position reached by two move orders is two nodes.
 - New signals for new data follow `GameState`'s existing pattern: a `sigc::signal<void()>` (or
   `void(T)` for data that must travel with the signal) emitted after the mutating method changes
   state — see `signal_board_changed`, `signal_tree_updated` for the shape to copy.

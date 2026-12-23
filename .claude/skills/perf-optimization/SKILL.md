@@ -7,52 +7,38 @@ description: Performance analysis for YixinBoard — main-thread blocking in eng
 
 Two performance domains matter here: **main-thread responsiveness** (GTK apps have one UI thread;
 anything blocking it freezes the whole window) and **per-update rendering cost** (board/tree/PV
-views redraw or rebuild on every engine `INFO` line, which can arrive fast).
+views redraw on each analysis tick while the engine searches).
 
-## Known main-thread blocking points — verify before assuming these are still live
+## Engine shutdown is asynchronous: keep it that way
 
-These were found by reading the code, not by profiling — confirm against current behavior before
-reporting them as active bugs, per this repo's audit convention (`.claude/rules/tracking-files.md`, audit section).
-
-- **`EngineController::stopEngine()`** (`src/engine/engine_controller.cpp:81-94`) calls
-  `g_usleep(500000)` — a flat 500ms sleep — after sending `YXSAVEDATABASE`/`END`, "to wait for the
-  engine to flush its buffers." If this runs on the GTK main thread (it's reachable from
-  `MainWindow::onQuit` and the settings-apply path that restarts the engine — see
-  `main_window.cpp:468-472`, `510-528`), the whole window freezes for 500ms on quit or on changing
-  the engine path in settings.
-- **`EngineProcess::stop()`** (`src/engine/engine_process.cpp:45-72`) runs a manual busy-wait loop:
-  `g_main_context_iteration(NULL, FALSE)` + `g_usleep(20000)` for up to 2000ms while waiting for the
-  subprocess to exit. Same main-thread-freeze risk, same call sites, and it's a hand-rolled
-  reimplementation of what an async subprocess-wait would do — a candidate for using
-  `Gio::Subprocess`'s own async wait instead of polling.
-- Check whether `stopEngine`/`EngineProcess::stop` are ever invoked from a background thread before
-  reporting this as a real freeze — if some caller already dispatches it off the main thread, the
-  finding doesn't apply there.
+`EngineController::stopEngine()` returns at once and reports completion through a callback.
+`EngineProcess::stopAsync()` waits for the exit without blocking and force-kills the child after a
+grace period; `EngineProcess::stop()` only force-kills. None of them sleeps or pumps the main context.
+If a user reports a freeze on quit, reload or a settings change, look for synchronous work added
+around these calls, and measure before naming a cause.
 
 ## What's already async and NOT a blocking concern
 
-`EngineProcess::readStdout()`/`readStderr()` (`engine_process.cpp:93-162`) use
-`Gio::DataInputStream::read_line_async` with a proper GLib async callback chain — engine output
-reading does not block the main thread. Don't flag this path without new evidence.
+`EngineProcess` reads stdout and stderr with `read_bytes_async`, so reading engine output does not
+block the main thread. Don't flag this path without new evidence.
 
 ## Redraw/rebuild cost in custom widgets
 
-- **`TreeNodeView::update()`** (`src/ui/tree_node_view.cpp`) and **`TreeExplorer::update()`**
-  (`src/ui/tree_explorer.cpp`) both rebuild their entire visual representation from the model on
-  every call — full tree walk (`layoutTree`) or full `Gio::ListStore` repopulation. Fine at typical
-  analysis-tree sizes; worth measuring specifically if a user reports lag with a very deep/wide tree
-  (long correspondence-style analysis sessions), not assumed a priori.
+- **`TreeNodeView::update()`** (`src/ui/tree_node_view.cpp`) walks and lays out the full tree on every
+  call (`layoutTree`). Fine at typical analysis-tree sizes; measure it if a user reports lag with a
+  very deep or wide tree.
+- **`TreeExplorer::update()`** (`src/ui/tree_explorer.cpp`) covers the current line only and writes
+  just the changed rows to its `Gio::ListStore`. Keep that: refilling the store resets the scroll
+  position on every analysis tick.
 - **`BoardRenderer`** draws via Cairo on a `Gtk::DrawingArea` — GTK4 repaints on `queue_draw()`,
   which redraws the whole widget by default. If board redraws become a bottleneck, the fix is
   narrowing what triggers `queue_draw()` (e.g. don't redraw the whole board for a hover-only PV
   overlay change) rather than optimizing the Cairo calls themselves — check call sites of
   `queue_draw()` first.
-- Engine `INFO`/`MESSAGE` lines can arrive at high frequency during deep search — `GameState`'s
-  `signal_engine_analysis`/`signal_analysis` handlers (wired in `EngineController::connectProtocolSignals`)
-  fan out to potentially several UI widgets per line. If update rate is the complaint, check whether
-  updates are naturally throttled by GTK's own frame clock (redraw coalescing) or whether
-  layout/rebuild work happens synchronously per signal emission — the latter is the actual cost, not
-  the signal emission itself.
+- `GameState` coalesces analysis updates: `setAnalysisData()` stores the newest data, a timer in
+  `MainWindow` calls `tickAnalysis()` to emit `signal_engine_analysis`, and `flush()` emits the last
+  update when a search ends. If update rate is the complaint, measure the handlers' work per tick and
+  look for code that bypasses this path.
 
 ## How to approach a perf task here
 

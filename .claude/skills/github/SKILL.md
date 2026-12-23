@@ -26,30 +26,18 @@ board and milestones are reconciled only at sprint planning and sprint close.
 - `/implement-task <CODE>` automates this whole lifecycle. Doing a `CODE` by hand means doing the
   identical seven "PR lifecycle" steps below by hand — same steps, nothing dropped.
 
-### Lessons (retro)
-
-- **Sprint 6** shipped as one PR covering six `CODE`s (`fix/ui-07-pv-cross-position`, #1). Too
-  coarse — a revert or review comment can't isolate one task. One PR per `CODE` from here.
-- **Sprint 7** (ENG-02, UI-08, UI-09, REL-02) was implemented by hand in the main session and
-  pushed as a single commit (`314d434`) straight onto `main` — no branches, no PRs, no
-  labels/milestone/board. It went through because branch protection here does **not** enforce on
-  the repo owner (no `enforce_admins`), so nothing mechanically stops a bad manual push; the guard
-  is process discipline, i.e. this skill. Since `314d434` is already on `origin/main`, don't try to
-  unwind it — instead backfill: create the `Sprint 7` milestone + labels, and log the deviation in
-  `docs/audit.md`. From Sprint 8 on, every `CODE` goes through the PR lifecycle / `/implement-task`.
-
 ## Branching
 
 - Work happens on a short-lived branch off `main`, one branch per `CODE`.
 - Name: `<code-lowercased>/<short-slug>` — e.g. `ui-07/pv-cross-position`, `state-04/persist-rule`.
   The `CODE` prefix already encodes the area, so no `fix/` prefix. (The one longer-lived exception
   is a `feat/<feature-slug>` integration branch — see "Branch model".)
-- `/implement-task` dispatches into an isolated git worktree; those `worktree-agent-<hash>` branches
-  are harness-generated and fine to squash-merge as-is — rename to the convention only if you push
-  one for review.
+- `/implement-task` dispatches into an isolated git worktree. The work still goes on the
+  `<code>/<slug>` branch, not on the harness-generated `worktree-agent-<hash>` one.
 - Delete the branch after merge (`gh pr merge --delete-branch`).
 - Never commit directly to `main` **except** doc-only tracking-file edits, which `CLAUDE.md` already
-  permits (`features/<slug>/`, `docs/notes/`, backlog/sprint bookkeeping, this skill, audit rows).
+  permits (`features/<slug>/`, `docs/notes/`, backlog/sprint bookkeeping, this skill, audit rows), and
+  the release commit (see "Cutting a release").
 
 ## Branch model — single-trunk now, feature branch when needed
 
@@ -80,10 +68,9 @@ overlapping features in flight at once — not before. Until then it is pure ove
 
 ## Commit messages
 
-Match existing history: `<CODE>: <imperative summary>` for the squashed commit (e.g.
-`Fix UI-02: tree Table tab can't click-to-jump`, `STATE-04: persist rule and board size`).
-Intermediate commits on the branch are unconstrained — the squash message is what lands on `main`.
-Keep the `Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>` trailer.
+Every message, on the branch and for the squash: `<CODE>: <imperative summary>` (e.g.
+`STATE-04: persist rule and board size`). The squash message is what lands on `main`.
+End it with a `Co-Authored-By` trailer naming the model that did the work.
 
 ## PR lifecycle for one CODE
 
@@ -132,21 +119,14 @@ Issue title: `<CODE>: <summary>` once triaged (before a CODE is assigned: plain 
 
 ## Labels
 
-Mirror the `TODO.md` prefixes exactly as `area:` labels:
-`area:RT` `area:STATE` `area:PROTO` `area:ENG` `area:NAV` `area:UI` `area:UX` `area:TEST`
-`area:CLEAN` `area:IO` `area:DOC` `area:TOOL` `area:REL` `area:NAME` `area:ANLZ` `area:PORT` (add a label when you add a prefix to `TODO.md`).
+Mirror the `TODO.md` prefixes exactly as `area:` labels (`area:UI`, `area:ENG`, …). The prefix legend
+at the top of `TODO.md` is the full list: add a new prefix there first, then create its label.
 
 Plus: `sprint:<N>` (current-sprint items), `needs-triage` (Issue not yet a CODE),
 `blocked` (mirrors a "Depends on" in `docs/sprint/current.md`).
 
-These are **not yet created on the repo** (only GitHub's default label set exists). Bootstrap:
-```
-for p in RT STATE PROTO ENG NAV UI UX TEST CLEAN IO DOC TOOL REL; do
-  gh label create "area:$p" --force; done
-gh label create needs-triage --force; gh label create blocked --force
-```
-Thereafter each PR lifecycle (step 0) creates the specific `area:<prefix>` / `sprint:<N>` label it
-needs if still missing — `gh label create "<name>" --force` is idempotent.
+Create any label above that is missing, as part of PR lifecycle step 0:
+`gh label create "<name>" --force` is idempotent.
 
 ## Milestones = sprints
 
@@ -187,13 +167,13 @@ added, the board steps are skipped and reconciled by hand at sprint close.
 ## Releases and versioning
 
 Versioning is **SemVer `0.x`**; the user-facing history is a root `CHANGELOG.md` ("Keep a
-Changelog" format). A release is cut **at sprint close** (`v0.1.0` was cut 2026-08-31 covering Sprints 1–6; the next
-sprint close becomes `v0.2.0`).
+Changelog" format). A release is cut **at sprint close**.
 
 ### Cutting a release
 
-Run at sprint close, after the sprint's last Active item is ✅ and its work is on `main`. Doc-only,
-so it lands straight on `main` — no branch/PR.
+Run at sprint close, after the sprint's last Active item is ✅ and its work is on `main`. The release
+commit lands straight on `main`, with no branch or PR: it is the exception named in `CLAUDE.md` rule 7,
+and it changes only `CHANGELOG.md` and the version in `CMakeLists.txt`.
 
 1. **Pick the version.** `0.MINOR.PATCH`: bump MINOR for a sprint that shipped a new user-visible
    feature, PATCH for a fix/polish-only sprint. An out-of-band hotfix is a PATCH bump on its own.
@@ -205,11 +185,13 @@ so it lands straight on `main` — no branch/PR.
 3. **Add a fresh empty `[Unreleased]`** at the top: `## [Unreleased]` + `_Nothing yet._`.
 4. **Update the link-reference definitions** at the bottom: point `[Unreleased]` at
    `compare/v0.N.0...HEAD` and add `[0.N.0]` → `releases/tag/v0.N.0`.
-5. **Commit:** `git add CHANGELOG.md && git commit -m "Release v0.N.0"` (keep the
-   `Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>` trailer).
-6. **Tag and push:** `git tag v0.N.0 && git push && git push --tags`.
-7. **Verify:** `git tag -l` shows `v0.N.0`; `git ls-remote --tags origin` shows it pushed.
-8. Close the `Sprint <N>` milestone as part of the normal sprint-close batch.
+5. **Bump the version** in `CMakeLists.txt` (`project(... VERSION ...)`) to match the tag. It is the
+   single source for the app's version, checked by the `rel02-version-single-source` ctest.
+6. **Commit:** `git add CHANGELOG.md CMakeLists.txt && git commit -m "Release v0.N.0"` (with the
+   `Co-Authored-By` trailer from "Commit messages").
+7. **Tag and push:** `git tag v0.N.0 && git push && git push --tags`.
+8. **Verify:** `git tag -l` shows `v0.N.0`; `git ls-remote --tags origin` shows it pushed.
+9. Close the `Sprint <N>` milestone as part of the normal sprint-close batch.
 
 GitHub Releases (a Release object on the tag with a built artifact) stay deferred until CI exists to
 produce the artifact — see Future.
@@ -219,7 +201,7 @@ See `features/versioning-and-changelog/` and `REL-01` for the origin of this pro
 ## Future (not in scope now — file as backlog when wanted)
 
 - **CI**: a GitHub Actions workflow building the GTK4 app and running the `doctest` +
-  `rapfi-gui-ui-tests` suites on every PR; then make it a required check on `main`.
+  `ranls-gui-ui-tests` suites on every PR; then make it a required check on `main`.
 - **GitHub Releases**: mirror each `CHANGELOG.md` section into a Release on its `v<x.y.z>` tag with
   a distributable Linux build attached (needs CI to produce the artifact first).
 
@@ -228,8 +210,9 @@ See `features/versioning-and-changelog/` and `REL-01` for the origin of this pro
 Development model: **personal Scrumban** — Scrum vocabulary (numbered sprints, Backlog/Active split,
 story points, burndown, retro "lessons") over a continuous single-piece flow (WIP ≈ 1: one dispatched
 task at a time, items pulled into a sprint mid-flight, sprints often open-ended), with V-Model-grade
-traceability: every work item runs `docs/notes/` → `features/<slug>/` → `docs/todo/` + `docs/instruction/`
-→ code → `docs/fix-log.md`/`docs/audit.md`, and every fix carries a regression test. See
+traceability: a size-L item runs `docs/notes/` → `features/<slug>/` → `docs/todo/` + `docs/instruction/`
+→ code → `docs/fix-log.md`/`docs/audit.md`. S and M items need less (`.claude/rules/tracking-files.md`,
+"Task size"). Every fix carries a regression test and a fix-log entry, whatever its size. See
 `docs/audit/2026-08-30-github-project-management.md` for the reasoning.
 
 GitHub's role is deliberately narrow — **the local tracking files stay the single source of truth**;

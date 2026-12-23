@@ -7,12 +7,13 @@ How to pick a subagent/model for a task, and how tracked work gets dispatched to
 Tag `TODO.md`/`docs/todo/<CODE>-*.md` items with `[Model: <tier>]` when filing them, as a
 suggestion re-read at pickup time (not at filing time — scope may have narrowed since):
 
-- **Haiku 4.5** — pure measurement/verification with no judgment call: confirm a build flag,
-  reproduce a reported crash, check a protocol response against `docs/protocol.md`.
-- **Sonnet 5** — implementation with clearly scoped boundaries per this repo's conventions: a
+- **Haiku** — pure measurement/verification with no judgment call: confirm a build flag,
+  reproduce a reported crash, check a protocol response against the protocol reference in
+  `docs/reference-projects.md`.
+- **Sonnet** — implementation with clearly scoped boundaries per this repo's conventions: a
   `TODO.md` item whose `instruction.md` entry already states the approach.
   This is the tier `/implement-task` dispatches to by default.
-- **Opus 5** — architecture/protocol-compatibility decisions with real tradeoffs, multi-round
+- **Opus** — architecture/protocol-compatibility decisions with real tradeoffs, multi-round
   root-cause diagnosis (engine subprocess hangs, GTK threading races, protocol desync) where an
   early fix is likely to patch the visible symptom rather than the real layer.
 
@@ -41,13 +42,15 @@ any linked `docs/design/*.md`), then dispatches one bounded subagent — in an i
 branch — with the scope, boundaries, and verification criteria spelled out. The agent implements +
 commits + updates tracking files **on the branch** and stops; the orchestrator then verifies and
 drives the `github` skill PR lifecycle (push → PR with label + milestone → squash-merge → sprint/
-board sync). Work never lands as a hand commit on `main` (the Sprint 7 anti-pattern). See
+board sync). Work never lands as a hand commit on `main`. See
 `.claude/commands/implement-task.md` for the exact contract. `project-dir` defaults to `.` (this
 repo root) since YixinBoard keeps its own `TODO.md`/`docs/` here rather than under a subdirectory.
 
-Do not implement a Backlog item directly in the main session unless the user explicitly says to do
-it now — dispatch it instead, so it runs isolated from this session's context (per `CLAUDE.md`
-"New requirements/tasks: stack, don't perform directly").
+Do not implement a Backlog item until the user says to do it now; until then it stays recorded
+(`CLAUDE.md`, "New requirements/tasks: stack, don't perform directly"). Once they do, dispatch it with
+`/implement-task` when the work is large enough to repay a subagent's start-up reading. Do a small,
+tightly scoped item in the main session, through the same `github` skill PR lifecycle. Use one
+subagent per item and brief it fully the first time.
 
 ## Reviewing dispatched work
 

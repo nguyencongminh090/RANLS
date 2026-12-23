@@ -37,10 +37,11 @@ same fact and must never be updated one without the other:
   one" — an index line without a matching detail-file marker, or vice versa, is a drift bug.
 - **Canonical marker format for entries**: `**Status:** ✅ <verb>`, where `<verb>` is one of `DONE`
   (implemented), `FIXED`, `CLOSED` (won't-fix/not-a-bug), or `VERIFIED` (measured/confirmed) — pick
-  whichever matches what actually happened, then add a short summary + test/verification notes on
-  the same or following lines.
+  whichever matches what actually happened. It is one line, which may link the PR or the evidence.
+  The summary and the test/verification notes go in the fix-log entry, or in the audit entry for
+  work that isn't a fix.
 - **Before telling the user a task is/isn't done, read both.** If they disagree, bring the index in
-  line with the detail file (it carries the evidence — test output, verification notes).
+  line with the detail file, after checking the evidence in the fix-log or audit entry.
 
 ### Automated enforcement
 

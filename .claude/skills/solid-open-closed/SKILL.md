@@ -1,6 +1,6 @@
 ---
 name: solid-open-closed
-description: This skill should be used when the user asks about "open-closed principle", "OCP", mentions "extending behavior without modifying code", discusses adding new features to existing systems, or wants to design extensible modules.
+description: This skill should be used when the user asks about "open-closed principle", "OCP", mentions "extending behavior without modifying code", or wants to design extensible modules or plugin points.
 version: 1.0.0
 ---
 
