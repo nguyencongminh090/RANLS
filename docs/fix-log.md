@@ -120,3 +120,4 @@ delete an existing row — a wrong past entry gets a new correcting entry, not a
 | 2026-12-23 | PROTO-10 uses libgomo to validate full move replies and keeps open INFO blocks independent of MESSAGE ranks. | [detail](fix-log/2026-12-23-proto10-libgomo.md) |
 | 2026-12-23 | PROTO-11 runs each engine through one libgomo session. A late move from a stopped search is discarded, a full pipe no longer blocks the window and the `!database` commands work with Rapfi. | [detail](fix-log/2026-12-23-proto11-libgomo-session.md) |
 | 2026-12-23 | PROTO-11: an expired reply deadline killed engines that were only slow. The session now asks Rapfi for its state and keeps waiting. | [detail](fix-log/2026-12-23-proto11-reply-deadlines.md) |
+| 2026-12-23 | ENG-04 keeps reading engine output after END. A child with more to say than a pipe holds was blocked until the GUI killed it. | [detail](fix-log/2026-12-23-eng04-drain-shutdown-pipes.md) |

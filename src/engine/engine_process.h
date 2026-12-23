@@ -28,13 +28,14 @@ public:
     /// user-initiated "Stop" path — see stopAsync() for that.
     void stop();
 
-    /// Ask the process to exit and complete asynchronously: cancels pending
-    /// reads immediately, then waits for the process to exit naturally (via
-    /// Gio::Subprocess::wait_async) up to a grace period, force-killing it if
-    /// the grace period elapses first. `onComplete` runs once, exactly when
-    /// teardown has actually finished (never blocks the caller). Requires a
-    /// running GLib main loop to be pumped for `onComplete` to ever fire —
-    /// do not use this from a destructor.
+    /// Ask the process to exit and complete asynchronously: stops delivering
+    /// its output but keeps reading and discarding it, then waits for the
+    /// process to exit naturally (via Gio::Subprocess::wait_async) up to a
+    /// grace period, force-killing it if the grace period elapses first.
+    /// `onComplete` runs once, exactly when teardown has actually finished
+    /// (never blocks the caller). Requires a running GLib main loop to be
+    /// pumped for `onComplete` to ever fire — do not use this from a
+    /// destructor.
     void stopAsync(std::function<void()> onComplete);
 
     /// Accept an entire unit on the owning GLib context. A false return
@@ -69,7 +70,7 @@ private:
 
     bool running_ = false;
     Glib::RefPtr<Gio::Subprocess> process_, stopping_;
-    std::shared_ptr<Pipes> pipes_;
+    std::shared_ptr<Pipes> pipes_, stoppingPipes_;
     // GIO callbacks can outlive the child and its owning controller.
     std::shared_ptr<void> selfGuard_ = std::make_shared<int>(0);
 };

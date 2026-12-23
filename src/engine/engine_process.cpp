@@ -93,6 +93,7 @@ struct EngineProcess::Pipes : std::enable_shared_from_this<Pipes> {
     std::string partial[2];
     std::deque<std::string> queue;
     size_t bytes = 0;
+    bool draining = false; // END is on its way: read output only to discard it
     std::function<void(const std::shared_ptr<Pipes> &, const std::string &)> failed;
 
     struct Write {
@@ -139,6 +140,26 @@ struct EngineProcess::Pipes : std::enable_shared_from_this<Pipes> {
         g_object_unref(task);
     }
 
+    // Nobody wants these bytes, but a child with a full pipe never reaches its
+    // exit. No line assembly, and a priority below GTK redraw so that a flood
+    // cannot freeze the window. Cancelling readCancel ends the chain.
+    static void drain(const std::shared_ptr<Pipes> &pipes, const Glib::RefPtr<Gio::InputStream> &stream)
+    {
+        stream->read_bytes_async(8192,
+            [pipes, stream](const Glib::RefPtr<Gio::AsyncResult> &result) {
+                discard(pipes, stream, result);
+            }, pipes->readCancel, Glib::PRIORITY_DEFAULT_IDLE);
+    }
+
+    static void discard(const std::shared_ptr<Pipes> &pipes, const Glib::RefPtr<Gio::InputStream> &stream,
+                        const Glib::RefPtr<Gio::AsyncResult> &result)
+    {
+        try {
+            if (stream->read_bytes_finish(result)->get_size()) drain(pipes, stream);
+        } catch (const Glib::Error &) {
+            // cancelled or broken, and nothing is left to report it to
+        }
+    }
 };
 
 bool EngineProcess::start(const std::string &enginePath,
@@ -183,10 +204,11 @@ bool EngineProcess::start(const std::string &enginePath,
 void EngineProcess::stop()
 {
     running_ = false;
-    if (pipes_) {
-        pipes_->readCancel->cancel();
-        pipes_->writeCancel->cancel();
-        pipes_.reset();
+    for (auto *pipes : {&pipes_, &stoppingPipes_}) {
+        if (!*pipes) continue;
+        (*pipes)->readCancel->cancel();
+        (*pipes)->writeCancel->cancel();
+        pipes->reset();
     }
     // get_if_exited() requires a successful wait. force_exit() itself is
     // safe if the child exited in the meantime. GSubprocess reaps it.
@@ -203,9 +225,10 @@ void EngineProcess::stopAsync(std::function<void()> onComplete)
         if (onComplete) onComplete();
         return;
     }
-    auto pipes = std::move(pipes_);
-    pipes->readCancel->cancel();
-    // END may still be queued. Keep the writer alive through orderly exit.
+    auto pipes = stoppingPipes_ = std::move(pipes_);
+    // END may still be queued. Keep the writer alive through orderly exit, and
+    // the readers too: the reads already pending carry on as a drain.
+    pipes->draining = true;
     auto proc = stopping_ = std::move(process_);
     auto timeout = Glib::signal_timeout().connect(
         [proc, pipes] {
@@ -222,9 +245,12 @@ void EngineProcess::stopAsync(std::function<void()> onComplete)
             proc->force_exit();
         }
         timeout.disconnect();
+        // A descendant can still hold an output handle, so do not wait for EOF.
+        pipes->readCancel->cancel();
         pipes->writeCancel->cancel();
         if (guard.expired() || proc != stopping_) return;
         stopping_.reset();
+        stoppingPipes_.reset();
         if (onComplete) onComplete();
     });
 }
@@ -262,6 +288,7 @@ void EngineProcess::read(const std::shared_ptr<Pipes> &pipes, bool diagnostic)
     std::weak_ptr<void> guard = selfGuard_;
     stream->read_bytes_async(8192,
         [this, pipes, stream, diagnostic, guard](const Glib::RefPtr<Gio::AsyncResult> &result) {
+            if (pipes->draining) return Pipes::discard(pipes, stream, result);
             if (guard.expired() || pipes != pipes_) return;
             Glib::RefPtr<Glib::Bytes> bytes;
             try {
@@ -280,6 +307,11 @@ void EngineProcess::read(const std::shared_ptr<Pipes> &pipes, bool diagnostic)
                 if (diagnostic) signal_error_received.emit(line);
                 else signal_line_received.emit(line);
                 line.clear();
+                // An observer asked for shutdown. No read is pending here.
+                if (pipes->draining) {
+                    Pipes::drain(pipes, stream);
+                    return false;
+                }
                 return !guard.expired() && pipes == pipes_;
             };
             if (!count) {
