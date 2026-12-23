@@ -265,7 +265,9 @@ TEST_CASE("ENG-10: a shown window stays open until the engine has saved, then cl
     window.close(); // an impatient second click
     CHECK(window.get_mapped());
 
-    CHECK(pumpUntil([&] { return !window.get_mapped(); }));
+    // The limit is long because this includes the first drawing of the window.
+    // Without a graphics card, that alone takes seconds on a busy machine.
+    CHECK(pumpUntil([&] { return !window.get_mapped(); }, 30000));
     CHECK(openAtExit);
 
     std::ifstream in(record);
