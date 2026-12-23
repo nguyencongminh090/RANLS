@@ -8,6 +8,31 @@ every task needs one). If a fix deviates from what's written here, note why in t
 
 ---
 
+## ENG-04 — drain-shutdown-pipes
+
+Keep the readers and queued writer alive until the child exits.
+[detail](docs/instruction/ENG-04-drain-shutdown-pipes.md)
+
+## ENG-05 — engine-exit-reporting
+
+Observe each child from spawn and reconcile its exit with final pipe data.
+[detail](docs/instruction/ENG-05-engine-exit-reporting.md)
+
+## ENG-06 — database-safe-shutdown
+
+Order pending edits, save and END under a bounded shutdown deadline.
+[detail](docs/instruction/ENG-06-database-safe-shutdown.md)
+
+## ENG-07 — engine-recovery-policy
+
+Restrict ABOUT as evidence of completion to peers with verified reply ordering.
+[detail](docs/instruction/ENG-07-engine-recovery-policy.md)
+
+## ENG-08 — engine-health
+
+Expose reply health separately from lifecycle and offer safe recovery from a stalled request.
+[detail](docs/instruction/ENG-08-engine-health.md)
+
 ## PROTO-11 — libgomo-integration
 
 Migrate transport, command scheduling and Yixin profiles with replay and live parity checks.

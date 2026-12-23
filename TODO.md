@@ -32,6 +32,16 @@ Prefix legend: `UIR` analysis workspace redesign · `RT` realtime pipeline · `S
 
 ## Backlog
 
+- 🔲 **ENG-04.** Drain both engine output pipes during shutdown. [Model: Sonnet 5] — [detail](docs/todo/ENG-04-drain-shutdown-pipes.md) · [instruction](docs/instruction/ENG-04-drain-shutdown-pipes.md)
+
+- 🔲 **ENG-05.** Report each engine exit once with its cause. [Model: Opus 5] — [detail](docs/todo/ENG-05-engine-exit-reporting.md) · [instruction](docs/instruction/ENG-05-engine-exit-reporting.md)
+
+- 🔲 **ENG-06.** Preserve pending database edits on stop and reload. [Model: Opus 5] — [detail](docs/todo/ENG-06-database-safe-shutdown.md) · [instruction](docs/instruction/ENG-06-database-safe-shutdown.md)
+
+- 🔲 **ENG-07.** Choose reply recovery by engine profile. [Model: Opus 5] — [detail](docs/todo/ENG-07-engine-recovery-policy.md) · [instruction](docs/instruction/ENG-07-engine-recovery-policy.md)
+
+- 🔲 **ENG-08.** Show delayed engine replies and offer recovery actions. [Model: Opus 5] — [detail](docs/todo/ENG-08-engine-health.md) · [instruction](docs/instruction/ENG-08-engine-health.md)
+
 - 🔲 **PROTO-12.** Track searches started by raw commands. [Model: Opus] — [detail](docs/todo/PROTO-12-raw-search-commands.md)
 
 - 🔲 **PROTO-13.** Remove the legacy engine backend after native Windows and macOS checks. [Model: Sonnet 5] — [detail](docs/todo/PROTO-13-retire-legacy-backend.md)
