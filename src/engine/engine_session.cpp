@@ -18,9 +18,10 @@ using Result = std::expected<void, gomo::EngineError>;
 using Lines = wire::Lines;
 
 enum class Operation { Idle, Search, RawSearch, Draining, Query, Extension };
-// Context selects which database later commands reach, and Setting which of its
-// records. Edit and Save change it. Mixed selects and edits in one command, so
-// nothing could show in between whether the selection worked.
+// Context selects the database that later commands reach. Setting can select
+// the rule and board size, and so the records they reach. Edit and Save change
+// the database. Mixed selects and edits in one command, so nothing can show in
+// between whether the selection worked.
 enum class Kind { Search, Query, Config, Command, Setting, Context, Edit, Save, Mixed };
 
 struct Pending {
@@ -402,13 +403,14 @@ class Session final : public EngineSession, private gomo::EventSink {
         std::deque<Pending> kept;
         bool dirty = databaseTouched_;
         size_t needed = 0; // up to the last change
+        const auto drop = [&dropped](const Pending &pending) {
+            if (!pending.what.empty()) dropped += (dropped.empty() ? "" : ", ") + pending.what;
+        };
         for (auto &pending : queued) {
             switch (pending.kind) {
             case Kind::Search:
             case Kind::Query: break;
-            case Kind::Command:
-                if (!pending.what.empty()) dropped += (dropped.empty() ? "" : ", ") + pending.what;
-                break;
+            case Kind::Command: drop(pending); break;
             case Kind::Context:
             case Kind::Mixed:
                 if (dirty) { // another database may not save this one on the way
@@ -434,6 +436,7 @@ class Session final : public EngineSession, private gomo::EventSink {
                 break;
             }
         }
+        for (size_t i = needed; i < kept.size(); ++i) drop(kept[i]);
         kept.resize(needed);
         return kept;
     }
@@ -1007,7 +1010,7 @@ public:
             case Comment: return {Kind::Edit, "comment edit"};
             case Delete: return {Kind::Edit, "delete"};
             case Save: return {Kind::Save, "save"};
-            default: return {Kind::Context, "database switch"};
+            default: return {Kind::Context, ""};
             }
         }();
         enqueue(kind, [this, op, path = std::move(path), target, text = std::move(text)] {
@@ -1059,6 +1062,8 @@ public:
                  verb == "YXEDITTEXTDATABASE" || verb == "YXEDITLABELDATABASE") return;
         const bool search = startsSearch(verb);
         const auto kind = classify({rawBlock_.front()}); // the rest is its data, maybe free text
+        // A stop drops searches, and switches or settings that no edit needs, without a word.
+        const bool quiet = search || kind == Kind::Context || kind == Kind::Setting;
         enqueue(kind, [this, search, lines = std::exchange(rawBlock_, {})] {
             if (!search) {
                 send(lines);
@@ -1066,7 +1071,7 @@ public:
                 begin(Operation::RawSearch);
                 deadline(30000);
             }
-        }, search ? std::string() : verb); // a stop drops a search without a word
+        }, quiet ? std::string() : verb);
     }
 
     void custom(const std::string &name, const std::vector<std::string> &args,
@@ -1085,7 +1090,7 @@ public:
             const auto kind = classify(gomo::commandLines(*command));
             enqueue(kind, [this, command = std::move(*command)] {
                 using gomo::Command;
-                // A stop watches for ABOUT and not for the reply named here.
+                // A stop does not wait for the reply that the profile names.
                 const auto completion = closing_ ? Command::Completion(Command::None{}) : command.completion;
                 const bool wait = !std::holds_alternative<Command::None>(completion);
                 // Snapshot earlier questions before this command can send

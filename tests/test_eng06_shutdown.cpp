@@ -605,6 +605,21 @@ TEST_CASE("ENG-09: a custom setting stays between the edits around it")
     CHECK(s.errors.empty());
 }
 
+TEST_CASE("ENG-09: a custom switch or setting with no edit behind it is still named when dropped")
+{
+    Shutdown s;
+    s.define({{"opennew", {"YXSETDATABASE new.db"}}, {"renju", {"INFO rule 4"}}});
+    s.search();
+    s.ctrl.database(Label, {7, 1}, "A");
+    s.run("opennew");
+    s.run("renju");
+    s.stop();
+    REQUIRE(s.stopped());
+    CHECK(s.database() == Lines{"YXEDITLABELDATABASE 1,7 A", "YXSAVEDATABASE", "END"});
+    REQUIRE(s.errors.size() == 1);
+    CHECK(contains(s.errors[0], "Commands were not sent: opennew, renju"));
+}
+
 TEST_CASE("ENG-09: a stop drops and names a custom search, whatever else it sends")
 {
     // setup=position sends START, INFO and a board before the search itself.
