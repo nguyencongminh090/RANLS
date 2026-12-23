@@ -48,4 +48,9 @@ After the fix, the four ENG-04 cases passed ten runs in a row, and the
 Release build passed 354 unit cases, 180 UI cases and the four other ctest
 checks.
 
+A Debug build with ASan and UBSan ran the unit tests in four shards. 353 of
+354 cases passed with no sanitizer report, ENG-04 included. The failure is
+the PAL-01 limit of 5 ms per query, which that build also misses when the
+case runs alone. It passes in Release and this change touches no palette code.
+
 Not verified: a real Rapfi engine, Windows and macOS.

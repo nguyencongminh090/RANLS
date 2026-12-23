@@ -69,8 +69,8 @@ internal tracking files for traceability.
 - A late move from a stopped search can no longer be played as the reply to the
   next one (PROTO-11).
 - The window no longer freezes when an engine stops reading its input (PROTO-11).
-- An engine that is still printing when you stop or reload it now gets to
-  finish instead of being force-closed (ENG-04).
+- An engine that is still printing when you stop or reload it now has up to
+  two seconds to finish. It used to block and then be force-closed (ENG-04).
 
 ## [0.12.0] - 2026-11-12
 
