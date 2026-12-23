@@ -27,6 +27,9 @@ struct SessionFixture {
     EngineProcess proc;
     EngineController ctrl{game, proc};
 
+    void reply(const std::string &line) { proc.signal_line_received.emit(line); }
+    auto count(const std::string &line) const { return std::count(sent.begin(), sent.end(), line); }
+
     explicit SessionFixture(int size = 15) : game(size)
     {
         EngineConfig cfg;
@@ -41,7 +44,18 @@ struct SessionFixture {
             if (type == "Error") errors.push_back(line);
         });
     }
+
+    // A live child that reads everything and says only what reply() injects.
+    static EngineConfig silent(EngineConfig cfg)
+    {
+        cfg.engineArguments = "hold";
+        cfg.stopTimeoutMs = 50;
+        return cfg;
+    }
 };
+
+constexpr const char *kBanner = "MESSAGE Rapfi 0.44.01 (fixture)";
+constexpr const char *kAbout = "name=\"Rapfi\", version=\"0.44.01\", author=\"fixture\"";
 }
 
 TEST_CASE("PROTO-11: reference transcript from startup through both analysis modes, query and move")
@@ -227,13 +241,17 @@ TEST_CASE("PROTO-11: database blocks preserve child paths and labels, mutations 
     f.ctrl.startEngine();
     using enum DatabaseOperation;
     f.ctrl.database(Select, {}, "trial copy.db");
+    f.ctrl.queryDatabase();
+    f.proc.signal_line_received.emit("MESSAGE DATABASE REFRESH");
+    f.proc.signal_line_received.emit("MESSAGE DATABASE DONE");
     f.ctrl.database(Label, {7, 1}, "VC");
     f.ctrl.database(Comment, {7, 1}, "a comment with  spaces");
     f.ctrl.database(Delete, {7, 1});
     f.ctrl.queryDatabase();
     f.ctrl.database(Save);
     CHECK(f.sent == std::vector<std::string>{
-        "YXSETDATABASE trial copy.db", "YXEDITLABELDATABASE 1,7 VC", "3,8", "DONE",
+        "YXSETDATABASE trial copy.db", "yxquerydatabaseallt", "3,8", "DONE",
+        "YXEDITLABELDATABASE 1,7 VC", "3,8", "DONE",
         "YXEDITTEXTDATABASE \"a comment with  spaces\"", "3,8", "1,7", "DONE",
         "YXDELETEDATABASEONE", "3,8", "1,7", "DONE", "yxquerydatabaseallt", "3,8", "DONE"});
     f.proc.signal_line_received.emit("MESSAGE DATABASE REFRESH");
@@ -244,14 +262,25 @@ TEST_CASE("PROTO-11: database blocks preserve child paths and labels, mutations 
     f.proc.signal_line_received.emit("MESSAGE DATABASE SAVE DONE");
     CHECK(f.sent.back() == "YXSAVEDATABASE");
     CHECK(f.errors.empty());
-    const auto child = f.proc.pid();
+    f.reply("OK");
+    auto child = f.proc.pid();
     f.ctrl.analyze();
+    f.ctrl.stopAnalysis();
+    f.ctrl.database(Disable);
+    f.ctrl.requestEngineMove();
+    // Silence can mean that the file is being read or written.
+    CHECK_FALSE(pump([&]{ return f.proc.pid() != child; }, 400));
+    CHECK(f.count("BOARD") == 0);
+    f.reply("5,2");
+    CHECK(f.game.isAnalyzing());
+    // Without a database an unresponsive engine can go. Its edits are not repeated.
     f.ctrl.stopAnalysis();
     f.ctrl.requestEngineMove();
     REQUIRE(pump([&]{ return f.proc.pid() != child; }));
-    CHECK(std::count(f.sent.begin(), f.sent.end(), "YXSETDATABASE trial copy.db") == 2);
-    CHECK(std::count(f.sent.begin(), f.sent.end(), "YXDELETEDATABASEONE") == 1);
     CHECK(f.game.isAnalyzing());
+    CHECK(f.count("YXSETDATABASE trial copy.db") == 1);
+    CHECK(f.count("YXDELETEDATABASEONE") == 1);
+    CHECK(f.count("BOARD") == 2);
 }
 
 TEST_CASE("PROTO-11: generic peer, no Yixin leakage, and no silent broadening of analysis")
@@ -462,55 +491,287 @@ TEST_CASE("PROTO-11: profile rollback rejects a conflicting case-insensitive .pt
 
 TEST_CASE("PROTO-11: stopping from an error observer cancels startup and timeout recovery")
 {
-    SessionFixture f;
-    auto cfg = f.game.engineConfig();
-    cfg.protocolProfilePath = "missing-proto11-profile.ext";
-    cfg.engineArguments = "hold";
-    cfg.stopTimeoutMs = 50;
-    f.game.setEngineConfig(cfg);
-    f.ctrl.signal_engine_output.connect([&](const auto &type, const auto &) {
-        if (type == "Error") f.ctrl.stopEngine();
-    });
-    f.ctrl.startEngine();
-    CHECK_FALSE(f.proc.isRunning());
-    CHECK_FALSE(f.ctrl.isStarted());
-    cfg.protocolProfilePath.clear();
-    f.game.setEngineConfig(cfg);
-    f.ctrl.startEngine();
-    f.ctrl.analyze();
-    f.ctrl.stopAnalysis();
-    f.ctrl.requestEngineMove();
-    REQUIRE(pump([&]{ return !f.ctrl.isStarted(); }));
-    CHECK_FALSE(f.proc.isRunning());
-    CHECK(std::count(f.sent.begin(), f.sent.end(), "BEGIN") == 0);
+    for (const auto *greeting : {"OK", kBanner}) {
+        SessionFixture f;
+        auto cfg = SessionFixture::silent(f.game.engineConfig());
+        cfg.protocolProfilePath = "missing-proto11-profile.ext";
+        f.game.setEngineConfig(cfg);
+        f.ctrl.signal_engine_output.connect([&](const auto &type, const auto &) {
+            if (type == "Error") f.ctrl.stopEngine();
+        });
+        f.ctrl.startEngine();
+        CHECK_FALSE(f.proc.isRunning());
+        CHECK_FALSE(f.ctrl.isStarted());
+        cfg.protocolProfilePath.clear();
+        f.game.setEngineConfig(cfg);
+        f.ctrl.startEngine();
+        f.reply(greeting);
+        f.ctrl.analyze();
+        f.ctrl.stopAnalysis();
+        f.ctrl.requestEngineMove();
+        REQUIRE(pump([&]{ return !f.ctrl.isStarted(); }));
+        CHECK_FALSE(f.proc.isRunning());
+        CHECK(f.count("BEGIN") == 0);
+    }
 }
 
-TEST_CASE("PROTO-11: a timed-out obsolete database query cannot suppress the next child")
+TEST_CASE("PROTO-11: a slow, silent or unopened database costs neither the engine nor later rows")
 {
     SessionFixture f;
-    auto cfg = f.game.engineConfig();
-    cfg.engineArguments = "hold";
-    f.game.setEngineConfig(cfg);
+    f.game.setEngineConfig(SessionFixture::silent(f.game.engineConfig()));
     f.ctrl.startEngine();
+    const auto child = f.proc.pid();
     int entries = 0;
     f.ctrl.signal_database_entry.connect([&](const auto &){ ++entries; });
+
+    // A load can take minutes or fail without a word, so nothing waits for it.
     f.ctrl.database(DatabaseOperation::Select, {}, "fixture.db");
-    const auto child = f.proc.pid();
+    f.ctrl.queryDatabase();
+    f.ctrl.requestEngineMove();
+    CHECK(f.sent == std::vector<std::string>{
+        "YXSETDATABASE fixture.db", "yxquerydatabaseallt", "DONE", "BEGIN"});
+    f.reply("MESSAGE DATABASE REFRESH");
+    f.reply("MESSAGE DATABASE DONE");
+    f.reply("3,2");
+    CHECK(f.played.size() == 1);
+
+    // Rows of a superseded query stay hidden. If the rest never comes, the
+    // next query and its rows still go through, on the same child.
+    f.sent.clear();
     f.ctrl.queryDatabase();
     REQUIRE(f.game.makeMove({8, 3}));
     f.ctrl.queryDatabase();
-    f.proc.signal_line_received.emit("MESSAGE DATABASE 2 3 22083 -6 5 1 1 stale");
+    f.reply("MESSAGE DATABASE 2 3 22083 -6 5 1 1 stale");
     CHECK(entries == 0);
-    REQUIRE(pump([&]{ return f.proc.pid() != child; }, 4500));
+    CHECK(f.sent == std::vector<std::string>{"yxquerydatabaseallt", "DONE"});
+    REQUIRE(pump([&]{ return f.sent.size() > 2; }, 4500));
+    CHECK(f.proc.pid() == child);
     CHECK(f.sent == std::vector<std::string>{
-        "YXSETDATABASE fixture.db", "yxquerydatabaseallt", "DONE",
-        "YXSETDATABASE fixture.db", "yxquerydatabaseallt", "3,8", "DONE"});
-    f.proc.signal_line_received.emit("MESSAGE DATABASE 2 3 22083 -6 5 1 1 current");
-    f.proc.signal_line_received.emit("MESSAGE DATABASE DONE");
+        "yxquerydatabaseallt", "DONE", "yxquerydatabaseallt", "3,8", "DONE"});
+    f.reply("MESSAGE DATABASE 2 3 22083 -6 5 1 1 current");
     CHECK(entries == 1);
-    f.ctrl.database(DatabaseOperation::Disable);
-    f.ctrl.queryDatabase(); // a disabled DB can be completely silent
     f.ctrl.requestEngineMove();
+    CHECK(f.sent.back() == "DONE");
+    CHECK(f.count("BOARD") == 1);
+    CHECK(f.errors.empty());
+}
+
+TEST_CASE("PROTO-11: a stopped Rapfi is asked, never replaced, however long it stays busy")
+{
+    for (const char *backend : {"managed", "legacy"}) for (bool move : {true, false}) {
+        CAPTURE(backend);
+        g_setenv("RANLS_ENGINE_BACKEND", backend, true);
+        SessionFixture f;
+        g_unsetenv("RANLS_ENGINE_BACKEND");
+        f.game.setEngineConfig(SessionFixture::silent(f.game.engineConfig()));
+        f.ctrl.startEngine();
+        const auto child = f.proc.pid();
+        f.reply(kBanner);
+        f.ctrl.analyze();
+        f.ctrl.stopAnalysis();
+        f.ctrl.requestEngineMove();
+        f.sent.clear();
+        REQUIRE(pump([&]{ return f.sent.size() == 3; }));
+        CHECK(f.sent == std::vector<std::string>{"ABOUT", "ABOUT", "ABOUT"});
+        REQUIRE(f.errors.size() == 1);
+        CHECK(f.errors[0].find("!engine reload") != std::string::npos);
+        // Rapfi ignores ABOUT while it thinks. Either line shows that it is done.
+        f.reply(move ? "5,2" : kAbout);
+        CHECK(f.sent.back() == "BEGIN");
+        CHECK(f.game.isAnalyzing());
+        CHECK(f.played.empty());
+        f.reply("3,2");
+        CHECK(f.played == std::vector<Coord>{{2, 3}});
+        CHECK(f.proc.pid() == child);
+        CHECK(f.errors.size() == 1);
+    }
+}
+
+TEST_CASE("PROTO-11: an ABOUT reply ends only the wait that asked for it")
+{
+    SessionFixture f;
+    f.game.setEngineConfig(SessionFixture::silent(f.game.engineConfig()));
+    f.ctrl.startEngine();
+    f.reply(kBanner);
+    auto askWhileStopping = [&](int total) {
+        f.ctrl.stopAnalysis();
+        f.ctrl.requestEngineMove();
+        return pump([&]{ return f.count("ABOUT") == total; });
+    };
+
+    // The user asked before the search began.
+    f.ctrl.sendRawCommand("about");
+    f.ctrl.requestEngineMove();
+    f.reply(kAbout);
     CHECK(f.game.isAnalyzing());
-    CHECK(std::count(f.sent.begin(), f.sent.end(), "BOARD") == 1);
+
+    // The stopped search ends with its move. The reply trails into the next one.
+    REQUIRE(askWhileStopping(1));
+    f.reply("5,2");
+    CHECK(f.game.isAnalyzing());
+    f.reply(kAbout);
+    CHECK(f.game.isAnalyzing());
+
+    // Same again, but the next search is stopped too. The first reply may still
+    // answer the old question, so it only leads to another one.
+    REQUIRE(askWhileStopping(2));
+    f.reply("5,2");
+    REQUIRE(askWhileStopping(3));
+    f.reply(kAbout);
+    CHECK_FALSE(f.game.isAnalyzing());
+    CHECK(f.count("ABOUT") == 4);
+    f.reply(kAbout);
+    CHECK(f.game.isAnalyzing());
+    CHECK(f.played.empty());
+    f.reply("3,2");
+    CHECK(f.played == std::vector<Coord>{{2, 3}});
+
+    // A move settles what was asked before its search, so nothing piles up.
+    f.ctrl.requestEngineMove();
+    REQUIRE(askWhileStopping(5));
+    f.reply(kAbout);
+    CHECK(f.game.isAnalyzing());
+    CHECK(f.count("ABOUT") == 5);
+
+    f.reply("3,2");
+
+    // Nobody waits for an idle engine. Late replies must not make it ask again.
+    f.reply("MESSAGE DATABASE REFRESH");
+    f.ctrl.sendRawCommand("ABOUT");
+    f.ctrl.queryDatabase();
+    f.reply("MESSAGE DATABASE DONE");
+    f.ctrl.sendRawCommand("ABOUT");
+    f.reply(kAbout);
+    CHECK(f.count("ABOUT") == 7);
+}
+
+TEST_CASE("PROTO-11: no engine with an open database is replaced, however it was opened")
+{
+    session_test::Files files;
+    const auto path = files.dir / "proto11-unstoppable.ext";
+    std::ofstream(path) << "capabilities analysis=true can_stop=false\n";
+    for (bool raw : {false, true}) {
+        CAPTURE(raw);
+        SessionFixture f;
+        auto cfg = SessionFixture::silent(f.game.engineConfig());
+        if (!raw) cfg.protocolProfilePath = session_test::utf8(path);
+        f.game.setEngineConfig(cfg);
+        f.ctrl.startEngine();
+        const auto child = f.proc.pid();
+        f.reply("OK");
+        if (raw) {
+            f.ctrl.sendRawCommand("YXSETDATABASE fixture.db");
+            f.ctrl.queryDatabase();
+            f.reply("MESSAGE DATABASE REFRESH");
+            f.reply("MESSAGE DATABASE DONE");
+        } else {
+            f.ctrl.database(DatabaseOperation::Select, {}, "fixture.db");
+        }
+        f.ctrl.requestEngineMove();
+        f.ctrl.stopAnalysis();
+        CHECK_FALSE(pump([&]{ return f.proc.pid() != child; }, 400));
+        CHECK(f.proc.isRunning());
+    }
+}
+
+TEST_CASE("PROTO-11: another engine is replaced only after it has started and stayed silent")
+{
+    for (bool basic : {true, false}) {
+        CAPTURE(basic);
+        SessionFixture f;
+        auto cfg = SessionFixture::silent(f.game.engineConfig());
+        if (basic) cfg.protocolProfilePath = "gomocup";
+        f.game.setEngineConfig(cfg);
+        f.ctrl.startEngine();
+        const auto child = f.proc.pid();
+        f.reply("MESSAGE loading network");
+        f.ctrl.requestEngineMove();
+        f.ctrl.stopAnalysis();
+        f.ctrl.requestEngineMove();
+        // A new child would only have to start all over again.
+        CHECK_FALSE(pump([&]{ return f.proc.pid() != child; }, 300));
+        CHECK(f.count("BEGIN") == 1);
+        f.reply("OK");
+        REQUIRE(pump([&]{ return f.proc.pid() != child; }));
+        CHECK(f.count("BEGIN") == 2);
+        CHECK(f.game.isAnalyzing());
+        // It may answer ABOUT while it thinks, so that would prove nothing.
+        if (basic) CHECK(f.count("ABOUT") == 0);
+    }
+}
+
+TEST_CASE("PROTO-11: an expired reply never costs the engine a long command or search")
+{
+    session_test::Files files;
+    const auto path = files.dir / "proto11-long.ext";
+    std::ofstream(path) << "command solve name=SOLVE until=custom:solved\n"
+                           "parse solved regex=\"^SOLVED$\"\n";
+    SessionFixture command, search;
+    auto cfg = SessionFixture::silent(command.game.engineConfig());
+    cfg.protocolProfilePath = session_test::utf8(path);
+    command.game.setEngineConfig(cfg);
+    cfg.protocolProfilePath.clear();
+    cfg.timeoutTurn = 1;
+    search.game.setEngineConfig(cfg);
+    for (auto *f : {&command, &search}) {
+        f->ctrl.startEngine();
+        f->reply(kBanner);
+    }
+    const auto commandChild = command.proc.pid(), searchChild = search.proc.pid();
+    command.ctrl.sendCustomCommand("solve", {});
+    command.ctrl.sendRawCommand("NEXT");
+    search.ctrl.requestEngineMove();
+    REQUIRE(pump([&]{ return command.sent.size() > 1 && search.sent.size() > 1; }, 4500));
+    CHECK(command.sent == std::vector<std::string>{"SOLVE", "ABOUT"});
+    CHECK(search.sent == std::vector<std::string>{"BEGIN", "ABOUT"});
+    CHECK(search.game.isAnalyzing());
+
+    // Rapfi is idle again and will not send what we were waiting for.
+    search.reply(kAbout);
+    CHECK_FALSE(search.game.isAnalyzing());
+    CHECK(search.errors.size() == 1);
+
+    // Stop reaches a running command. It keeps its place until it ends.
+    command.ctrl.stopAnalysis();
+    CHECK(command.sent.back() == "STOP");
+    CHECK(command.count("NEXT") == 0);
+    command.reply("SOLVED");
+    CHECK(command.sent.back() == "NEXT");
+    CHECK(command.errors.empty());
+
+    // Rapfi can also end one without the reply that its profile waits for.
+    command.ctrl.sendCustomCommand("solve", {});
+    command.ctrl.stopAnalysis();
+    command.ctrl.sendRawCommand("LAST");
+    REQUIRE(pump([&]{ return command.sent.back() == "ABOUT"; }));
+    command.reply(kAbout);
+    if (command.sent.back() == "ABOUT") command.reply(kAbout); // the first question is still open
+    CHECK(command.sent.back() == "LAST");
+    REQUIRE(command.errors.size() == 1);
+    CHECK(command.errors[0].find("profile") != std::string::npos);
+    CHECK(command.proc.pid() == commandChild);
+    CHECK(search.proc.pid() == searchChild);
+}
+
+TEST_CASE("PROTO-11: only the last of many waiting configurations is sent")
+{
+    SessionFixture f;
+    auto cfg = SessionFixture::silent(f.game.engineConfig());
+    f.game.setEngineConfig(cfg);
+    f.ctrl.startEngine();
+    f.reply(kBanner);
+    f.ctrl.analyze();
+    f.ctrl.stopAnalysis();
+    f.ctrl.sendRawCommand("ABOUT");
+    for (int threads = 1; threads <= 70; ++threads) {
+        cfg.threads = threads;
+        f.game.setEngineConfig(cfg);
+        f.ctrl.sendConfig();
+    }
+    f.sent.clear();
+    f.reply("5,2");
+    CHECK(f.sent.front() == "ABOUT");
+    CHECK(f.count("START 15") == 1);
+    CHECK(f.count("INFO thread_num 70") == 1);
+    CHECK(f.errors.empty());
 }

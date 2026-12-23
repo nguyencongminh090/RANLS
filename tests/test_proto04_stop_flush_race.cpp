@@ -143,13 +143,14 @@ TEST_CASE("PROTO-04: a silent Move-intent stop cannot hold a query indefinitely"
     f.ctrl.stopAnalysis();
     CHECK(f.sent == std::vector<std::string>{"STOP"});
 
-    // The echo peer is genuinely silent. Sending immediately risks pairing
-    // a real Rapfi BOARD reply with a future search. Resume on a fresh child.
+    // The echo peer never finishes and never says that it is Rapfi. Sending
+    // immediately risks pairing a real Rapfi BOARD reply with a future
+    // search. Ask once, then resume on a fresh child.
     f.ctrl.queryDatabase();
     CHECK(f.sent.size() == 1);
-    REQUIRE(pumpUntil([&]{ return f.sent.size() > 1; }));
+    REQUIRE(pumpUntil([&]{ return f.sent.size() > 2; }));
     CHECK(f.proc.pid() != before);
-    CHECK(f.sent[1] == "yxquerydatabaseallt");
+    CHECK(f.sent == std::vector<std::string>{"STOP", "ABOUT", "yxquerydatabaseallt", "DONE"});
 }
 
 TEST_CASE("PROTO-04: multiple deferred commands flush in order")
