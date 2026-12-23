@@ -102,6 +102,7 @@ struct Closing {
     int saves = 0, saved = 0;               // requested and reported done
     std::string failure;
     bool database = false, delivered = false, hadChild = false;
+    bool unsaved = true; // no save was sent since the stop began or the last edit
 
     explicit Closing(int ms) : deadline(Clock::now(), ms) {}
 
@@ -132,7 +133,7 @@ class Session final : public EngineSession, private gomo::EventSink {
     bool obsoleteQuery_ = false;
     bool databaseTouched_ = false;  // selected, edited or reported by the engine
     bool databaseDisabled_ = false; // explicitly disabled, as opposed to unknown
-    bool loadFailed_ = false;       // a failed switch may leave the old database open
+    bool loadFailed_ = false;       // the last switch failed and may leave the old database open
     std::optional<Closing> closing_;
     sigc::connection tick_;
     wire::RecoveryPolicy recovery_{profile_};
@@ -481,18 +482,18 @@ class Session final : public EngineSession, private gomo::EventSink {
     // the save and the switch before sending anything that depends on them.
     void deliver()
     {
-        if (loadFailed_ || !closing_->failure.empty()) return finishShutdown();
+        if (!closing_->failure.empty()) return finishShutdown();
         if (closing_->phase != Closing::Phase::Confirm) {
             closing_->phase = Closing::Phase::Confirm;
             stepWithin(closing_->database ? launch_.databaseTimeoutMs : launch_.exitTimeoutMs);
         }
-        bool saved = false;
         while (!closing_->work.empty()) {
             if (Clock::now() >= closing_->step) return finishShutdown();
             const auto kind = closing_->work.front().kind;
             if (kind == Kind::Mixed) return finishShutdown();
-            if (kind == Kind::Edit && databaseDisabled_) {
-                closing_->failure = "The database is disabled";
+            if (kind == Kind::Edit && (databaseDisabled_ || loadFailed_)) {
+                closing_->failure = databaseDisabled_ ? "The database is disabled"
+                                                      : "The last database could not be opened";
                 return finishShutdown();
             }
             const auto run = closing_->work.front().run;
@@ -500,13 +501,17 @@ class Session final : public EngineSession, private gomo::EventSink {
             if (!closing_) return; // a write failure already ended this shutdown
             if (!process_.accepting() || !closing_->failure.empty()) return finishShutdown();
             closing_->work.pop_front();
-            saved = kind == Kind::Save;
-            if (saved) ++closing_->saves;
+            if (kind == Kind::Edit) closing_->unsaved = true;
+            if (kind == Kind::Save) {
+                closing_->unsaved = false;
+                ++closing_->saves;
+            }
             if (kind != Kind::Edit) break;
         }
         if (closing_->work.empty()) {
-            if (!saved) {
+            if (closing_->unsaved) {
                 if (!send({"YXSAVEDATABASE"})) return finishShutdown();
+                closing_->unsaved = false;
                 if (databaseTouched_) ++closing_->saves; // without a database Rapfi says nothing
             }
             closing_->delivered = true;
@@ -568,8 +573,7 @@ class Session final : public EngineSession, private gomo::EventSink {
         bool writeFailed = false;
         if (connected_ && process_.accepting()) {
             Lines last;
-            if (closing.phase != Closing::Phase::Confirm && !profile_.generic())
-                last.push_back("YXSAVEDATABASE");
+            if (closing.unsaved && !profile_.generic()) last.push_back("YXSAVEDATABASE");
             last.push_back(protocol_.generateQuit());
             if (engine_) {
                 Result result;
@@ -721,7 +725,12 @@ class Session final : public EngineSession, private gomo::EventSink {
         if (line.starts_with("MESSAGE DATABASE ")) databaseTouched_ = true;
         if (line.starts_with("ERROR Failed to create ") || line.starts_with("MESSAGE DATABASE LOAD FAILED"))
             loadFailed_ = true;
-        if (line.starts_with("MESSAGE DATABASE LOAD DONE")) loadFailed_ = false;
+        // Rapfi names each file it opens and says no more about a new one. Any
+        // error for it comes before the next answer to ABOUT, and a stop waits
+        // for that answer. Another engine has to report a finished load.
+        if (line.starts_with("MESSAGE DATABASE LOAD DONE") ||
+            (recovery_.isRapfi() && line.starts_with("MESSAGE Opening ") && line.contains(" database at ")))
+            loadFailed_ = false;
         if (closing_) {
             replay_.clear();
             observe(line, recovery_.isRapfi() && reply != Reply::None);

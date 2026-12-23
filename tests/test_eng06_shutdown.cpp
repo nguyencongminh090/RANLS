@@ -671,3 +671,93 @@ TEST_CASE("ENG-09: database use on a later line of a custom command counts once 
         CHECK(s.errors.empty());
     }
 }
+
+TEST_CASE("ENG-09: a database that opens after a failed load takes edits again")
+{
+    // Rapfi reports no finished load for a file that did not exist.
+    for (const std::string path : {"new.db", "second.db"}) {
+        for (const bool together : {false, true}) {
+            for (const bool edit : {false, true}) {
+                CAPTURE(path);
+                CAPTURE(together);
+                CAPTURE(edit);
+                Shutdown s;
+                s.ctrl.startEngine();
+                s.ctrl.database(Select, {}, "bad.db");
+                if (!together) REQUIRE(pump([&] { return !s.errors.empty(); }));
+                s.ctrl.database(Select, {}, path);
+                pump([] { return false; }, 100ms);
+                REQUIRE(s.errors.size() == 1); // the failed load
+                s.errors.clear();
+                s.ctrl.analyze();
+                if (edit) s.ctrl.database(Label, {7, 1}, "B");
+                s.stop();
+                REQUIRE(s.stopped());
+                Lines expected{"YXSETDATABASE bad.db", "YXSETDATABASE " + path};
+                if (edit) expected.push_back("YXEDITLABELDATABASE 1,7 B");
+                expected.insert(expected.end(), {"YXSAVEDATABASE", "END"});
+                CHECK(s.database() == expected);
+                CHECK(s.errors.empty());
+            }
+        }
+    }
+}
+
+TEST_CASE("ENG-09: a switch that waits behind a search can follow a failed load")
+{
+    Shutdown s;
+    s.ctrl.startEngine();
+    s.ctrl.database(Select, {}, "old.db");
+    s.ctrl.database(Select, {}, "bad.db");
+    REQUIRE(pump([&] { return !s.errors.empty(); }));
+    s.errors.clear();
+    s.ctrl.analyze();
+    s.ctrl.database(Select, {}, "new.db");
+    s.ctrl.database(Label, {7, 1}, "B");
+    s.stop();
+    REQUIRE(s.stopped());
+    CHECK(s.database() == Lines{"YXSETDATABASE old.db", "YXSETDATABASE bad.db", "YXSAVEDATABASE",
+                                "YXSETDATABASE new.db", "YXEDITLABELDATABASE 1,7 B", "YXSAVEDATABASE", "END"});
+    CHECK(s.errors.empty());
+}
+
+TEST_CASE("ENG-09: after a load that really failed, the open database is saved and edits are held back")
+{
+    for (const bool edit : {false, true}) {
+        CAPTURE(edit);
+        Shutdown s;
+        s.ctrl.startEngine();
+        s.ctrl.database(Select, {}, "old.db");
+        s.ctrl.database(Label, {3, 3}, "A");
+        s.ctrl.database(Select, {}, "bad.db");
+        REQUIRE(pump([&] { return !s.errors.empty(); }));
+        s.errors.clear();
+        s.ctrl.analyze();
+        if (edit) s.ctrl.database(Label, {7, 1}, "B");
+        s.stop();
+        REQUIRE(s.stopped());
+        CHECK(s.database() == Lines{"YXSETDATABASE old.db", "YXEDITLABELDATABASE 3,3 A",
+                                    "YXSETDATABASE bad.db", "YXSAVEDATABASE", "END"});
+        REQUIRE(s.errors.size() == size_t(edit));
+        if (edit) CHECK(contains(s.errors[0], "not sent: label edit"));
+    }
+}
+
+TEST_CASE("ENG-09: only Rapfi can show with an opening line that a failed load is over")
+{
+    // Another engine gives no ordered reply, so an error may still follow.
+    Shutdown s("plain");
+    s.ctrl.startEngine();
+    s.ctrl.database(Select, {}, "bad.db");
+    s.ctrl.database(Select, {}, "new.db");
+    pump([] { return false; }, 100ms);
+    REQUIRE(s.errors.size() == 1);
+    s.errors.clear();
+    s.ctrl.analyze();
+    s.ctrl.database(Label, {7, 1}, "B");
+    s.stop();
+    REQUIRE(s.stopped());
+    CHECK(s.database() == Lines{"YXSETDATABASE bad.db", "YXSETDATABASE new.db", "YXSAVEDATABASE", "END"});
+    REQUIRE(s.errors.size() == 1);
+    CHECK(contains(s.errors[0], "not sent: label edit"));
+}
