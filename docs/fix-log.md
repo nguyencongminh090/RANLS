@@ -128,3 +128,6 @@ delete an existing row — a wrong past entry gets a new correcting entry, not a
 | 2026-12-23 | ENG-10 lets the first close request end the app when no engine is running. The ignored request could also make a later close skip the database save. | [detail](fix-log/2026-12-23-eng10-first-window-close-ignored.md) |
 | 2026-12-23 | PROTO-14 clears the engine's board before its first move. With the `gomocup` profile or `!db off`, the engine used to refuse `BEGIN` and never moved. | [detail](fix-log/2026-12-23-proto14-clear-board-before-first-move.md) |
 | 2026-12-24 | ENG-08 lets a stop or a window close cancel a reload. The engine used to start once more, just before the app exited. | [detail](fix-log/2026-12-24-eng08-reload-outlives-stop.md) |
+| 2026-12-24 | Restored the outlines of the four symbolic tab icons and kept the move count visible when the tab is selected. | [detail](fix-log/2026-12-24-symbolic-tabs.md) |
+| 2026-12-24 | Hidden engine controls no longer reserve space that could push Auto onto a second row. | [detail](fix-log/2026-12-24-engine-controls.md) |
+| 2026-12-24 | The engine controls keep their positions when the status changes between idle and analyzing in Vietnamese. | [detail](fix-log/2026-12-24-adaptive-engine-toolbar.md) |
