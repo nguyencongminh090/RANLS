@@ -2,6 +2,7 @@
 // save before END, within bounded deadlines, and say what was not confirmed.
 #include "vendor/doctest.h"
 #include "engine/engine_controller.h"
+#include "engine/shutdown_deadline.h"
 #include "session_files.h"
 
 #include <algorithm>
@@ -324,4 +325,114 @@ TEST_CASE("ENG-06: a peer that has not named itself still finishes its search be
     CHECK(*saved - begin >= 200ms); // not before the delayed move
     REQUIRE(s.errors.size() == 1);
     CHECK(contains(s.errors[0], "not confirmed"));
+}
+
+TEST_CASE("ENG-06: each shutdown step uses only the time left on the original clock")
+{
+    const EngineConfig cfg;
+    const std::chrono::steady_clock::time_point start{};
+    const ShutdownDeadline deadline(start, cfg.shutdownTimeoutMs);
+    CHECK(deadline.limit(start, cfg.stopTimeoutMs) == start + 750ms);
+    CHECK(deadline.limit(start + 750ms, cfg.databaseTimeoutMs) == start + 10750ms);
+    CHECK(deadline.remaining(start + 10750ms, cfg.exitTimeoutMs) == 2000);
+    CHECK(deadline.limit(start + 8s, cfg.databaseTimeoutMs) == start + 15s);
+    CHECK(deadline.remaining(start + 14250ms, cfg.exitTimeoutMs) == 750);
+    CHECK(deadline.remaining(start + 16s, cfg.exitTimeoutMs) == 0);
+}
+
+TEST_CASE("ENG-06: a failed database switch cannot apply changes to the old database")
+{
+    for (const bool submitted : {false, true}) {
+        CAPTURE(submitted);
+        Shutdown s;
+        s.ctrl.startEngine();
+        s.ctrl.database(Select, {}, "original.db");
+        if (submitted) {
+            s.ctrl.database(Select, {}, "bad.db");
+            REQUIRE(pump([&] { return !s.errors.empty(); }));
+            s.errors.clear();
+        }
+        s.ctrl.analyze();
+        if (!submitted) s.ctrl.database(Select, {}, "bad.db");
+        s.edit();
+        s.stop();
+        REQUIRE(s.stopped());
+        const auto lines = s.lines();
+        CHECK(std::ranges::count(lines, "YXSETDATABASE bad.db") == 1);
+        CHECK(std::ranges::none_of(lines, [](auto &l) {
+            return l.starts_with("YXEDIT") || l.starts_with("YXDELETE");
+        }));
+        REQUIRE(s.errors.size() == 1);
+        CHECK(contains(s.errors[0], "label edit, comment edit, delete"));
+    }
+}
+
+TEST_CASE("ENG-06: a config which disables the database saves prior edits first")
+{
+    for (bool enable : {false, true}) {
+        CAPTURE(enable);
+        Shutdown s;
+        s.search();
+        s.ctrl.database(Label, {7, 1}, "A");
+        auto cfg = s.game.engineConfig();
+        cfg.customParams["UseDatabase"] = "0";
+        s.game.setEngineConfig(cfg);
+        s.ctrl.sendConfig();
+        if (enable) s.ctrl.database(Enable);
+        s.ctrl.database(Label, {7, 1}, "B");
+        s.stop();
+        REQUIRE(s.stopped());
+        const auto lines = s.lines();
+        CHECK(std::ranges::find(lines, "YXSAVEDATABASE") <
+              std::ranges::find(lines, "INFO UseDatabase 0"));
+        CHECK(std::ranges::count(lines, "YXEDITLABELDATABASE 1,7 B") == int(enable));
+        CHECK(std::ranges::count(lines, "YXSAVEDATABASE") == (enable ? 2 : 1));
+        if (enable) CHECK(s.errors.empty());
+        else {
+            REQUIRE(s.errors.size() == 1);
+            CHECK(contains(s.errors.front(), "label edit"));
+        }
+    }
+}
+
+TEST_CASE("ENG-06: a full input queue still waits for the child's exit")
+{
+    Shutdown s;
+    auto cfg = s.game.engineConfig();
+    cfg.engineArguments = "blocked";
+    s.game.setEngineConfig(cfg);
+    s.ctrl.startEngine();
+    const std::string block(1024 * 1024 - 1, 'x');
+    const std::string_view lines[] = {block};
+    REQUIRE(s.proc.writeLines(lines));
+    s.stop();
+    CHECK(s.completions == 0);
+    REQUIRE(s.stopped());
+    CHECK(s.completions == 1);
+    REQUIRE(s.proc.lastExit());
+    REQUIRE(s.errors.size() == 1);
+    CHECK(contains(s.errors.front(), "Failed to send END"));
+}
+
+TEST_CASE("ENG-06: reload keeps the captured positions and coalesces only adjacent saves")
+{
+    Shutdown s;
+    s.search();
+    s.ctrl.database(Label, {7, 1}, "A");
+    s.ctrl.database(Save);
+    s.ctrl.database(Save);
+    s.ctrl.stopAnalysis();
+    REQUIRE(s.game.makeMove({8, 3}));
+    s.ctrl.database(Comment, {7, 1}, "B");
+    s.ctrl.database(Save);
+    s.ctrl.reloadEngine();
+    REQUIRE(pump([&] { return s.ctrl.engineState() == EngineController::EngineState::Idle; }));
+    const auto lines = s.lines();
+    CHECK(std::ranges::count(lines, "YXSAVEDATABASE") == 2);
+    const std::vector<std::string> first{"YXEDITLABELDATABASE 1,7 A", "DONE", "YXSAVEDATABASE"};
+    const std::vector<std::string> second{"YXEDITTEXTDATABASE \"B\"", "3,8", "1,7", "DONE", "YXSAVEDATABASE"};
+    CHECK_FALSE(std::ranges::search(lines, first).empty());
+    CHECK_FALSE(std::ranges::search(lines, second).empty());
+    CHECK(s.played.empty());
+    CHECK(s.errors.empty());
 }

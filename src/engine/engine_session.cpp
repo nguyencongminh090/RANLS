@@ -4,6 +4,7 @@
 #include "gomocup_protocol.h"
 #include "gomocup_record.h"
 #include "gomocup_wire.h"
+#include "shutdown_deadline.h"
 
 #include <gomo/profile/completion.hpp>
 #include <algorithm>
@@ -36,6 +37,16 @@ std::string names(const std::deque<Pending> &work)
     return out;
 }
 
+// INFO can appear alone in the console or inside a complete config block.
+std::optional<bool> databaseSetting(const std::string &line)
+{
+    if (g_ascii_strncasecmp(line.c_str(), "INFO", 4)) return {};
+    auto words = gomo::lex::splitLexemes(line);
+    if (words.size() != 3 || words[1].text.size() != 11 ||
+        g_ascii_strncasecmp(words[1].text.data(), "usedatabase", 11)) return {};
+    return words[2].text != "0";
+}
+
 Kind rawKind(const std::string &verb)
 {
     if (verb == "YXSAVEDATABASE") return Kind::Save;
@@ -57,12 +68,21 @@ struct Closing {
     std::function<void()> done;
     std::deque<Pending> work; // not yet sent
     std::string dropped;      // commands that will not be sent at all
-    Clock::time_point end, step, again;
+    ShutdownDeadline deadline;
+    Clock::time_point step, again;
     std::chrono::milliseconds gap{50};
     Phase phase = Phase::Settle;
     int replies = 0, wanted = 0;            // answers to ABOUT
     int saves = 0, saved = 0;               // requested and reported done
-    bool database = false, failed = false, delivered = false, hadChild = false;
+    std::string failure;
+    bool database = false, delivered = false, hadChild = false;
+
+    explicit Closing(int ms) : deadline(Clock::now(), ms) {}
+
+    bool confirmed() const
+    {
+        return delivered && failure.empty() && replies >= wanted && saved >= saves;
+    }
 };
 
 class Session final : public EngineSession, private gomo::EventSink {
@@ -86,6 +106,8 @@ class Session final : public EngineSession, private gomo::EventSink {
     bool databaseKnown_ = false;    // has answered a query
     bool obsoleteQuery_ = false;
     bool databaseTouched_ = false;  // selected, edited or reported by the engine
+    bool databaseDisabled_ = false; // explicitly disabled, as opposed to unknown
+    bool loadFailed_ = false;       // a failed switch may leave the old database open
     std::optional<Closing> closing_;
     sigc::connection tick_;
     bool restrictedSupported_ = true;
@@ -196,7 +218,8 @@ class Session final : public EngineSession, private gomo::EventSink {
         }
         connected_ = true;
         started_ = rapfi_ = false;
-        databaseEnabled_ = databaseKnown_ = obsoleteQuery_ = databaseTouched_ = false;
+        databaseEnabled_ = databaseKnown_ = obsoleteQuery_ = false;
+        databaseTouched_ = databaseDisabled_ = loadFailed_ = false;
         asked_ = askedBefore_ = 0;
         rawBlock_.clear();
         protocol_.clearAnalysisState();
@@ -406,7 +429,7 @@ class Session final : public EngineSession, private gomo::EventSink {
 
     void stepWithin(int ms)
     {
-        closing_->step = std::min(Clock::now() + std::chrono::milliseconds(ms), closing_->end);
+        closing_->step = closing_->deadline.limit(Clock::now(), ms);
     }
 
     void advance()
@@ -415,19 +438,23 @@ class Session final : public EngineSession, private gomo::EventSink {
         if (!closing_) return;
         if (!process_.accepting()) return finishShutdown();
         const auto now = Clock::now();
+        if (now >= closing_->step) return finishShutdown();
         if (closing_->phase == Phase::Settle && operation_ == Operation::Idle) {
             if (!rapfi_) return deliver();
             // Rapfi 0.43 can still drop input right after its move. An answer
             // shows that it reads commands again.
             closing_->phase = Phase::Barrier;
-            closing_->wanted = closing_->replies + 1;
+            // Old ABOUT replies must not release a pending database switch.
+            closing_->wanted = closing_->replies + asked_ + 1;
             closing_->again = now;
             closing_->gap = std::chrono::milliseconds(50);
         }
         const bool answered = closing_->replies >= closing_->wanted;
         if (closing_->phase == Phase::Barrier && answered) return deliver();
-        if (closing_->phase == Phase::Confirm && answered) return finishShutdown();
-        if (now >= closing_->step) return finishShutdown();
+        if (closing_->phase == Phase::Confirm && answered) {
+            if (closing_->delivered || closing_->saved < closing_->saves) return finishShutdown();
+            return deliver();
+        }
         if (closing_->phase != Phase::Confirm && rapfi_ && now >= closing_->again) {
             closing_->again = now + closing_->gap;
             closing_->gap *= 2;
@@ -435,38 +462,45 @@ class Session final : public EngineSession, private gomo::EventSink {
         }
     }
 
-    void requestedSave()
-    {
-        if (databaseTouched_) ++closing_->saves; // without a database Rapfi says nothing
-    }
-
+    // A failed YXSETDATABASE can leave the previous database open. Submit
+    // changes only up to the next context boundary, and let Rapfi process
+    // the save and the switch before sending anything that depends on them.
     void deliver()
     {
-        closing_->phase = Closing::Phase::Confirm;
-        stepWithin(closing_->database ? launch_.databaseTimeoutMs : launch_.exitTimeoutMs);
-        // Questions that may still be answered, ahead of the one that counts.
-        // Some were dropped for good, so ask one more than all of them.
-        const int stale = asked_;
-        closing_->wanted = closing_->replies + stale + 1;
+        if (loadFailed_ || !closing_->failure.empty()) return finishShutdown();
+        if (closing_->phase != Closing::Phase::Confirm) {
+            closing_->phase = Closing::Phase::Confirm;
+            stepWithin(closing_->database ? launch_.databaseTimeoutMs : launch_.exitTimeoutMs);
+        }
         bool saved = false;
         while (!closing_->work.empty()) {
+            if (Clock::now() >= closing_->step) return finishShutdown();
             const auto kind = closing_->work.front().kind;
+            if (kind == Kind::Edit && databaseDisabled_) {
+                closing_->failure = "The database is disabled";
+                return finishShutdown();
+            }
             const auto run = closing_->work.front().run;
             run();
-            // A failed write ends the shutdown, and reports this one as unsent.
-            if (!closing_) return;
-            if (!process_.accepting()) return finishShutdown();
-            saved = kind == Kind::Save;
-            if (saved) requestedSave();
+            if (!closing_) return; // a write failure already ended this shutdown
+            if (!process_.accepting() || !closing_->failure.empty()) return finishShutdown();
             closing_->work.pop_front();
+            saved = kind == Kind::Save;
+            if (saved) ++closing_->saves;
+            if (kind == Kind::Context || kind == Kind::Config || saved) break;
         }
-        if (!saved) {
-            send({"YXSAVEDATABASE"});
-            if (!closing_) return;
-            requestedSave();
+        if (closing_->work.empty()) {
+            if (!saved) {
+                if (!send({"YXSAVEDATABASE"})) return finishShutdown();
+                if (databaseTouched_) ++closing_->saves; // without a database Rapfi says nothing
+            }
+            closing_->delivered = true;
         }
-        closing_->delivered = true;
-        if (!rapfi_) return finishShutdown(); // no other peer says when it is done
+        if (!rapfi_) return finishShutdown(); // no ordered reply guarantee
+        // Old unanswered questions may have been dropped. Send one more
+        // than the number that could still reply, before waiting for proof.
+        const int stale = asked_;
+        closing_->wanted = closing_->replies + stale + 1;
         for (int i = 0; i <= stale && closing_; ++i) ask();
     }
 
@@ -476,18 +510,20 @@ class Session final : public EngineSession, private gomo::EventSink {
     {
         const bool confirming = closing_->phase == Closing::Phase::Confirm;
         // Rapfi 0.43 reports a save after failing to open the file for it.
-        const bool bad = line.starts_with("ERROR") || line.find("DATABASE SAVE FAILED") != line.npos;
-        if (bad && confirming) closing_->failed = true;
+        const bool bad = line.starts_with("ERROR") || line.starts_with("MESSAGE DATABASE SAVE FAILED") ||
+                         line.starts_with("MESSAGE DATABASE LOAD FAILED");
+        if (bad && closing_->failure.empty())
+            closing_->failure = std::string(closing_->saves > closing_->saved ?
+                "The engine reported a database save error: " : "Engine error: ") + line;
         if (line.starts_with("name=")) ++closing_->replies;
-        if (confirming && line.starts_with("MESSAGE Saved database file")) {
+        if (confirming && closing_->saved < closing_->saves &&
+            line.starts_with("MESSAGE Saved database file")) {
             ++closing_->saved;
             closing_->database = true;
         }
-        if (line.starts_with("MESSAGE DATABASE SAVE START")) {
-            closing_->database = true;
-            stepWithin(launch_.databaseTimeoutMs);
-        }
-        protocol_.signal_log.emit(bad ? EngineMessageType::Error
+        if (line.starts_with("MESSAGE DATABASE SAVE START")) closing_->database = true;
+        // Include the original error in the single final warning.
+        protocol_.signal_log.emit(bad ? EngineMessageType::Debug
             : line.starts_with("MESSAGE") ? EngineMessageType::Message : EngineMessageType::Output, line);
         advance();
     }
@@ -499,10 +535,9 @@ class Session final : public EngineSession, private gomo::EventSink {
         const auto unsent = names(closing.work);
         if (!unsent.empty()) add("Database changes were not sent: " + unsent);
         if (!closing.dropped.empty()) add("Commands were not sent: " + closing.dropped);
-        if (closing.failed) add("The engine reported a database save error");
+        if (!closing.failure.empty()) add(closing.failure);
         else if (unsent.empty() && closing.database && !profile_.generic() &&
-                 !(closing.delivered && rapfi_ && closing.replies >= closing.wanted &&
-                   closing.saved >= closing.saves))
+                 !(rapfi_ && closing.confirmed()))
             add("The database save was not confirmed by the engine");
         return text;
     }
@@ -515,34 +550,35 @@ class Session final : public EngineSession, private gomo::EventSink {
         closing_.reset();
         tick_.disconnect();
         std::string problem = unfinished(closing);
-        if (connected_) {
+        bool writeFailed = false;
+        if (connected_ && process_.accepting()) {
             Lines last;
-            if (!closing.delivered && !profile_.generic()) last.push_back("YXSAVEDATABASE");
+            if (closing.phase != Closing::Phase::Confirm && !profile_.generic())
+                last.push_back("YXSAVEDATABASE");
             last.push_back(protocol_.generateQuit());
             if (engine_) {
                 Result result;
                 for (const auto &line : last)
                     if (result) result = engine_->sendRaw(line);
-                if (!transport_->flush(process_, result.has_value()) && process_.accepting()) {
-                    error("Engine input is full. Terminating it without waiting.");
-                    process_.stop();
-                }
+                writeFailed = !transport_->flush(process_, result.has_value());
             } else {
                 std::vector<std::string_view> views(last.begin(), last.end());
-                (void)process_.writeLines(views);
+                writeFailed = !process_.writeLines(views);
             }
+            if (writeFailed) problem += std::string(problem.empty() ? "" : ". ") + "Failed to send END";
         }
         disconnectChild();
-        const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(closing.end - Clock::now());
-        const int grace = std::clamp<int>(static_cast<int>(left.count()), 0,
-            std::max(0, closing.database ? launch_.databaseTimeoutMs : launch_.exitTimeoutMs));
+        const bool saving = closing.database && !(rapfi_ && closing.confirmed());
+        const int grace = writeFailed ? 0 : closing.deadline.remaining(Clock::now(),
+            saving ? launch_.databaseTimeoutMs : launch_.exitTimeoutMs);
         std::weak_ptr<void> guard = alive_;
         process_.stopAsync([this, guard, hadChild = closing.hadChild, problem = std::move(problem),
                             completion = std::move(closing.done)]() mutable {
             if (!guard.expired()) {
                 // A clean exit needs no comment. Anything else may have cost data.
                 const auto &exit = process_.lastExit();
-                if (hadChild && exit && !exit->clean() && exit->forced != EngineExitInfo::Forced::Teardown)
+                if (hadChild && exit && (!exit->clean() || !exit->ioError.empty()) &&
+                    exit->forced != EngineExitInfo::Forced::Teardown)
                     problem += (problem.empty() ? "" : ". ") + describe(*exit);
                 if (!problem.empty()) error(problem);
             }
@@ -556,6 +592,11 @@ class Session final : public EngineSession, private gomo::EventSink {
             // A child on its way out takes no more input. Its exit reports the
             // loss, and a move it still owes must stay expected.
             if (!process_.accepting()) return false;
+            if (closing_) {
+                closing_->failure = "Engine write failed during shutdown";
+                finishShutdown();
+                return false;
+            }
             operation_ = Operation::Idle;
             timer_.disconnect();
             if (!result && result.error() == gomo::EngineError::Unsupported)
@@ -576,20 +617,27 @@ class Session final : public EngineSession, private gomo::EventSink {
         if (lines.empty() || !process_.accepting()) return false;
         for (const auto &line : lines) {
             if (line.empty() || line.find_first_of("\r\n\0", 0, 3) != line.npos) {
-                error("Invalid engine command line");
+                if (closing_) closing_->failure = "Invalid engine command line";
+                else error("Invalid engine command line");
                 return false;
             }
         }
         auto head = lines.front().substr(0, 32); // typed commands may be lower case
         std::ranges::transform(head, head.begin(), [](char c) { return g_ascii_toupper(c); });
-        if (head == "INFO USEDATABASE 0") databaseTouched_ = false;
-        else if (head == "INFO USEDATABASE 1" || head.starts_with("YXSETDATABASE") ||
-                 head.starts_with("YXEDIT") || head.starts_with("YXDELETEDATABASE"))
-            databaseTouched_ = true;
+        for (const auto &line : lines) {
+            if (auto enabled = databaseSetting(line)) {
+                databaseTouched_ = *enabled;
+                databaseDisabled_ = !*enabled;
+            }
+        }
+        if (head.starts_with("YXSETDATABASE")) databaseDisabled_ = false;
+        if (head.starts_with("YXSETDATABASE") || head.starts_with("YXEDIT") ||
+            head.starts_with("YXDELETEDATABASE")) databaseTouched_ = true;
         if (legacy_) {
             std::vector<std::string_view> views(lines.begin(), lines.end());
             if (process_.writeLines(views)) return true;
-            error("Engine write failed. Session closed.");
+            if (closing_) closing_->failure = "Engine write failed during shutdown";
+            else error("Engine write failed. Session closed.");
             crashed();
             return false;
         }
@@ -655,6 +703,9 @@ class Session final : public EngineSession, private gomo::EventSink {
             }
         }
         if (line.starts_with("MESSAGE DATABASE ")) databaseTouched_ = true;
+        if (line.starts_with("ERROR Failed to create ") || line.starts_with("MESSAGE DATABASE LOAD FAILED"))
+            loadFailed_ = true;
+        if (line.starts_with("MESSAGE DATABASE LOAD DONE")) loadFailed_ = false;
         if (closing_) {
             replay_.clear();
             observe(line);
@@ -764,13 +815,12 @@ public:
     {
         opening_ = false;
         rawBlock_.clear();
-        Closing closing;
+        Closing closing(launch_.shutdownTimeoutMs);
         closing.done = std::move(completion);
         closing.work = retain(std::exchange(queue_, {}), closing.dropped);
         // A database that went with an earlier child is not this stop's concern.
         closing.database = connected_ && (databaseTouched_ || !closing.work.empty());
         closing.hadChild = process_.isRunning();
-        closing.end = Clock::now() + std::chrono::milliseconds(launch_.shutdownTimeoutMs);
         closing_ = std::move(closing);
         if (!connected_ || !process_.accepting()) return finishShutdown();
         timer_.disconnect();
@@ -788,6 +838,7 @@ public:
             timer_.disconnect(); // the steps below set the deadlines
         }
         if (!settle) return finishShutdown();
+        // A previously submitted load may still block the search and STOP.
         stepWithin(closing_->database ? launch_.databaseTimeoutMs
                                       : std::clamp(launch_.stopTimeoutMs, 50, 30000));
         closing_->again = Clock::now() + closing_->gap;
@@ -814,7 +865,10 @@ public:
         }
         auto rules = protocol_.generateRule(rule);
         lines.insert(lines.end(), rules.begin(), rules.end());
-        enqueue(Kind::Config, [this, lines = std::move(lines), config] {
+        const auto kind = std::ranges::any_of(lines, [](auto &line) {
+            return databaseSetting(line).has_value();
+        }) ? Kind::Context : Kind::Config;
+        enqueue(kind, [this, lines = std::move(lines), config] {
             if (send(lines)) {
                 configuration_ = lines;
                 launch_.timeoutTurn = config.timeoutTurn;

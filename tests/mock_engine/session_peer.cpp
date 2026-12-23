@@ -148,6 +148,10 @@ int database(int argc, char **argv)
             say("OK");
         } else if (line.starts_with("YXSETDATABASE ")) {
             std::this_thread::sleep_for(std::chrono::milliseconds(loadMs));
+            if (line == "YXSETDATABASE bad.db")
+                say("ERROR Failed to create yixindb database: Failed to open bad.db");
+            else
+                say("MESSAGE DATABASE LOAD DONE");
         } else if (line == "BOARD" || line == "YXBOARD") {
             block = line;
         } else if (line.starts_with("YXNBEST ") || line == "BEGIN" ||

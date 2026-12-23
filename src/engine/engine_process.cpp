@@ -14,7 +14,6 @@
 #endif
 
 namespace {
-// Time a child gets to exit after END, or after its pipes fail.
 // Time to collect what an exited child left in its pipes. Bounded because a
 // descendant can hold them open for as long as it likes.
 constexpr int kDrainMs = 500;
@@ -412,7 +411,7 @@ bool EngineProcess::writeLines(std::span<const std::string_view> lines)
 void EngineProcess::fail(const std::shared_ptr<Child> &child, const std::string &message)
 {
     auto &info = child->info;
-    if (child->finished || info.requested || info.forced != EngineExitInfo::Forced::None) return;
+    if (child->finished || info.forced != EngineExitInfo::Forced::None) return;
     if (info.ioError.empty()) info.ioError = message;
     if (child->closed) return; // already leaving
     child->closed = true;
