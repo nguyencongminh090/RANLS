@@ -12,6 +12,7 @@
 
 | CODE | Summary | Depends on | Points | Status |
 |---|---|---|---|---|
+| ENG-08 | Show delayed engine replies and offer recovery actions | ENG-05, ENG-06, ENG-07 | — | Active. Added mid-sprint on user request. |
 | PROTO-14 | Clear the engine's board before its first move | PROTO-11, ENG-07 | — | ✅ Done ([PR #104](https://github.com/nguyencongminh090/RANLS/pull/104), `979a843`). Added mid-sprint on user request. |
 | ENG-10 | Close the window on the first try without an engine | ENG-03, ENG-06 | — | ✅ Done ([PR #103](https://github.com/nguyencongminh090/RANLS/pull/103), `02cbd71`). Added mid-sprint on user request. |
 | ENG-09 | Fix lost and misplaced database edits on stop | ENG-06, ENG-07 | — | ✅ Done ([PR #102](https://github.com/nguyencongminh090/RANLS/pull/102), `1ff5025`). Added mid-sprint on user request. |
