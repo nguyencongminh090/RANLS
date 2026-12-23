@@ -17,7 +17,7 @@ engine settings. Use `!info set <key> <value>` in the console, then
 | `engine_arguments` | Arguments with GLib shell-style quoting. The application launches the program directly without a shell. |
 | `engine_working_directory` | Directory in which the engine loads relative files. The default is the directory inherited from RANLS. |
 | `stop_verb` | `STOP` by default. Select `YXSTOP` for a peer that requires it. |
-| `stop_timeout_ms` | Time to wait for a trailing move, 750 ms by default. The session clamps it to 50–30000 ms. |
+| `stop_timeout_ms` | How long a stopped search may take to report its move before RANLS [checks on the engine](#slow-engines), 750 ms by default. The session clamps it to 50–30000 ms. |
 
 The built-in Rapfi profile keeps `YXSHOWINFO` before `START`, the existing
 time, node, thread and hash settings, and `SHOW_DETAIL 3` unless overridden.
@@ -38,8 +38,8 @@ For basic play with a standard peer, set a turn time in milliseconds.
 This mode uses `START`, `INFO timeout_turn`, `INFO timeout_match`,
 `INFO rule` and `BEGIN` or `BOARD`. A Rapfi depth setting cannot bound a
 standard peer. Analysis and Yixin database commands require a capable peer.
-A stop on a basic peer waits for the search to end or replaces the child
-after the configured deadline.
+A basic peer cannot be told to stop. RANLS waits `stop_timeout_ms` for the
+search to end, then starts a new engine process.
 
 ## Add a command
 
@@ -83,11 +83,34 @@ embedded. To change one, copy its `.ext` file and select the copy explicitly.
 Use `!send` for single raw lines. Send complete board blocks through
 `DONE`. A raw `STOP` or `YXSTOP` cancels a partial block. The session
 discards any late move from a stopped search before starting the next
-one. A missing terminal reply triggers a fresh child and restores startup
-settings and the selected database. Awaited profile commands and active
-database queries have a three-second deadline. RANLS never retries a move
-or mutation whose delivery is uncertain. Check the database before repeating
-an edit. Save important edits before changing engines.
+one. RANLS never retries a move or mutation whose delivery is uncertain.
+Check the database before repeating an edit. Save important edits before
+changing engines.
+
+### Slow engines
+
+An engine can stay silent for many seconds while it loads a database or
+allocates its hash. RANLS keeps waiting and holds later commands in order.
+A database query is the exception. After three seconds RANLS sends the next
+command without waiting for the rows.
+
+While it waits for a move or a profile command, RANLS sends `ABOUT` to Rapfi
+at growing intervals. Rapfi ignores `ABOUT` during a search, so an answer
+shows that no move is on its way and the next command can go out. If the
+wait goes on, the log suggests `!engine reload`.
+
+RANLS starts a new engine process by itself only when a stopped search does
+not end, and only if all of these are true:
+
+- The engine is not Rapfi. An engine that can be stopped gets a second,
+  longer wait first.
+- The engine has replied to something, so it is not still starting.
+- No database has been opened.
+
+The new process gets the current settings. Commands that were already sent
+are not repeated.
+
+### Errors
 
 A fatal protocol error or pipe failure closes the session. Check the log and
 run `!engine reload`. To diagnose a platform regression, restart RANLS with

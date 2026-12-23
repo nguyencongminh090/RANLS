@@ -13,6 +13,11 @@ internal tracking files for traceability.
 
 ### Added
 
+- Add console commands for your own engine with a profile file. It describes
+  their arguments and replies, and no rebuild is needed. The `gomocup` profile
+  plays against engines without Yixin analysis (PROTO-11).
+- Set the engine's arguments, working directory and stop command with
+  `!info set` (PROTO-11).
 - RANLS has its own icon in the window, the About dialog, the Linux launcher
   and the Windows executable (NAME-03).
 - See move and engine error counts with the logs folded. Successful game loads and saves now show brief confirmations. Extension messages appear briefly and stay in the Engine Log (UIR-06).
@@ -55,6 +60,14 @@ internal tracking files for traceability.
 - The board coordinates, win-rate graph, variation tree and engine log now share
   the workspace's light and dark colors. Analyze has a chart icon to distinguish
   it from starting the engine (UIR-01).
+
+### Fixed
+
+- `!database load`, `label`, `comment` and `delete` work with Rapfi. Loading
+  used to look for a file name in quotes, and the engine rejected labels (PROTO-11).
+- A late move from a stopped search can no longer be played as the reply to the
+  next one (PROTO-11).
+- The window no longer freezes when an engine stops reading its input (PROTO-11).
 
 ## [0.12.0] - 2026-11-12
 

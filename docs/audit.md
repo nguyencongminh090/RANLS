@@ -48,3 +48,4 @@ row here. Never edit/reorder/delete an existing row — a wrong past entry gets 
 | 2026-12-23 | PROTO-10 uses libgomo for engine output and keeps the Yixin extensions in the protocol adapter. | [detail](audit/2026-12-log.md#2026-12-23--libgomo-parser) |
 | 2026-12-23 | PROTO-11 study of libgomo profiles, command completion and process transport | [detail](audit/2026-12-log.md#2026-12-23--libgomo-integration-study) |
 | 2026-12-23 | PROTO-11 drains stopped play and analysis before reusing the engine. | [detail](audit/2026-12-log.md#2026-12-23--libgomo-session-recovery) |
+| 2026-12-23 | PROTO-11 asks a slow engine for its state and no longer replaces it when a reply deadline expires. | [detail](audit/2026-12-log.md#2026-12-23--slow-engine-replies) |

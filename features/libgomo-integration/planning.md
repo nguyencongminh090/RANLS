@@ -47,6 +47,8 @@ GTP, KataGomo, new game rules and GUI redesign are separate work.
    peer cannot be synchronized within the configured deadline, close it,
    invalidate callbacks and recreate the session before resuming. Never
    auto-replay a database mutation or a move after uncertain delivery.
+   *Changed by the live tests.* A late reply is no reason to replace an engine.
+   See [slow engine replies](../../docs/audit/2026-12-log.md#2026-12-23--slow-engine-replies).
 5. **Observability.** GomocupEngine drops lines without an active sink and
    replies to None commands. Observe raw lines at the transport boundary for
    banners, diagnostics and console output. Preserve INFO log filtering,

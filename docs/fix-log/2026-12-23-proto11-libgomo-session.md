@@ -102,3 +102,54 @@ fatal and recoverable replies, interrupted frames, raw searches and
 database recovery. The [console case](../../tests/test_proto11_console.cpp)
 exercises profile help, typed replies, `.ptc` coexistence and a comment
 through CommandDispatcher.
+
+### Builds and engines
+
+Linux, GCC 15.2. The real engines are Rapfi 0.43.02 and 0.44.01, run from
+copies so that no original database was touched.
+
+| Check | Result |
+|---|---|
+| Release build in an empty directory without network access | No warnings. All 350 unit cases, 180 UI cases and 4 small checks passed |
+| Release build with `RANLS_LIBGOMO_SOURCE_DIR` on a clean export of `151bf43` | No warnings. All 350 unit cases, 180 UI cases and 4 small checks passed |
+| Bundled libgomo against that export | Identical files |
+| AddressSanitizer and UndefinedBehaviorSanitizer | No reports. All 350 unit cases passed with leak detection and all 180 UI cases without it |
+| Installed program outside the source tree | Clicked through start, analyze, stop, play and analyze again with each engine. One engine process, no logged errors, and it ended with the app |
+| 16 real searches with 4 and 20 lines and `SHOW_DETAIL` 0–3 | Each ended idle with one final update and every line |
+| 4 real stops followed by a move request | One stone each, never the late move. The engine confirmed the stop within 2 ms |
+| 6 real runs of database edits, restricted analysis and the `gomocup` profile | Passed. 0.43.02 reports that it does not support restricted analysis |
+
+In an earlier sanitizer run with eight processes at once, the slowest palette
+search of PAL-01 took 5.6 ms and missed its 5 ms limit. Alone it takes 2.4 to
+3.3 ms. PROTO-11 does not change that code.
+
+The old console commands failed on both engines. `!database load` sent the path
+in quotes and the engine looked for a file with quotes in its name.
+`!database label` was rejected with "Coord is not valid or empty".
+
+A later review found that reply deadlines killed slow engines. The
+[separate entry](2026-12-23-proto11-reply-deadlines.md) covers that fix.
+
+### Frame pacing
+
+The first comparison showed 55.5 to 58.2 FPS at twenty lines against 59.2 to
+60.0 on `main`. It was one run per build, one after the other. A repeat
+alternated the builds on the same 60 Hz laptop panel, with the workload of
+[RT-05](../design/rt-05/README.md), 31-second windows after a 5-second warm-up
+and compositor feedback. The gap did not come back.
+
+| Twenty lines | Presented FPS by window | Missed refreshes | Work p95 in ms |
+|---|---|---:|---:|
+| `main` at `ef258eb` | 59.56 / 59.90 / 59.84 | 22 | 8.06 / 8.16 / 8.15 |
+| PROTO-11 | 59.79 / 59.85 / 59.93 | 13 | 8.49 / 8.22 / 8.08 |
+
+Four lines were compared once, before the reply deadline fix. PROTO-11 reached
+59.53 / 59.97 / 59.37 and `main` 59.73 / 59.73 / 57.63. Firefox was open during
+the repeat, so it compares the two builds and does not replace the quiet desktop
+check of RT-05.
+
+### Not verified
+
+- Windows and macOS. The legacy backend stays until they are checked, see
+  [PROTO-13](../todo/PROTO-13-retire-legacy-backend.md).
+- Peers other than Rapfi, apart from the mock engines.
