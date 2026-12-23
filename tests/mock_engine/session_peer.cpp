@@ -1,4 +1,5 @@
 // Deterministic Gomocup transcript for both the reference and managed session.
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
@@ -182,6 +183,41 @@ int database(int argc, char **argv)
             if (failsave) say("ERROR Failed to open YXDB file at fixture.db");
             say("MESSAGE Saved database file using " + std::to_string(saveMs) + " ms.");
         }
+        if (line == "DONE") block.clear();
+    }
+    return 0;
+}
+
+// PROTO-14: an engine that keeps a board and refuses BEGIN while it has stones.
+// The arguments name the commands that empty it. Rapfi does that for START,
+// RESTART and BOARD, the official Gomocup example for RESTART alone. Other
+// engines may not know RESTART, because it is optional. Each move is "n,0" with
+// the number of stones it was played on, so 0,0 means an empty board.
+int stones(int argc, char **argv)
+{
+    const auto empties = [=](const std::string &command) {
+        return std::find(argv + 2, argv + argc, command) != argv + argc;
+    };
+    int onBoard = 0;
+    bool block = false;
+    const auto move = [&onBoard] { std::cout << onBoard++ << ",0" << std::endl; };
+    for (std::string line; std::getline(std::cin, line) && line != "END";) {
+        const auto verb = line.substr(0, line.find(' '));
+        if (block) {
+            if (line != "DONE") { ++onBoard; continue; }
+            block = false;
+            move();
+        } else if (verb == "START" || verb == "RESTART" || verb == "BOARD") {
+            if (empties(verb)) onBoard = 0;
+            if (verb == "BOARD") block = true;
+            else std::cout << (verb == "START" || empties(verb) ? "OK" : "UNKNOWN command") << std::endl;
+        } else if (verb == "BEGIN") {
+            if (onBoard) std::cout << "ERROR Board is not empty." << std::endl;
+            else move();
+        } else if (verb == "TURN") {
+            ++onBoard;
+            move();
+        }
     }
     return 0;
 }
@@ -193,6 +229,7 @@ int main(int argc, char **argv)
     const std::string mode = argc > 1 ? argv[1] : "";
     if (argc > 1) {
         if (mode == "db" && argc > 2) return database(argc, argv);
+        if (mode == "stones") return stones(argc, argv);
         if (mode == "drain" && argc == 4) return afterEnd(mode, argv[2], argv[3]);
         if (mode == "forever") return afterEnd(mode, "both", nullptr);
         if (mode == "pipes" && argc == 3) {
@@ -264,6 +301,7 @@ int main(int argc, char **argv)
                          "INFO EVAL 10\nINFO WINRATE 0.61\nINFO BESTLINE 1,4 A1\n"
                          "INFO PV DONE\n1,4\n";
         }
+        if (line == "DONE") block.clear();
         std::cout.flush();
     }
 }

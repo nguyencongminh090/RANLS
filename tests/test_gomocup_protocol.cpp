@@ -453,8 +453,9 @@ TEST_CASE("GomocupProtocol: INFO visual-search lines are parsed but not echoed t
 //
 // The "Engine plays <side>" auto-move feature needs a request that STARTS A
 // SEARCH and yields a committed move, unlike generateAnalyzeRequest() (YXBOARD,
-// analysis only). generateMoveRequest() emits a bare `BOARD ... DONE` block for
-// a non-empty position and `BEGIN` for the empty board.
+// analysis only). generateMoveRequest() emits a bare `BOARD ... DONE` block. It is
+// empty for the first move, because an engine that still has the stones of an
+// earlier position refuses `BEGIN` (PROTO-14).
 
 TEST_CASE("GomocupProtocol: generateMoveRequest emits a searching BOARD/DONE block") {
     GomocupProtocol proto(15);
@@ -466,11 +467,10 @@ TEST_CASE("GomocupProtocol: generateMoveRequest emits a searching BOARD/DONE blo
     CHECK(cmds.back() == "DONE");
 }
 
-TEST_CASE("GomocupProtocol: generateMoveRequest on the empty board uses BEGIN") {
+TEST_CASE("GomocupProtocol: generateMoveRequest on the empty board is an empty block") {
     GomocupProtocol proto(15);
     auto cmds = proto.generateMoveRequest({});
-    REQUIRE(cmds.size() == 1);
-    CHECK(cmds.front() == "BEGIN");
+    CHECK(cmds == std::vector<std::string>{"BOARD", "DONE"});
 }
 
 // ── PROTO-03 (reverted): generateDatabaseQuery's bare "y,x" shape is correct ──

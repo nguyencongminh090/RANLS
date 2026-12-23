@@ -25,7 +25,9 @@ It allows 20 PVs on supporting engines. RANLS accepts at most 99 rows.
 Restricted analysis sends the requested root moves with `YXANALZ`. Rapfi
 0.44.01 accepted those moves in testing. RANLS reports an unsupported
 operation when it detects a 0.43.x banner. It never expands a restricted
-search to the entire board.
+search to the entire board. The first move of a game is requested with an empty
+`BOARD` block, because Rapfi refuses `BEGIN` while it has stones from an earlier
+position.
 
 For basic play with a standard peer, set a turn time in milliseconds.
 
@@ -36,11 +38,15 @@ For basic play with a standard peer, set a turn time in milliseconds.
 ```
 
 This mode uses `START`, `INFO timeout_turn`, `INFO timeout_match`,
-`INFO rule` and `BEGIN` or `BOARD`. A Rapfi depth setting cannot bound a
-standard peer. Analysis and Yixin database commands require a capable peer.
-A basic peer cannot be told to stop. RANLS discards its eventual move
-before sending the next request. If it never replies, use `!engine reload`
-when you are ready to end the session.
+`INFO rule` and `BEGIN` or `BOARD`. If the engine may still have stones when
+it is asked for the first move, RANLS sends `RESTART`, `START` and the settings
+again before `BEGIN`. An engine that does not know `RESTART` may answer
+`UNKNOWN`. The log counts that as an error, but the engine still moves.
+
+A Rapfi depth setting cannot bound a standard peer. Analysis and Yixin database
+commands require a capable peer. A basic peer cannot be told to stop. RANLS
+discards its eventual move before sending the next request. If it never
+replies, use `!engine reload` when you are ready to end the session.
 
 ## Add a command
 

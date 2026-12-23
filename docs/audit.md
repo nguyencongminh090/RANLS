@@ -51,3 +51,4 @@ row here. Never edit/reorder/delete an existing row — a wrong past entry gets 
 | 2026-12-23 | PROTO-11 asks a slow engine for its state and no longer replaces it when a reply deadline expires. | [detail](audit/2026-12-log.md#2026-12-23--slow-engine-replies) |
 | 2026-12-23 | ENG-04 through ENG-08 plan separate handling for pipe draining, process exit and slow replies. | [detail](audit/2026-12-log.md#2026-12-23--engine-lifecycle-review) |
 | 2026-12-23 | ENG-07 ends a wait with ABOUT only for checked Rapfi versions, never restarts an unknown engine, and paces a stop for any Rapfi. | [detail](audit/2026-12-log.md#2026-12-23--reply-recovery-by-verified-engine) |
+| 2026-12-23 | PROTO-14 opens a game with an empty `BOARD` block. A basic engine gets `RESTART`, `START` and `BEGIN` if it may have stones. | [detail](audit/2026-12-log.md#2026-12-23--clearing-the-board-before-a-first-move) |

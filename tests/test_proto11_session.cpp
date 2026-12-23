@@ -517,7 +517,7 @@ TEST_CASE("PROTO-11: stopping from an error observer cancels startup and timeout
         f.ctrl.requestEngineMove();
         REQUIRE(pump([&]{ return !f.ctrl.isStarted(); }));
         CHECK_FALSE(f.proc.isRunning());
-        CHECK(f.count("BEGIN") == 0);
+        CHECK(f.count("BOARD") == 0);
     }
 }
 
@@ -535,7 +535,7 @@ TEST_CASE("PROTO-11: a slow, silent or unopened database costs neither the engin
     f.ctrl.queryDatabase();
     f.ctrl.requestEngineMove();
     CHECK(f.sent == std::vector<std::string>{
-        "YXSETDATABASE fixture.db", "yxquerydatabaseallt", "DONE", "BEGIN"});
+        "YXSETDATABASE fixture.db", "yxquerydatabaseallt", "DONE", "BOARD", "DONE"});
     f.reply("MESSAGE DATABASE REFRESH");
     f.reply("MESSAGE DATABASE DONE");
     f.reply("3,2");
@@ -583,7 +583,8 @@ TEST_CASE("PROTO-11: a stopped Rapfi is asked, never replaced, however long it s
         CHECK(f.errors[0].find("!engine reload") != std::string::npos);
         // Rapfi ignores ABOUT while it thinks. Either line shows that it is done.
         f.reply(move ? "5,2" : kAbout);
-        CHECK(f.sent.back() == "BEGIN");
+        CHECK(f.sent.back() == "DONE");
+        CHECK(f.count("BOARD") == 1);
         CHECK(f.game.isAnalyzing());
         CHECK(f.played.empty());
         f.reply("3,2");
@@ -685,6 +686,7 @@ TEST_CASE("PROTO-11: a disposable peer is replaced only after it has started and
 {
     for (bool basic : {true, false}) {
         CAPTURE(basic);
+        const char *request = basic ? "BEGIN" : "BOARD";
         SessionFixture f;
         auto cfg = SessionFixture::silent(f.game.engineConfig());
         if (basic) cfg.protocolProfilePath = "gomocup";
@@ -699,10 +701,10 @@ TEST_CASE("PROTO-11: a disposable peer is replaced only after it has started and
         f.ctrl.requestEngineMove();
         // A new child would only have to start all over again.
         CHECK_FALSE(pump([&]{ return f.proc.pid() != child; }, 300));
-        CHECK(f.count("BEGIN") == 1);
+        CHECK(f.count(request) == 1);
         f.reply("OK");
         REQUIRE(pump([&]{ return f.proc.pid() != child; }));
-        CHECK(f.count("BEGIN") == 2);
+        CHECK(f.count(request) == 2);
         CHECK(f.game.isAnalyzing());
         CHECK(f.count("ABOUT") == 0);
         const auto replacement = f.proc.pid();
@@ -733,9 +735,9 @@ TEST_CASE("PROTO-11: an expired reply never costs the engine a long command or s
     command.ctrl.sendCustomCommand("solve", {});
     command.ctrl.sendRawCommand("NEXT");
     search.ctrl.requestEngineMove();
-    REQUIRE(pump([&]{ return command.sent.size() > 1 && search.sent.size() > 1; }, 4500));
+    REQUIRE(pump([&]{ return command.sent.size() > 1 && search.sent.size() > 2; }, 4500));
     CHECK(command.sent == std::vector<std::string>{"SOLVE", "ABOUT"});
-    CHECK(search.sent == std::vector<std::string>{"BEGIN", "ABOUT"});
+    CHECK(search.sent == std::vector<std::string>{"BOARD", "DONE", "ABOUT"});
     CHECK(search.game.isAnalyzing());
 
     // Rapfi is idle again and will not send what we were waiting for.
@@ -807,10 +809,10 @@ TEST_CASE("ENG-07: a started unidentified peer stays put even if it answers whil
         f.reply("INFO DEPTH 9");
         REQUIRE(pump([&]{ return !f.errors.empty(); }));
         CHECK(f.proc.pid() == pid);
-        CHECK(f.count("BEGIN") == 1);
+        CHECK(f.count("BOARD") == 1);
         f.reply("5,2");
         CHECK(f.played.empty());
-        CHECK(f.count("BEGIN") == 2);
+        CHECK(f.count("BOARD") == 2);
         f.reply("3,2");
         CHECK(f.played == std::vector<Coord>{{2, 3}});
     }
@@ -835,10 +837,10 @@ TEST_CASE("ENG-07: conflicting identity invalidates a probe and remains unsafe u
         REQUIRE(pump([&]{ return f.count("ABOUT") == 1; }));
         f.reply(conflict);
         f.reply(kAbout);
-        CHECK(f.count("BEGIN") == 1);
+        CHECK(f.count("BOARD") == 0);
         f.reply("5,2");
         CHECK(f.played.empty());
-        CHECK(f.count("BEGIN") == 2);
+        CHECK(f.count("BOARD") == 1);
     }
 }
 
@@ -846,6 +848,7 @@ TEST_CASE("ENG-07: unknown, basic and rejected profiles cannot borrow Rapfi orde
 {
     for (const char *profile : {"", "gomocup", "missing/rapfi.ext"}) {
         CAPTURE(profile);
+        const char *request = std::string_view(profile) == "gomocup" ? "BEGIN" : "BOARD";
         SessionFixture f;
         auto cfg = SessionFixture::silent(f.game.engineConfig());
         cfg.protocolProfilePath = profile;
@@ -861,10 +864,10 @@ TEST_CASE("ENG-07: unknown, basic and rejected profiles cannot borrow Rapfi orde
         REQUIRE(pump([&]{ return !f.errors.empty(); }));
         f.reply(kAbout);
         CHECK(f.proc.pid() == pid);
-        CHECK(f.count("BEGIN") == 1);
+        CHECK(f.count(request) == 1);
         f.reply("5,2");
         CHECK(f.played.empty());
-        CHECK(f.count("BEGIN") == 2);
+        CHECK(f.count(request) == 2);
     }
 }
 
@@ -901,14 +904,14 @@ TEST_CASE("ENG-07: replay the verified Rapfi releases with ignored probes and de
         f.ctrl.sendRawCommand("STOP");
         f.ctrl.requestEngineMove();
         f.reply("UNKNOWN command");
-        CHECK(f.count("BEGIN") == 1);
+        CHECK(f.count("BOARD") == 0);
         REQUIRE(pump([&]{ return f.count("ABOUT") >= (managed ? 3 : 2); }));
         for (size_t i = 0; i < old; ++i) {
             f.reply(about);
-            CHECK(f.count("BEGIN") == 1);
+            CHECK(f.count("BOARD") == 0);
         }
         f.reply(about);
-        CHECK(f.count("BEGIN") == 2);
+        CHECK(f.count("BOARD") == 1);
         f.reply("3,2");
         CHECK(f.played == std::vector<Coord>{{2, 3}});
         CHECK(f.proc.pid() == pid);
@@ -935,10 +938,10 @@ TEST_CASE("ENG-07: late ABOUT cannot confer ordering on a new child")
     REQUIRE(pump([&]{ return !f.errors.empty(); }));
     CHECK(f.count("ABOUT") == 0);
     f.reply(kAbout);
-    CHECK(f.count("BEGIN") == 1);
+    CHECK(f.count("BOARD") == 1);
     f.reply("5,2");
     CHECK(f.played.empty());
-    CHECK(f.count("BEGIN") == 2);
+    CHECK(f.count("BOARD") == 2);
 }
 
 TEST_CASE("ENG-07: possible databases and identity conflicts bar even a disposable peer")
@@ -961,9 +964,9 @@ TEST_CASE("ENG-07: possible databases and identity conflicts bar even a disposab
         f.ctrl.requestEngineMove();
         REQUIRE(pump([&]{ return !f.errors.empty(); }));
         CHECK(f.proc.pid() == pid);
-        CHECK(f.count("BEGIN") == 1);
+        CHECK(f.count("BOARD") == 1);
         f.reply("5,2");
-        CHECK(f.count("BEGIN") == 2);
+        CHECK(f.count("BOARD") == 2);
         CHECK(f.played.empty());
         if (line == "edit") CHECK(f.count("YXEDITLABELDATABASE 2,3 VC") == 1);
     }
@@ -984,9 +987,9 @@ TEST_CASE("ENG-07: an unverified Rapfi patch lacks restricted analysis and canno
     REQUIRE(pump([&]{ return f.errors.size() == 2; }));
     CHECK(f.count("ABOUT") == 0);
     f.reply("name=\"Rapfi\", version=\"0.43.020 (custom)\"");
-    CHECK(f.count("BEGIN") == 1);
+    CHECK(f.count("BOARD") == 1);
     f.reply("5,2");
-    CHECK(f.count("BEGIN") == 2);
+    CHECK(f.count("BOARD") == 2);
     CHECK(f.played.empty());
 }
 
@@ -1010,12 +1013,12 @@ TEST_CASE("ENG-07: rejected requests create no probe debt and a solicited identi
     REQUIRE(f.sent.back() == "COMPUTE");
     f.ctrl.requestEngineMove();
     f.reply("ERROR unsupported");
-    REQUIRE(f.count("BEGIN") == 1);
+    REQUIRE(f.count("BOARD") == 1);
     f.ctrl.stopAnalysis();
     f.ctrl.requestEngineMove();
     REQUIRE(pump([&]{ return f.count("ABOUT") == 2; }));
     f.reply(kAbout);
-    CHECK(f.count("BEGIN") == 2);
+    CHECK(f.count("BOARD") == 2);
 }
 
 TEST_CASE("ENG-07: a stale manual ABOUT cannot satisfy an extension waiting for its own reply")
@@ -1035,9 +1038,9 @@ TEST_CASE("ENG-07: a stale manual ABOUT cannot satisfy an extension waiting for 
         f.ctrl.requestEngineMove();
         REQUIRE(f.sent == std::vector<std::string>{"ABOUT", "ABOUT"});
         f.reply(answer);
-        CHECK(f.count("BEGIN") == 0);
+        CHECK(f.count("BOARD") == 0);
         f.reply(answer);
-        CHECK(f.count("BEGIN") == 1);
+        CHECK(f.count("BOARD") == 1);
         CHECK(f.errors.empty());
     }
 }
@@ -1059,9 +1062,105 @@ TEST_CASE("ENG-07: a comment that contains the word about cannot block a profile
         f.ctrl.database(DatabaseOperation::Comment, {3, 2}, "how about this");
         f.ctrl.sendCustomCommand("probe", {});
         f.ctrl.requestEngineMove();
-        CHECK(f.count("BEGIN") == 0);
+        CHECK(f.count("BOARD") == 0);
         for (int answers = 0; answers < f.count("ABOUT") && answers < 5; ++answers) f.reply(answer);
-        CHECK(f.count("BEGIN") == 1);
+        CHECK(f.count("BOARD") == 1);
         CHECK(f.errors.empty());
     }
+}
+
+TEST_CASE("PROTO-14: the engine can open again after the game went back to an empty board")
+{
+    session_test::Files files;
+    const auto basic = files.dir / "basic.ext";
+    std::ofstream(basic) << "capabilities analysis=false can_stop=false\n";
+    struct Setup { std::string backend, profile, emptiedBy; };
+    for (const auto &setup : {
+             Setup{"managed", "", "START RESTART BOARD"}, // Rapfi
+             Setup{"legacy", "", "START RESTART BOARD"},
+             Setup{"managed", "gomocup", "START RESTART BOARD"},
+             Setup{"managed", "gomocup", "RESTART"}, // the official Gomocup example
+             Setup{"managed", "gomocup", "START"},   // RESTART is an optional command
+             Setup{"managed", session_test::utf8(basic), "RESTART"}}) {
+        for (bool newGame : {false, true}) {
+            CAPTURE(setup.backend);
+            CAPTURE(setup.profile);
+            CAPTURE(setup.emptiedBy);
+            CAPTURE(newGame);
+            g_setenv("RANLS_ENGINE_BACKEND", setup.backend.c_str(), true);
+            SessionFixture f;
+            g_unsetenv("RANLS_ENGINE_BACKEND");
+            const auto configure = [&f](int timeoutTurn) {
+                auto cfg = f.game.engineConfig();
+                cfg.timeoutTurn = timeoutTurn;
+                f.game.setEngineConfig(cfg);
+                f.ctrl.sendConfig();
+            };
+            const auto enginePlays = [&f] {
+                const auto before = f.played.size();
+                f.ctrl.requestEngineMove();
+                return pump([&]{ return f.played.size() > before; }) && f.game.makeMove(f.played.back());
+            };
+            auto cfg = f.game.engineConfig();
+            cfg.engineArguments = "stones " + setup.emptiedBy;
+            cfg.protocolProfilePath = setup.profile;
+            f.game.setEngineConfig(cfg);
+            f.ctrl.startEngine();
+            configure(5000);
+            REQUIRE(enginePlays());
+            configure(1234);
+            REQUIRE(f.game.makeMove({8, 3}));
+            REQUIRE(enginePlays());
+
+            if (newGame) {
+                f.game.newGame(15);
+                f.ctrl.sendConfig();
+            } else {
+                f.game.undoAll();
+            }
+            f.sent.clear();
+            CHECK(enginePlays());
+            CHECK(f.played.back() == Coord{0, 0}); // it saw an empty board
+            if (setup.profile.empty()) CHECK(f.sent == std::vector<std::string>{"BOARD", "DONE"});
+            else CHECK(f.sent == std::vector<std::string>{"RESTART", "START 15",
+                "INFO timeout_turn 1234", "INFO timeout_match 0", "INFO rule 0", "BEGIN"});
+            // The log also shows what an engine without RESTART says about it.
+            CHECK(f.errors == (setup.emptiedBy == "START"
+                ? std::vector<std::string>{"UNKNOWN command"} : std::vector<std::string>{}));
+        }
+    }
+}
+
+TEST_CASE("PROTO-14: BEGIN goes out alone unless something may have put stones on the engine's board")
+{
+    SessionFixture f;
+    auto cfg = f.game.engineConfig();
+    cfg.engineArguments = "stones RESTART";
+    cfg.protocolProfilePath = "gomocup";
+    f.game.setEngineConfig(cfg);
+    const std::vector<std::string> begin{"BEGIN"};
+    const auto opening = [&f] {
+        const auto before = f.played.size();
+        f.sent.clear();
+        f.ctrl.requestEngineMove();
+        REQUIRE(pump([&]{ return f.played.size() > before; }));
+        CHECK(f.played.back() == Coord{0, 0});
+        return f.sent;
+    };
+    f.ctrl.startEngine();
+    f.ctrl.sendConfig();
+    f.ctrl.sendRawCommand("about");
+    f.game.newGame(15);
+    f.ctrl.sendConfig();
+    CHECK(opening() == begin);
+
+    // A new process has a new board.
+    f.ctrl.reloadEngine();
+    REQUIRE(pump([&]{ return f.ctrl.engineState() == EngineController::EngineState::Idle; }));
+    CHECK(opening() == begin);
+
+    f.ctrl.reloadEngine();
+    REQUIRE(pump([&]{ return f.ctrl.engineState() == EngineController::EngineState::Idle; }));
+    f.ctrl.sendRawCommand("TURN 3,3");
+    CHECK(opening().front() == "RESTART");
 }

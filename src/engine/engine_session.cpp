@@ -136,6 +136,7 @@ class Session final : public EngineSession, private gomo::EventSink {
     bool databaseDisabled_ = false; // explicitly disabled, as opposed to unknown
     bool loadFailed_ = false;       // the last switch failed and may leave the old database open
     bool switching_ = false;        // the last file named to the engine was for a switch
+    bool mayHaveStones_ = false;    // this process got more than its settings
     std::optional<Closing> closing_;
     sigc::connection tick_;
     wire::RecoveryPolicy recovery_{profile_};
@@ -192,7 +193,16 @@ class Session final : public EngineSession, private gomo::EventSink {
             input.multiPv = std::max(1, count_);
             return profile_.encoder(input);
         }
-        return wire::search(request.position, count_, allowed_, profile_.generic());
+        auto lines = wire::search(request.position, count_, allowed_, profile_.generic());
+        // BEGIN needs an empty board, but the engine never hears of an undo.
+        // RESTART empties the board and is optional. START should do the same,
+        // but the official example engine keeps its stones and only says OK.
+        // So send both, with the settings that follow START in a new game.
+        if (mayHaveStones_ && lines.front() == "BEGIN") {
+            lines.insert(lines.begin(), configuration_.begin(), configuration_.end());
+            lines.insert(lines.begin(), "RESTART");
+        }
+        return lines;
     }
 
     // Libgomo cannot abandon a request. One that will not be answered is
@@ -246,6 +256,7 @@ class Session final : public EngineSession, private gomo::EventSink {
         recovery_ = wire::RecoveryPolicy(profile_);
         databaseKnown_ = obsoleteQuery_ = false;
         databaseTouched_ = databaseDisabled_ = loadFailed_ = switching_ = false;
+        mayHaveStones_ = false;
         rawBlock_.clear();
         protocol_.clearAnalysisState();
         return true;
@@ -788,6 +799,8 @@ public:
         death_ = process_.signal_process_died.connect([this] { lost(); });
         written_ = process_.signal_line_sent.connect([this](const std::string &line) {
             recovery_.sent(line);
+            const auto verb = verbOf(line);
+            mayHaveStones_ |= verb != "START" && verb != "INFO" && verb != "ABOUT";
         });
     }
 

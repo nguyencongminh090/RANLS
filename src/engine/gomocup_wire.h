@@ -37,10 +37,11 @@ inline Lines search(const gomo::Position &pos, int count, const std::vector<Coor
         if (pos.moves().empty()) return {"BEGIN"};
         return gomo::encode::boardBlock("BOARD", pos.moves());
     }
-    if (!count && pos.moves().empty()) return {"BEGIN"};
 
     // Existing Rapfi sessions use absolute stone colours even at odd ply.
     // libgomo's generic boardBlock uses side-to-move relative colours.
+    // An empty block asks for the first move. Unlike BEGIN it also works while
+    // the engine still has the stones of an earlier position.
     Lines lines{count ? "YXBOARD" : "BOARD"};
     for (auto move : pos.moves()) lines.push_back(gomo::format(move));
     lines.emplace_back("DONE");

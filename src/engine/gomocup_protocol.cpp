@@ -348,14 +348,12 @@ std::vector<std::string> GomocupProtocol::generateMoveRequest(const std::vector<
 
     clearAnalysisState();
 
-    // Empty board: BEGIN is the dedicated "engine plays first as Black" command.
-    if (path.empty())
-        return {"BEGIN"};
-
     // Unlike YXBOARD (analysis only), a bare BOARD ... DONE block replaces the
     // position AND starts a search for the side-to-move's reply, which the
     // engine returns as a single coordinate line (parsed into signal_move).
-    // UI-06 relies on that reply to auto-play the engine's move.
+    // UI-06 relies on that reply to auto-play the engine's move. An empty block
+    // asks for the first move, also while the engine still has old stones,
+    // which BEGIN does not allow (PROTO-14).
     cmds.push_back("BOARD");
     for (size_t i = 0; i < path.size(); ++i) {
         int color = (i % 2 == 0) ? 1 : 2;
