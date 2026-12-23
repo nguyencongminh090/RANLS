@@ -36,7 +36,7 @@ board and milestones are reconciled only at sprint planning and sprint close.
   `<code>/<slug>` branch, not on the harness-generated `worktree-agent-<hash>` one.
 - Delete the branch after merge (`gh pr merge --delete-branch`).
 - Never commit directly to `main` **except** doc-only tracking-file edits, which `CLAUDE.md` already
-  permits (`features/<slug>/`, `docs/notes/`, backlog/sprint bookkeeping, this skill, audit rows), and
+  permits (`features/<slug>/`, `docs/notes/`, backlog/sprint bookkeeping, audit rows), and
   the release commit (see "Cutting a release").
 
 ## Branch model — single-trunk now, feature branch when needed
