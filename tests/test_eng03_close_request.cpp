@@ -17,6 +17,9 @@
 //     "Engine plays" setting — only revertEnginePlaysToOff() (wired to
 //     manual-intervention paths, not this one) may change it.
 //
+// ENG-10 adds the other half: with no engine to wait for, that first close
+// request has to close the window itself.
+//
 // Links gtkmm; self-skips with no display server (main() lives in
 // test_ui07_pv_view_rows.cpp and probes gtk_init_check()).
 
@@ -32,7 +35,9 @@
 
 #include <chrono>
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -53,6 +58,14 @@ struct RanlsEng03Probe {
         gboolean result = FALSE;
         g_signal_emit_by_name(w.gobj(), "close-request", &result);
         return result;
+    }
+    void start(const std::string &path, const std::string &arguments = {})
+    {
+        EngineConfig ec = gs().engineConfig();
+        ec.enginePath = path;
+        ec.engineArguments = arguments;
+        gs().setEngineConfig(ec);
+        ctrl().startEngine();
     }
 };
 
@@ -166,4 +179,96 @@ TEST_CASE("ENG-06: clicking close twice still waits for the database save")
     CHECK(all.find("YXSAVEDATABASE\nABOUT\nEND\n") != std::string::npos);
 
     std::remove(SettingsStorage::settingsFilePath().string().c_str());
+}
+
+// ── ENG-10 ──────────────────────────────────────────────────────────────────
+// These cases show the window and call close() on it, as the X in the title bar
+// does. emitCloseRequest() cannot see the bug: it goes around the guard in GTK
+// that ignores a close() made while a close request is still being handled. A
+// window that was never shown ignores close() altogether.
+namespace {
+
+// Closing a shown window saves its layout next to this program, and UIR-03
+// expects to find none. Declare this before the window.
+struct CleanSettings {
+    const std::filesystem::path settings = SettingsStorage::settingsFilePath();
+    const std::filesystem::path layout = settings.parent_path() / "rapfi-gui.ui";
+
+    CleanSettings() { wipe(); }
+    ~CleanSettings() { wipe(); }
+    void wipe() const
+    {
+        std::error_code ignored;
+        std::filesystem::remove(settings, ignored);
+        std::filesystem::remove(layout, ignored);
+    }
+};
+
+bool show(MainWindow &window)
+{
+    window.present();
+    return pumpUntil([&] { return window.get_mapped(); });
+}
+
+}  // namespace
+
+TEST_CASE("ENG-10: one close request closes the window when no engine is running")
+{
+    if (!gtkReady()) return;
+
+    using State = EngineController::EngineState;
+    const CleanSettings clean;
+    MainWindow window;
+    RanlsEng03Probe p{window};
+
+    SUBCASE("it was never started") {}
+    SUBCASE("it was stopped")
+    {
+        p.start(kFakeEngine);
+        REQUIRE(p.ctrl().engineState() == State::Idle);
+        p.ctrl().stopEngine();
+        REQUIRE(pumpUntil([&] { return p.ctrl().engineState() == State::NotStarted; }));
+    }
+    SUBCASE("it crashed")
+    {
+        p.start(SESSION_PEER_PATH, "exit 3");
+        REQUIRE(pumpUntil([&] { return p.ctrl().engineState() == State::Crashed; }));
+    }
+
+    REQUIRE(show(window));
+    window.close();
+    CHECK(pumpUntil([&] { return !window.get_mapped(); }, 1000));
+}
+
+TEST_CASE("ENG-10: a shown window stays open until the engine has saved, then closes")
+{
+    if (!gtkReady()) return;
+
+    using State = EngineController::EngineState;
+    const CleanSettings clean;
+    session_test::Files files;
+    const auto record = files.dir / "read.log";
+    bool openAtExit = false;
+
+    MainWindow window;
+    RanlsEng03Probe p{window};
+    p.start(SESSION_PEER_PATH, "db '" + session_test::utf8(record) + "' save=500");
+    REQUIRE(show(window));
+    pumpUntil([] { return false; }, 100);
+    p.ctrl().database(DatabaseOperation::Select, {}, "trial.db");
+    p.ctrl().signal_state_changed.connect([&](State state) {
+        if (state == State::NotStarted) openAtExit = window.get_mapped();
+    });
+
+    window.close();
+    CHECK(window.get_mapped());
+    window.close(); // an impatient second click
+    CHECK(window.get_mapped());
+
+    CHECK(pumpUntil([&] { return !window.get_mapped(); }));
+    CHECK(openAtExit);
+
+    std::ifstream in(record);
+    const std::string all((std::istreambuf_iterator<char>(in)), {});
+    CHECK(all.find("YXSAVEDATABASE\nABOUT\nEND\n") != std::string::npos);
 }

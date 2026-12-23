@@ -1095,7 +1095,7 @@ void MainWindow::connectSignals()
     // the engine subprocess never gets END or force_exit(). Route through
     // the same graceful shutdown as menu-Quit instead: veto this close,
     // start the async stop, and let its completion callback re-issue
-    // close() (which re-triggers this handler — closeInFlight_ makes that
+    // close() (which re-triggers this handler — closeReady_ makes that
     // second pass fall through to GTK's real close).
     signal_close_request().connect([this]() -> bool {
         if (!closeInFlight_ && get_mapped()) {
@@ -1107,7 +1107,10 @@ void MainWindow::connectSignals()
         if (closeReady_) return false; // the engine is gone: let GTK close now.
         // ENG-06: closing early would kill an engine that may still be saving.
         if (!std::exchange(closeInFlight_, true)) requestGracefulClose();
-        return true; // veto this close; the stopEngine() completion re-issues it.
+        // ENG-10: with no engine to wait for, the stop has completed by now, but
+        // GTK ignored its close() because this request is still being handled.
+        // Otherwise veto; the stopEngine() completion re-issues the close.
+        return !closeReady_;
     }, false);
 }
 
@@ -1268,7 +1271,9 @@ void MainWindow::requestGracefulClose()
     // immediately (as before) could destroy EngineController/EngineProcess
     // mid-shutdown, dangling the pending async completion. Wait for the
     // (non-blocking) stop to actually finish — or complete synchronously if
-    // there was nothing to stop — before closing.
+    // there was nothing to stop — before closing. In that last case close()
+    // does nothing if GTK is still handling a close request, so the
+    // signal_close_request handler has to let that request through (ENG-10).
     //
     // ENG-03: shared by both the menu-Quit action and the signal_close_request
     // handler (WM "X" / titlebar close). The callback calls close(), never

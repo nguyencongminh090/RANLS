@@ -177,9 +177,10 @@ private:
     void updateRuleLabel();
 
     // ENG-03: set on the first signal_close_request (WM "X" / titlebar close),
-    // which vetoes it and kicks off requestGracefulClose(). ENG-06: every
-    // later attempt is vetoed too until the stop has completed and set
-    // closeReady_, or the engine would be killed while still saving. Not used
+    // which kicks off requestGracefulClose(). ENG-06: that attempt and every
+    // later one is vetoed until the stop has completed and set closeReady_, or
+    // the engine would be killed while still saving. ENG-10: with no engine it
+    // completes at once, and the first attempt closes the window. Not used
     // by the menu-Quit path (onQuit() isn't answering a pending close
     // request, so there's nothing to veto/re-issue there) — stopEngine()'s
     // own Stopping-state completion chaining (see EngineController::
