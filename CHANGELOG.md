@@ -85,6 +85,9 @@ internal tracking files for traceability.
 - The window closes on the first click when no engine is running. That click used
   to do nothing. If you kept working after it, the next one could close the app
   before the engine had saved its database (ENG-10).
+- An engine that plays Black moves again after you go back to an empty board with
+  the database view off (`!db off`). The app used to stay on "Analyzing" until you
+  stopped the analysis (PROTO-14).
 
 ## [0.12.0] - 2026-11-12
 

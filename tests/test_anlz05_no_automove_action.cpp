@@ -11,11 +11,11 @@
 // against a live-but-fake engine process and inspects the actual protocol
 // lines sent on the wire:
 //   * analyze()      → "YXBOARD" ... "YXNBEST N"   (GomocupProtocol)
-//   * move request   → "BEGIN" (empty board) / "BOARD" ...
+//   * move request   → "BOARD" ... "DONE"
 //
 // Scenario A (Analyze Mode ON, engine's turn): only the analyze lines go out,
-//   never BEGIN/BOARD — the Q6 reversal.
-// Scenario B (Analyze Mode OFF, same setup): the auto-move BEGIN still goes out
+//   never BOARD — the Q6 reversal.
+// Scenario B (Analyze Mode OFF, same setup): the auto-move BOARD still goes out
 //   — no regression to the "Engine plays <side>" path.
 //
 // Links gtkmm; self-skips with no display server (main() lives in
@@ -178,8 +178,7 @@ TEST_CASE("ANLZ-05: Analyze Mode blocks auto-move and analyses the engine's-turn
 
         CHECK(sent(wire, "YXBOARD"));     // analyze() ran on the engine's-turn position
         CHECK(p.gs().isAnalyzing());
-        CHECK_FALSE(sent(wire, "BEGIN")); // ...and auto-move did NOT (Q6 reversed)
-        CHECK_FALSE(sent(wire, "BOARD"));
+        CHECK_FALSE(sent(wire, "BOARD")); // ...and auto-move did NOT (Q6 reversed)
     }
 
     // ── Scenario B: Analyze Mode OFF, same setup → auto-move still fires ──────
@@ -193,7 +192,7 @@ TEST_CASE("ANLZ-05: Analyze Mode blocks auto-move and analyses the engine's-turn
         // still emits one after STOP). A real engine sends it (on this empty
         // board, its default move); the protocol-blind mock_engine never emits a
         // coordinate-shaped line, so feed the trailing coordinate the way
-        // test_anlz06 / test_proto04 do — otherwise the deferred auto-move BEGIN
+        // test_anlz06 / test_proto04 do — otherwise the deferred auto-move BOARD
         // below stays queued forever and pumpUntil times out.
         p.eng().signal_line_received.emit("7,7");
 
@@ -205,9 +204,9 @@ TEST_CASE("ANLZ-05: Analyze Mode blocks auto-move and analyses the engine's-turn
         p.scheduleAnalyzeModeRestart();   // no-ops: analyzeMode off
         p.maybeStartAutoMove();
 
-        REQUIRE(pumpUntil([&] { return sent(wire, "BEGIN"); }));
+        REQUIRE(pumpUntil([&] { return sent(wire, "BOARD"); }));
 
-        CHECK(sent(wire, "BEGIN"));       // "Engine plays Black" auto-move path intact
+        CHECK(sent(wire, "BOARD"));       // "Engine plays Black" auto-move path intact
         CHECK_FALSE(sent(wire, "YXNBEST"));
     }
 
@@ -236,13 +235,12 @@ TEST_CASE("ARCH-04: auto-move fires only on the engine's turn AND when the engin
     p.maybeStartAutoMove();
     CHECK_FALSE(p.autoMoveScheduled());  // Off bails before even scheduling
     pumpFor(100);
-    CHECK(countPrefix(wire, "BEGIN") == 0);
+    CHECK(countPrefix(wire, "BOARD") == 0);
 
     // 2. engine plays White, but it is Black's turn -> not the engine's turn.
     setPlays(p, EnginePlaysSide::White);
     p.maybeStartAutoMove();
     pumpFor(100);
-    CHECK(countPrefix(wire, "BEGIN") == 0);
     CHECK(countPrefix(wire, "BOARD") == 0);
 
     // 3. engine's turn, but the engine is busy (Analyzing, not Idle) -> no move.
@@ -252,7 +250,6 @@ TEST_CASE("ARCH-04: auto-move fires only on the engine's turn AND when the engin
     wire.clear();
     p.maybeStartAutoMove();
     pumpFor(100);
-    CHECK(countPrefix(wire, "BEGIN") == 0);
     CHECK(countPrefix(wire, "BOARD") == 0);
     CHECK(p.ctrl().engineState() == EngineController::EngineState::Analyzing);
 
@@ -262,8 +259,8 @@ TEST_CASE("ARCH-04: auto-move fires only on the engine's turn AND when the engin
     p.eng().signal_line_received.emit("7,7");  // PROTO-04 trailing coordinate (see above)
     wire.clear();
     p.maybeStartAutoMove();
-    REQUIRE(pumpUntil([&] { return countPrefix(wire, "BEGIN") >= 1; }));
-    CHECK(countPrefix(wire, "BEGIN") == 1);
+    REQUIRE(pumpUntil([&] { return countPrefix(wire, "BOARD") >= 1; }));
+    CHECK(countPrefix(wire, "BOARD") == 1);
     CHECK(p.ctrl().engineState() != EngineController::EngineState::Idle);
 
     shutdownEngine(p);
@@ -292,9 +289,9 @@ TEST_CASE("ARCH-04: a burst of signal_board_changed yields one auto-move check")
     for (int i = 0; i < 5; ++i) p.gs().signal_board_changed.emit();
     CHECK(p.autoMoveScheduled());
 
-    REQUIRE(pumpUntil([&] { return countPrefix(wire, "BEGIN") >= 1; }));
+    REQUIRE(pumpUntil([&] { return countPrefix(wire, "BOARD") >= 1; }));
     pumpFor(100);
-    CHECK(countPrefix(wire, "BEGIN") == 1);
+    CHECK(countPrefix(wire, "BOARD") == 1);
     CHECK_FALSE(p.autoMoveScheduled());   // the one callback ran and cleared the latch
 
     shutdownEngine(p);

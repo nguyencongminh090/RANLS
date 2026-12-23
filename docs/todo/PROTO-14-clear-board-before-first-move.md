@@ -1,6 +1,6 @@
 # PROTO-14 — Clear the engine's board before its first move
 
-**Status:** 🔲 OPEN (Backlog)
+**Status:** ✅ FIXED. The engine moves after "Jump to first move" with both profiles. The `gomocup` profile sends `RESTART` and `START`, because each of them fails with some engines. The [fix-log](../fix-log/2026-12-23-proto14-clear-board-before-first-move.md) has the results.
 **Area:** `src/engine/gomocup_wire.h` (`search`), `src/engine/engine_session.cpp`, session tests
 **Priority:** P2
 **Source:** found during ENG-07, 2026-12-23
