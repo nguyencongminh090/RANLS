@@ -41,6 +41,9 @@ internal tracking files for traceability.
 
 ### Changed
 
+- A move or analysis you request right after Stop starts once the engine has
+  finished the stopped search. RANLS does not restart a silent engine on its
+  own. The log suggests `!engine reload` instead (ENG-07).
 - Building from source needs CMake 3.25 or newer (PROTO-11).
 - Moving across the board during live analysis takes less drawing time,
   especially with twenty candidate lines visible (RT-05).

@@ -102,21 +102,27 @@ command without waiting for the rows.
 
 For most engines RANLS waits for the move or the requested reply. Progress
 lines and answers to `ABOUT` can arrive while the engine is still thinking.
-If a stopped search stays silent, the log suggests `!engine reload`. An
-unknown engine now stays alive even after the stop timeout.
+If a stopped search stays silent, the log suggests `!engine reload`. RANLS
+does not restart an unknown engine on its own.
 
-Rapfi 0.43.02 and 0.44.01 ignore `ABOUT` while thinking and print the move
-before answering later questions. RANLS checks the startup banner or a
-solicited identity reply and requires a successfully loaded profile with
+Rapfi 0.43.01, 0.43.02 and 0.44.01 ignore `ABOUT` while thinking and print
+the move before answering later questions. RANLS checks the startup banner
+or a solicited identity reply and requires a successfully loaded profile with
 analysis, stop support and the standard search encoder. A command-only
 profile can qualify. A rejected profile, a conflicting identity or a
-different version leaves the session waiting for the normal reply.
+different version leaves the session waiting for the normal reply. Check a
+new version for both properties before adding it to `RecoveryPolicy::rapfi`.
 
 For these verified versions RANLS sends `ABOUT` at increasing intervals
 while a move or profile command is overdue. Only a matching answer to a
 later question can end the wait. Questions sent from the console, a
 `.ptc` file or a profile also count. If an answer could be old, RANLS
-keeps waiting. Reload clears this evidence.
+asks again. Reload clears this evidence.
+
+Stopping or reloading starts no new search, so it does not depend on the
+verified versions. For any engine that consistently calls itself Rapfi,
+RANLS lets the search end, sends the waiting database changes and checks
+that they were saved before it closes the engine.
 
 Automatic replacement is reserved for explicitly recognized disposable
 peers. Only the test fixture currently qualifies. It must have acknowledged
