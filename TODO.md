@@ -29,7 +29,6 @@ Prefix legend: `UIR` analysis workspace redesign · `RT` realtime pipeline · `S
 - ✅ **NAME-02.** README title and RANLS logo files — [detail](docs/todo/NAME-02-readme-branding.md)
 - ✅ **UI-30.** Visual tree without move text, with curved edges. [Model: Sonnet 5.6] — [detail](docs/todo/UI-30-tree-nodes.md)
 - ✅ **UI-32.** Modern current-line move table. [Model: Sonnet 5.6] — [detail](docs/todo/UI-32-move-table.md)
-- ✅ **PROTO-11.** Integrate libgomo across the Gomocup engine session. [Model: Opus 5] [Owner: Codex] — [detail](docs/todo/PROTO-11-libgomo-integration.md) · [instruction](docs/instruction/PROTO-11-libgomo-integration.md)
 
 ## Backlog
 
@@ -221,3 +220,4 @@ Sprint 28:
 - ✅ **UI-28.** Remove "A · B · C" separator chains from UI text. [Model: Sonnet 5.5] — [detail](docs/todo/UI-28-separator-chains.md) (PR #84)
 - ✅ **RT-05.** Restore sustained live frame pacing. [Model: Opus 5] — [detail](docs/todo/RT-05-live-frame-pacing.md) · [instruction](docs/instruction/RT-05-live-frame-pacing.md) (PRs #85, #93, #95)
 - ✅ **PROTO-10.** Use PyGomo's libgomo parser for engine output. [Model: Opus 5] [Owner: Codex] — [detail](docs/todo/PROTO-10-libgomo-parser.md) · [instruction](docs/instruction/PROTO-10-libgomo-parser.md) (PR #96)
+- ✅ **PROTO-11.** Integrate libgomo across the Gomocup engine session. [Model: Opus 5] [Owner: Codex] — [detail](docs/todo/PROTO-11-libgomo-integration.md) · [instruction](docs/instruction/PROTO-11-libgomo-integration.md) (PR #97)

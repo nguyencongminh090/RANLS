@@ -1,6 +1,6 @@
 # PROTO-11 — Integrate libgomo across the Gomocup engine session
 
-**Status:** ✅ DONE on `proto-11/libgomo-integration`. All suites passed on Linux with both
+**Status:** ✅ DONE ([PR #97](https://github.com/nguyencongminh090/RANLS/pull/97), `32e5b31`). All suites passed on Linux with both
 libgomo sources and under sanitizers. Searches, stops and database commands also
 passed with real Rapfi 0.43.02 and 0.44.01. See the
 [verification](../fix-log/2026-12-23-proto11-libgomo-session.md#verification).
