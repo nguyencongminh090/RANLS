@@ -29,7 +29,6 @@ Prefix legend: `UIR` analysis workspace redesign · `RT` realtime pipeline · `S
 - ✅ **NAME-02.** README title and RANLS logo files — [detail](docs/todo/NAME-02-readme-branding.md)
 - ✅ **UI-30.** Visual tree without move text, with curved edges. [Model: Sonnet 5.6] — [detail](docs/todo/UI-30-tree-nodes.md)
 - ✅ **UI-32.** Modern current-line move table. [Model: Sonnet 5.6] — [detail](docs/todo/UI-32-move-table.md)
-- ✅ **DOC-03.** Refresh agent configuration — [detail](docs/todo/DOC-03-refresh-agent-configuration.md)
 
 ## Backlog
 
@@ -234,3 +233,4 @@ Sprint 28:
 - ✅ **ENG-10.** Close the window on the first try without an engine. [Model: Sonnet 5] — [detail](docs/todo/ENG-10-first-window-close-ignored.md) (PR #103)
 - ✅ **PROTO-14.** Clear the engine's board before its first move. [Model: Sonnet 5] — [detail](docs/todo/PROTO-14-clear-board-before-first-move.md) (PR #104)
 - ✅ **ENG-08.** Show delayed engine replies and offer recovery actions. [Model: Opus 5] — [detail](docs/todo/ENG-08-engine-health.md) · [instruction](docs/instruction/ENG-08-engine-health.md) (PR #105)
+- ✅ **DOC-03.** Refresh agent configuration — [detail](docs/todo/DOC-03-refresh-agent-configuration.md) (PR #106)

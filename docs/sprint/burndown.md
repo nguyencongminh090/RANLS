@@ -206,6 +206,7 @@ points at sprint start to 0 at the end date.
 | 2026-12-23 | 0 / 27 items | — | ENG-10 added on user request and merged into main (PR #103, `02cbd71`). ENG-08 remains in the Backlog. |
 | 2026-12-23 | 0 / 28 items | — | PROTO-14 added on user request and merged into main (PR #104, `979a843`). ENG-08 remains in the Backlog, and PROTO-15 was filed there. |
 | 2026-12-24 | 0 / 29 items | — | ENG-08 added on user request and merged into main (PR #105, `2960816`). PROTO-15 remains in the Backlog. |
+| 2026-12-24 | 0 / 30 items | — | DOC-03 added on user request and merged into main (PR #106, `e35929a`). PROTO-15 remains in the Backlog. |
 
 To render this as a chart, ask for it explicitly (Artifact, on request — see `/CLAUDE.md` "Sprint
 cadence": don't auto-render on every update).
