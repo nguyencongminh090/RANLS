@@ -28,11 +28,11 @@ For more information, please visit www.aiexp.info and send me e-mail: sunkaicn@g
 
 ## Building with libgomo
 
-Use CMake 3.20 or newer and a compiler and standard library with C++23 support
-(`std::expected` and `std::string_view::contains`). Only the libgomo parser is
-compiled as C++23. The GUI and tests use C++20.
+Use CMake 3.25 or newer and a compiler and standard library with C++23 support
+(`std::expected` and `std::ranges::contains`). The private engine adapter and
+libgomo use C++23. The GUI and tests use C++20.
 
-The default build uses the [bundled Gomocup parser](third_party/libgomo/README.md).
+The [bundled Gomocup runtime](third_party/libgomo/README.md) builds offline.
 To build against a local PyGomo checkout, set the source directory when configuring CMake.
 
 ```sh
@@ -41,6 +41,8 @@ cmake --build build
 ```
 
 Run `cmake -S . -B build -U RANLS_LIBGOMO_SOURCE_DIR` to return to the bundled version.
+See [Engine sessions](docs/libgomo.md) for profile syntax, installation,
+engine compatibility and recovery.
 
 ## Running the tests
 
@@ -66,10 +68,8 @@ RUN_TESTS=1 ./build_msys2.sh    # MSYS2 (MINGW64/UCRT64 shell)
 Set `-DRANLS_GUI_BUILD_TESTS=OFF` when configuring CMake to skip building the test target
 entirely (e.g. for a packaging build that shouldn't need `sigc++` dev headers standalone).
 
-The test suite no longer depends on POSIX `/bin/cat` / `/bin/true` — CMake builds two tiny
-portable stand-in engines (`tests/mock_engine/`, targets `mock_engine` and `mock_engine_quit`)
-and passes their paths to the test binaries as compile definitions (PORT-03). They build on
-any toolchain.
+CMake builds the portable peers in [tests/mock_engine](tests/mock_engine)
+and passes their paths to the test binaries as compile definitions (PORT-03).
 
 ## Building on Windows
 

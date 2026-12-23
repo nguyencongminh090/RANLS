@@ -1,5 +1,6 @@
 // Deterministic Gomocup transcript for both the reference and managed session.
 #include <chrono>
+#include <cstdio>
 #include <filesystem>
 #include <iostream>
 #include <thread>
@@ -11,11 +12,15 @@ int main(int argc, char **argv)
     const std::string mode = argc > 1 ? argv[1] : "";
     if (argc > 1) {
         if (mode == "pipes" && argc == 3) {
-            std::cout << argv[2] << " in " << std::filesystem::current_path().filename().string();
+            const auto cwd = std::filesystem::current_path().filename().u8string();
+            std::cout << argv[2] << " in " << std::string(cwd.begin(), cwd.end());
             std::cout.flush();
             for (int i = 0; i < 2000; ++i) std::cerr << std::string(96, 'e') << '\n';
             std::cerr << "done\n";
-            std::cout << "\r\npart" << std::flush;
+#ifndef _WIN32
+            std::cout << '\r'; // Windows text mode already writes CRLF
+#endif
+            std::cout << "\npart" << std::flush;
             std::string line;
             std::getline(std::cin, line);
             std::cout << "ial"; // EOF without terminator

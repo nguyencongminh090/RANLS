@@ -1,6 +1,7 @@
 #include "engine_controller.h"
 #include "gomocup_protocol.h"
 #include <algorithm>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 
@@ -210,6 +211,7 @@ void EngineController::startEngine()
     loadExtensionTable();
     if (state_ != EngineState::Starting) return;
     bool ok = session_->open(cfg);
+    if (state_ != EngineState::Starting) return; // cancelled from a startup diagnostic
     if (!ok) {
         // ENG-01: honor EngineProcess::start()'s return value. Do not claim
         // a running state, and surface a visible error naming the path that
@@ -233,7 +235,7 @@ void EngineController::loadExtensionTable()
     const std::string &path = gameState_.engineConfig().protocolExtensionPath;
     if (path.empty() || !gp) return;
 
-    std::ifstream in(path, std::ios::binary);
+    std::ifstream in(std::filesystem::path(std::u8string(path.begin(), path.end())), std::ios::binary);
     if (!in.is_open()) {
         signal_engine_output.emit("Error", "PTC: cannot open extension file: " + path);
         return;

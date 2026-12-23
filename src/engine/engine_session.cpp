@@ -33,11 +33,13 @@ class Session final : public EngineSession, private gomo::EventSink {
     bool legacy_;
     bool haveProfile_ = false;
     bool connected_ = false;
+    bool opening_ = false;
     EngineConfig launch_;
     std::vector<std::string> args_;
     int size_;
     GameRule rule_ = GameRule::Freestyle;
     Lines configuration_, rawBlock_;
+    size_t rawBlockBytes_ = 0;
     bool databaseEnabled_ = false;
     std::string database_;
     bool databaseKnown_ = false, obsoleteQuery_ = false;
@@ -163,6 +165,7 @@ class Session final : public EngineSession, private gomo::EventSink {
             // moves and mutations. Only unsent requests survive a replacement.
             const bool interrupted = operation_ == Operation::Search;
             error("Engine reply timed out. Replacing the engine session.");
+            if (!connected_) return false; // a log observer requested shutdown
             disconnectChild();
             process_.stop();
             if (!connectChild()) {
@@ -347,8 +350,13 @@ public:
             error(e.what());
             return false;
         }
-        auto next = wire::Profile::load(legacy_ ? "" : config.protocolProfilePath,
-                                        protocol_.customCommandNames());
+        // The console resolves names case-insensitively, even for older
+        // .ptc commands that retain their original spelling in the registry.
+        auto reserved = protocol_.customCommandNames();
+        for (auto &name : reserved)
+            std::ranges::transform(name, name.begin(), [](char c) { return g_ascii_tolower(c); });
+        opening_ = true;
+        auto next = wire::Profile::load(legacy_ ? "" : config.protocolProfilePath, reserved);
         if (next) {
             profile_ = std::move(*next);
             builtInProfile_ = legacy_ || config.protocolProfilePath.empty();
@@ -357,8 +365,15 @@ public:
             if (!haveProfile_ || launch_.enginePath != config.enginePath) {
                 profile_ = wire::Profile::load("", {}).value();
                 builtInProfile_ = true;
+            } else if (std::ranges::any_of(reserved, [this](const auto &name) {
+                           return profile_.definitions.find(name) != nullptr;
+                       })) {
+                // A newly loaded .ptc can conflict with the retained profile.
+                protocol_.setExtension(nullptr);
+                error("PTC rejected: command collides with the last valid engine profile");
             }
         }
+        if (!std::exchange(opening_, false)) return false;
         haveProfile_ = true;
         launch_ = config;
         configuration_.clear();
@@ -370,6 +385,7 @@ public:
 
     void shutdown(std::function<void()> completion) override
     {
+        opening_ = false;
         queue_.clear();
         if (connected_) {
             if (engine_) {
@@ -464,6 +480,7 @@ public:
                 }
                 if (!finish(port.startSearch(*position, limits, *this))) return;
             }
+            if (!connected_ || operation_ != Operation::Search) return;
             if (launch_.timeoutTurn > 0 && launch_.timeoutTurn < 2147480000)
                 deadline(static_cast<int>(launch_.timeoutTurn) + 3000);
             signal_search_started.emit(!count);
@@ -544,7 +561,9 @@ public:
         }
         // Never give an incomplete console block to a live child. It could
         // consume a typed search as board data or leave an orphaned move.
-        if (rawBlock_.size() >= 1024) {
+        if (rawBlock_.empty()) rawBlockBytes_ = 0;
+        rawBlockBytes_ += line.size() + 1;
+        if (rawBlock_.size() >= 1024 || rawBlockBytes_ > 1024 * 1024) {
             rawBlock_.clear();
             return error("Raw command block too long");
         }

@@ -1,5 +1,6 @@
 #include "vendor/doctest.h"
 #include "engine/engine_controller.h"
+#include "session_files.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -117,21 +118,21 @@ TEST_CASE("PROTO-11: reference transcript from startup through both analysis mod
 TEST_CASE("PROTO-11: subprocess arguments, cwd, fragmented CRLF, separate stderr flood and EOF")
 {
     const auto old = std::filesystem::current_path();
-    const auto cwd = old / std::filesystem::path(u8"session-đường");
+    session_test::Files files;
+    const auto cwd = files.dir / std::filesystem::path(u8"session-đường");
     std::filesystem::create_directories(cwd);
     SessionFixture f;
     int deaths = 0;
     f.proc.signal_process_died.connect([&]{ ++deaths; });
-    REQUIRE(f.proc.start(SESSION_PEER_PATH, {"pipes", "two words"}, cwd.string()));
+    REQUIRE(f.proc.start(SESSION_PEER_PATH, {"pipes", "two words"}, session_test::utf8(cwd)));
     REQUIRE(pump([&]{ return !f.diagnostics.empty() && f.diagnostics.back() == "done"; }));
     const std::string_view release[] = {"finish"};
     REQUIRE(f.proc.writeLines(release));
     REQUIRE(pump([&]{ return deaths > 0; }));
     CHECK(deaths == 1);
     CHECK(f.diagnostics.size() == 2001);
-    CHECK(f.received == std::vector<std::string>{"two words in " + cwd.filename().string(), "partial"});
+    CHECK(f.received == std::vector<std::string>{"two words in " + session_test::utf8(cwd.filename()), "partial"});
     CHECK(std::filesystem::current_path() == old);
-    std::filesystem::remove(cwd);
 }
 
 TEST_CASE("PROTO-11: stalled input never blocks the context and shutdown is bounded")
@@ -279,8 +280,9 @@ TEST_CASE("PROTO-11: profile-only typed reply and frame, errors roll back atomic
 {
     SessionFixture f;
     auto cfg = f.game.engineConfig();
-    const auto path = std::filesystem::current_path() / "proto11-test.ext";
-    cfg.protocolProfilePath = path.string();
+    session_test::Files files;
+    const auto path = files.dir / "proto11-test.ext";
+    cfg.protocolProfilePath = session_test::utf8(path);
     std::ofstream(path) << R"PROFILE(command estimate name=EVALUATE args=int until=custom:value
 doc estimate Evaluate a number
 parse value regex="^VALUE (-?[0-9]+)$" fields=number:int
@@ -316,7 +318,6 @@ map report custom:report result=result
         CHECK(f.errors.front().find("proto11-test.ext:2:") != std::string::npos);
         CHECK(f.ctrl.customCommandNames() == std::vector<std::string>{"estimate", "report"});
     }
-    std::filesystem::remove(path);
 }
 
 TEST_CASE("PROTO-11: raw search terminals cannot satisfy a later play or hide STOP")
@@ -339,6 +340,12 @@ TEST_CASE("PROTO-11: raw search terminals cannot satisfy a later play or hide ST
     CHECK_FALSE(f.game.isAnalyzing());
     f.proc.signal_line_received.emit("2,3");
     CHECK(f.played.empty());
+    f.ctrl.sendRawCommand("BOARD");
+    f.ctrl.sendRawCommand("7,7,1");
+    f.ctrl.sendRawCommand("STOP");
+    f.ctrl.sendRawCommand("ABOUT");
+    CHECK(f.sent.back() == "ABOUT");
+    CHECK(std::count(f.sent.begin(), f.sent.end(), "7,7,1") == 0);
     f.ctrl.sendRawCommand("YXBOARD");
     f.ctrl.sendRawCommand("3,2,1");
     f.ctrl.sendRawCommand("DONE");
@@ -350,8 +357,9 @@ TEST_CASE("PROTO-11: recoverable ERROR, force, fatal desync and restart")
     SessionFixture f;
     auto cfg = f.game.engineConfig();
     cfg.engineArguments = "hold";
-    const auto path = std::filesystem::current_path() / "proto11-fatal.ext";
-    cfg.protocolProfilePath = path.string();
+    session_test::Files files;
+    const auto path = files.dir / "proto11-fatal.ext";
+    cfg.protocolProfilePath = session_test::utf8(path);
     std::ofstream(path) << R"PROFILE(command wait name=WAIT until=token:OK
 command force name=FORCE force=yes until=token:OK
 fatal regex="^ERROR fatal"
@@ -381,7 +389,6 @@ fatal regex="^ERROR fatal"
     CHECK(f.game.isAnalyzing());
     f.proc.signal_line_received.emit("2,5");
     CHECK(f.played == std::vector<Coord>{{5, 2}});
-    std::filesystem::remove(path);
 }
 
 TEST_CASE("PROTO-11: stop from a Starting observer cancels spawn")
@@ -403,8 +410,9 @@ TEST_CASE("PROTO-11: a terminal line aborts a custom frame and flushes the repla
     SessionFixture f;
     auto cfg = f.game.engineConfig();
     cfg.engineArguments = "hold";
-    const auto path = std::filesystem::current_path() / "proto11-replay.ext";
-    cfg.protocolProfilePath = path.string();
+    session_test::Files files;
+    const auto path = files.dir / "proto11-replay.ext";
+    cfg.protocolProfilePath = session_test::utf8(path);
     std::ofstream(path) << R"PROFILE(frame report open="^REPORT$" close="^END-REPORT$"
 field result regex="^RESULT ([0-9]+)$" type=int
 map report custom:report result=result
@@ -425,5 +433,84 @@ map report custom:report result=result
     REQUIRE(f.game.pvLines().size() == 1);
     CHECK(f.game.pvLines().front().nodes == 412);
     CHECK(std::count(f.log.begin(), f.log.end(), "REPORT") == 2);
-    std::filesystem::remove(path);
+}
+
+TEST_CASE("PROTO-11: profile rollback rejects a conflicting case-insensitive .ptc command")
+{
+    session_test::Files files;
+    const auto profile = files.dir / "profile.ext";
+    const auto extension = files.dir / "add.ptc";
+    std::ofstream(profile) << "command test name=FIRST\n";
+    std::ofstream(extension) << "ptc_version = 1\nextends = \"gomocup\"\n[[command]]\n"
+                                "name = \"Test\"\ngroup = \"info\"\nsend = \"SECOND\"\n";
+    SessionFixture f;
+    auto cfg = f.game.engineConfig();
+    cfg.protocolProfilePath = session_test::utf8(profile);
+    f.game.setEngineConfig(cfg);
+    f.ctrl.startEngine();
+    REQUIRE(f.ctrl.customCommandNames() == std::vector<std::string>{"test"});
+    cfg.protocolExtensionPath = session_test::utf8(extension);
+    f.game.setEngineConfig(cfg);
+    f.ctrl.reloadEngine();
+    REQUIRE(pump([&]{ return f.ctrl.engineState() == EngineController::EngineState::Idle; }));
+    CHECK(f.ctrl.customCommandNames() == std::vector<std::string>{"test"});
+    REQUIRE_FALSE(f.errors.empty());
+    CHECK(f.errors.front().find("profile.ext:1:") != std::string::npos);
+    f.ctrl.sendCustomCommand("test", {});
+    CHECK(f.sent.back() == "FIRST");
+}
+
+TEST_CASE("PROTO-11: stopping from an error observer cancels startup and timeout recovery")
+{
+    SessionFixture f;
+    auto cfg = f.game.engineConfig();
+    cfg.protocolProfilePath = "missing-proto11-profile.ext";
+    cfg.engineArguments = "hold";
+    cfg.stopTimeoutMs = 50;
+    f.game.setEngineConfig(cfg);
+    f.ctrl.signal_engine_output.connect([&](const auto &type, const auto &) {
+        if (type == "Error") f.ctrl.stopEngine();
+    });
+    f.ctrl.startEngine();
+    CHECK_FALSE(f.proc.isRunning());
+    CHECK_FALSE(f.ctrl.isStarted());
+    cfg.protocolProfilePath.clear();
+    f.game.setEngineConfig(cfg);
+    f.ctrl.startEngine();
+    f.ctrl.analyze();
+    f.ctrl.stopAnalysis();
+    f.ctrl.requestEngineMove();
+    REQUIRE(pump([&]{ return !f.ctrl.isStarted(); }));
+    CHECK_FALSE(f.proc.isRunning());
+    CHECK(std::count(f.sent.begin(), f.sent.end(), "BEGIN") == 0);
+}
+
+TEST_CASE("PROTO-11: a timed-out obsolete database query cannot suppress the next child")
+{
+    SessionFixture f;
+    auto cfg = f.game.engineConfig();
+    cfg.engineArguments = "hold";
+    f.game.setEngineConfig(cfg);
+    f.ctrl.startEngine();
+    int entries = 0;
+    f.ctrl.signal_database_entry.connect([&](const auto &){ ++entries; });
+    f.ctrl.database(DatabaseOperation::Select, {}, "fixture.db");
+    const auto child = f.proc.pid();
+    f.ctrl.queryDatabase();
+    REQUIRE(f.game.makeMove({8, 3}));
+    f.ctrl.queryDatabase();
+    f.proc.signal_line_received.emit("MESSAGE DATABASE 2 3 22083 -6 5 1 1 stale");
+    CHECK(entries == 0);
+    REQUIRE(pump([&]{ return f.proc.pid() != child; }, 4500));
+    CHECK(f.sent == std::vector<std::string>{
+        "YXSETDATABASE fixture.db", "yxquerydatabaseallt", "DONE",
+        "YXSETDATABASE fixture.db", "yxquerydatabaseallt", "3,8", "DONE"});
+    f.proc.signal_line_received.emit("MESSAGE DATABASE 2 3 22083 -6 5 1 1 current");
+    f.proc.signal_line_received.emit("MESSAGE DATABASE DONE");
+    CHECK(entries == 1);
+    f.ctrl.database(DatabaseOperation::Disable);
+    f.ctrl.queryDatabase(); // a disabled DB can be completely silent
+    f.ctrl.requestEngineMove();
+    CHECK(f.game.isAnalyzing());
+    CHECK(std::count(f.sent.begin(), f.sent.end(), "BOARD") == 1);
 }

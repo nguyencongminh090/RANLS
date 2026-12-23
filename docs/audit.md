@@ -47,3 +47,4 @@ row here. Never edit/reorder/delete an existing row — a wrong past entry gets 
 | 2026-12-20 | UI-26 restyles every board layer, moves the heat glow under the stones and caches stone sprites. | [detail](audit/2026-12-20-ui26-board-visuals.md) |
 | 2026-12-23 | PROTO-10 uses libgomo for engine output and keeps the Yixin extensions in the protocol adapter. | [detail](audit/2026-12-log.md#2026-12-23--libgomo-parser) |
 | 2026-12-23 | PROTO-11 study of libgomo profiles, command completion and process transport | [detail](audit/2026-12-log.md#2026-12-23--libgomo-integration-study) |
+| 2026-12-23 | PROTO-11 drains stopped play and analysis before reusing the engine. | [detail](audit/2026-12-log.md#2026-12-23--libgomo-session-recovery) |
