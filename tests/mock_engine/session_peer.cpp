@@ -99,6 +99,63 @@ int endings(const std::string &mode, const char *argument)
     }
     return -1;
 }
+
+// ENG-06: a database engine that behaves like Rapfi. It records what it reads,
+// drops every command except STOP and END while it thinks, and answers ABOUT and
+// save requests in order. Options: save=<ms>, lossy, hang, die, failsave, plain.
+int database(int argc, char **argv)
+{
+    using namespace std::chrono_literals;
+    std::ofstream record(argv[2], std::ios::app);
+    bool lossy = false, hang = false, die = false, failsave = false, plain = false;
+    int saveMs = 0;
+    for (int i = 3; i < argc; ++i) {
+        const std::string option = argv[i];
+        if (option.starts_with("save=")) saveMs = std::stoi(option.substr(5));
+        lossy |= option == "lossy";
+        hang |= option == "hang";
+        die |= option == "die";
+        failsave |= option == "failsave";
+        plain |= option == "plain";
+    }
+    const auto say = [](const std::string &line) { std::cout << line << std::endl; };
+    if (!plain) say("MESSAGE Rapfi 0.43.02 (fixture)");
+    bool thinking = false, lose = false, hung = false;
+    std::string block;
+    for (std::string line; std::getline(std::cin, line);) {
+        const bool stop = line == "STOP" || line == "YXSTOP";
+        if (hung) continue;
+        if (line != "END" && !stop && (thinking || lose)) {
+            record << "dropped " << line << std::endl;
+            lose = false;
+            continue;
+        }
+        record << line << std::endl;
+        if (line == "END") return 0;
+        if (stop) {
+            if (die) return 3;
+            if (hang) { hung = true; continue; }
+            if (thinking) say("5,2");
+            thinking = false;
+            lose = lossy; // the first line after the move is lost, as on Rapfi 0.43
+        } else if (line == "ABOUT") {
+            if (!plain) say("name=\"Rapfi\", version=\"0.43.02\", author=\"fixture\"");
+        } else if (line.starts_with("START ")) {
+            say("OK");
+        } else if (line == "BOARD" || line == "YXBOARD") {
+            block = line;
+        } else if (line.starts_with("YXNBEST ") || line == "BEGIN" ||
+                   (line == "DONE" && block == "BOARD")) {
+            thinking = true;
+        } else if (line == "YXSAVEDATABASE") {
+            say("MESSAGE DATABASE SAVE START fixture.db");
+            std::this_thread::sleep_for(std::chrono::milliseconds(saveMs));
+            if (failsave) say("ERROR Failed to open YXDB file at fixture.db");
+            say("MESSAGE Saved database file using " + std::to_string(saveMs) + " ms.");
+        }
+    }
+    return 0;
+}
 } // namespace
 
 int main(int argc, char **argv)
@@ -106,6 +163,7 @@ int main(int argc, char **argv)
     using namespace std::chrono_literals;
     const std::string mode = argc > 1 ? argv[1] : "";
     if (argc > 1) {
+        if (mode == "db" && argc > 2) return database(argc, argv);
         if (mode == "drain" && argc == 4) return afterEnd(mode, argv[2], argv[3]);
         if (mode == "forever") return afterEnd(mode, "both", nullptr);
         if (mode == "pipes" && argc == 3) {

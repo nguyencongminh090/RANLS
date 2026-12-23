@@ -7,6 +7,7 @@
 
 #include <gomo/profile/completion.hpp>
 #include <algorithm>
+#include <chrono>
 #include <deque>
 #include <utility>
 
@@ -16,11 +17,52 @@ using Result = std::expected<void, gomo::EngineError>;
 using Lines = wire::Lines;
 
 enum class Operation { Idle, Search, RawSearch, Draining, Query, Extension };
-enum class Kind { Search, Query, Config, Command };
+// Context selects which database later commands reach. Edit and Save change it.
+enum class Kind { Search, Query, Config, Command, Context, Edit, Save };
 
 struct Pending {
     Kind kind;
     std::function<void()> run;
+    std::string what; // names it in a warning if it is never sent
+
+    bool change() const { return kind == Kind::Edit || kind == Kind::Save; }
+};
+
+std::string names(const std::deque<Pending> &work)
+{
+    std::string out;
+    for (const auto &pending : work)
+        if (pending.change()) out += (out.empty() ? "" : ", ") + pending.what;
+    return out;
+}
+
+Kind rawKind(const std::string &verb)
+{
+    if (verb == "YXSAVEDATABASE") return Kind::Save;
+    if (verb == "YXSETDATABASE" || verb == "INFO" || verb == "START" || verb == "RECTSTART")
+        return Kind::Context;
+    for (const auto *head : {"YXEDIT", "YXDELETEDATABASE", "YXDBMERGE", "YXDBSPLIT", "YXLIBTODB"})
+        if (verb.starts_with(head)) return Kind::Edit;
+    return Kind::Command;
+}
+
+using Clock = std::chrono::steady_clock;
+
+// A shutdown that has not sent END yet. Settle ends the current search, Barrier
+// waits for the engine to read commands again, and Confirm waits for it to work
+// through the retained changes and the save.
+struct Closing {
+    enum class Phase { Settle, Barrier, Confirm };
+
+    std::function<void()> done;
+    std::deque<Pending> work; // not yet sent
+    std::string dropped;      // commands that will not be sent at all
+    Clock::time_point end, step, again;
+    std::chrono::milliseconds gap{50};
+    Phase phase = Phase::Settle;
+    int asked = 0, replies = 0, wanted = 0; // ABOUT and its answers
+    int saves = 0, saved = 0;               // requested and reported done
+    bool database = false, failed = false, delivered = false, hadChild = false;
 };
 
 class Session final : public EngineSession, private gomo::EventSink {
@@ -43,6 +85,9 @@ class Session final : public EngineSession, private gomo::EventSink {
     bool databaseEnabled_ = false;  // may be open, still loading or have failed to load
     bool databaseKnown_ = false;    // has answered a query
     bool obsoleteQuery_ = false;
+    bool databaseTouched_ = false;  // selected, edited or reported by the engine
+    std::optional<Closing> closing_;
+    sigc::connection tick_;
     bool restrictedSupported_ = true;
     bool started_ = false, rapfi_ = false; // what this child has shown so far
     int asked_ = 0, askedBefore_ = 0; // unanswered ABOUTs, and those older than the current request
@@ -151,7 +196,7 @@ class Session final : public EngineSession, private gomo::EventSink {
         }
         connected_ = true;
         started_ = rapfi_ = false;
-        databaseEnabled_ = databaseKnown_ = obsoleteQuery_ = false;
+        databaseEnabled_ = databaseKnown_ = obsoleteQuery_ = databaseTouched_ = false;
         asked_ = askedBefore_ = 0;
         rawBlock_.clear();
         protocol_.clearAnalysisState();
@@ -166,12 +211,21 @@ class Session final : public EngineSession, private gomo::EventSink {
         detach();
     }
 
+    // Changes that never left are lost with the child, so say which.
+    void discardQueue()
+    {
+        const auto lost = names(std::exchange(queue_, {}));
+        if (!lost.empty()) error("Database changes were not sent: " + lost);
+    }
+
     void crashed()
     {
         if (!connected_) return;
+        if (closing_) return finishShutdown(); // the stop still has to complete
         disconnectChild();
-        queue_.clear();
         process_.stop();
+        discardQueue();
+        if (connected_) return; // a log observer started another child
         signal_crashed.emit();
     }
 
@@ -180,10 +234,11 @@ class Session final : public EngineSession, private gomo::EventSink {
     void lost()
     {
         if (!connected_) return;
+        if (closing_) return finishShutdown();
         const auto exit = process_.lastExit();
         disconnectChild();
-        queue_.clear();
         process_.stop();
+        discardQueue();
         if (exit) error(describe(*exit));
         if (connected_) return; // a log observer started another child
         signal_crashed.emit();
@@ -245,7 +300,7 @@ class Session final : public EngineSession, private gomo::EventSink {
         disconnectChild();
         process_.stop();
         if (!connectChild()) {
-            queue_.clear();
+            discardQueue();
             signal_crashed.emit();
             return;
         }
@@ -288,10 +343,14 @@ class Session final : public EngineSession, private gomo::EventSink {
         dispatching_ = false;
     }
 
-    void enqueue(Kind kind, std::function<void()> task)
+    void enqueue(Kind kind, std::function<void()> task, std::string what = {})
     {
+        Pending pending{kind, std::move(task), std::move(what)};
         // A child on its way out stays connected for its last replies only.
-        if (!connected_ || !process_.accepting()) return;
+        if (!connected_ || !process_.accepting() || closing_) {
+            if (pending.change()) error("Database changes were not sent: " + pending.what);
+            return;
+        }
         // Only the latest unsent view request is relevant. Never collapse
         // or replay a mutation, even when its following refresh is superseded.
         if (kind == Kind::Search || kind == Kind::Query)
@@ -299,11 +358,199 @@ class Session final : public EngineSession, private gomo::EventSink {
         if (kind == Kind::Config && !queue_.empty() && queue_.back().kind == kind)
             queue_.pop_back(); // each one restates every setting
         if (queue_.size() == 64) {
-            error("Engine command queue full");
+            error("Engine command queue full" +
+                  (pending.change() ? ", not sent: " + pending.what : std::string()));
             return;
         }
-        queue_.push_back({kind, std::move(task)});
+        queue_.push_back(std::move(pending));
         dispatch();
+    }
+
+    // What a shutdown still has to send: the changes, in order, with whatever
+    // they depend on. Searches, view queries and other commands are dropped.
+    std::deque<Pending> retain(std::deque<Pending> queued, std::string &dropped)
+    {
+        std::deque<Pending> kept;
+        bool dirty = databaseTouched_;
+        size_t needed = 0; // up to the last change
+        for (auto &pending : queued) {
+            switch (pending.kind) {
+            case Kind::Search:
+            case Kind::Query: break;
+            case Kind::Command:
+                if (!pending.what.empty()) dropped += (dropped.empty() ? "" : ", ") + pending.what;
+                break;
+            case Kind::Context:
+                if (dirty) { // another database may not save this one on the way
+                    kept.push_back({Kind::Save, [this] { send({"YXSAVEDATABASE"}); }, "save"});
+                    needed = kept.size();
+                    dirty = false;
+                }
+                [[fallthrough]];
+            case Kind::Config: kept.push_back(std::move(pending)); break;
+            case Kind::Edit:
+                dirty = true;
+                kept.push_back(std::move(pending));
+                needed = kept.size();
+                break;
+            case Kind::Save:
+                dirty = false;
+                if (kept.empty() || kept.back().kind != Kind::Save) kept.push_back(std::move(pending));
+                needed = kept.size();
+                break;
+            }
+        }
+        kept.resize(needed);
+        return kept;
+    }
+
+    void stepWithin(int ms)
+    {
+        closing_->step = std::min(Clock::now() + std::chrono::milliseconds(ms), closing_->end);
+    }
+
+    void advance()
+    {
+        using Phase = Closing::Phase;
+        if (!closing_) return;
+        if (!process_.accepting()) return finishShutdown();
+        const auto now = Clock::now();
+        if (closing_->phase == Phase::Settle && operation_ == Operation::Idle) {
+            if (!rapfi_) return deliver();
+            // Rapfi 0.43 can still drop input right after its move. An answer
+            // shows that it reads commands again.
+            closing_->phase = Phase::Barrier;
+            closing_->wanted = closing_->replies + 1;
+            closing_->again = now;
+            closing_->gap = std::chrono::milliseconds(50);
+        }
+        const bool answered = closing_->replies >= closing_->wanted;
+        if (closing_->phase == Phase::Barrier && answered) return deliver();
+        if (closing_->phase == Phase::Confirm && answered) return finishShutdown();
+        if (now >= closing_->step) return finishShutdown();
+        if (closing_->phase != Phase::Confirm && rapfi_ && now >= closing_->again) {
+            closing_->again = now + closing_->gap;
+            closing_->gap *= 2;
+            ++closing_->asked;
+            ask();
+        }
+    }
+
+    void requestedSave()
+    {
+        if (databaseTouched_) ++closing_->saves; // without a database Rapfi says nothing
+    }
+
+    void deliver()
+    {
+        closing_->phase = Closing::Phase::Confirm;
+        stepWithin(closing_->database ? launch_.databaseTimeoutMs : launch_.exitTimeoutMs);
+        // Questions that may still be answered, ahead of the one that counts.
+        const int stale = std::max(0, closing_->asked - closing_->replies);
+        closing_->wanted = closing_->replies + stale + 1;
+        bool saved = false;
+        while (!closing_->work.empty()) {
+            const auto kind = closing_->work.front().kind;
+            const auto run = closing_->work.front().run;
+            run();
+            // A failed write ends the shutdown, and reports this one as unsent.
+            if (!closing_) return;
+            if (!process_.accepting()) return finishShutdown();
+            saved = kind == Kind::Save;
+            if (saved) requestedSave();
+            closing_->work.pop_front();
+        }
+        if (!saved) {
+            send({"YXSAVEDATABASE"});
+            if (!closing_) return;
+            requestedSave();
+        }
+        closing_->delivered = true;
+        if (!rapfi_) return finishShutdown(); // no other peer says when it is done
+        for (int i = 0; i <= stale && closing_; ++i) {
+            ++closing_->asked;
+            ask();
+        }
+    }
+
+    // Replies are still needed while closing, but nothing may reach the board,
+    // the database views or an extension any more.
+    void observe(const std::string &line)
+    {
+        const bool confirming = closing_->phase == Closing::Phase::Confirm;
+        // Rapfi 0.43 reports a save after failing to open the file for it.
+        const bool bad = line.starts_with("ERROR") || line.find("DATABASE SAVE FAILED") != line.npos;
+        if (bad && confirming) closing_->failed = true;
+        if (line.starts_with("name=")) ++closing_->replies;
+        if (confirming && line.starts_with("MESSAGE Saved database file")) {
+            ++closing_->saved;
+            closing_->database = true;
+        }
+        if (line.starts_with("MESSAGE DATABASE SAVE START")) {
+            closing_->database = true;
+            stepWithin(launch_.databaseTimeoutMs);
+        }
+        protocol_.signal_log.emit(bad ? EngineMessageType::Error
+            : line.starts_with("MESSAGE") ? EngineMessageType::Message : EngineMessageType::Output, line);
+        advance();
+    }
+
+    std::string unfinished(const Closing &closing) const
+    {
+        std::string text;
+        const auto add = [&](const std::string &part) { text += (text.empty() ? "" : ". ") + part; };
+        const auto unsent = names(closing.work);
+        if (!unsent.empty()) add("Database changes were not sent: " + unsent);
+        if (!closing.dropped.empty()) add("Commands were not sent: " + closing.dropped);
+        if (closing.failed) add("The engine reported a database save error");
+        else if (unsent.empty() && closing.database && !profile_.generic() &&
+                 !(closing.delivered && rapfi_ && closing.replies >= closing.wanted &&
+                   closing.saved >= closing.saves))
+            add("The database save was not confirmed by the engine");
+        return text;
+    }
+
+    // END and the wait for the exit. Also the way out for every failure.
+    void finishShutdown()
+    {
+        if (!closing_) return;
+        auto closing = std::move(*closing_);
+        closing_.reset();
+        tick_.disconnect();
+        std::string problem = unfinished(closing);
+        if (connected_) {
+            Lines last;
+            if (!closing.delivered && !profile_.generic()) last.push_back("YXSAVEDATABASE");
+            last.push_back(protocol_.generateQuit());
+            if (engine_) {
+                Result result;
+                for (const auto &line : last)
+                    if (result) result = engine_->sendRaw(line);
+                if (!transport_->flush(process_, result.has_value()) && process_.accepting()) {
+                    error("Engine input is full. Terminating it without waiting.");
+                    process_.stop();
+                }
+            } else {
+                std::vector<std::string_view> views(last.begin(), last.end());
+                (void)process_.writeLines(views);
+            }
+        }
+        disconnectChild();
+        const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(closing.end - Clock::now());
+        const int grace = std::clamp<int>(static_cast<int>(left.count()), 0,
+            std::max(0, closing.database ? launch_.databaseTimeoutMs : launch_.exitTimeoutMs));
+        std::weak_ptr<void> guard = alive_;
+        process_.stopAsync([this, guard, hadChild = closing.hadChild, problem = std::move(problem),
+                            completion = std::move(closing.done)]() mutable {
+            if (!guard.expired()) {
+                // A clean exit needs no comment. Anything else may have cost data.
+                const auto &exit = process_.lastExit();
+                if (hadChild && exit && !exit->clean() && exit->forced != EngineExitInfo::Forced::Teardown)
+                    problem += (problem.empty() ? "" : ". ") + describe(*exit);
+                if (!problem.empty()) error(problem);
+            }
+            if (completion) completion();
+        }, grace);
     }
 
     bool finish(Result result)
@@ -336,6 +583,11 @@ class Session final : public EngineSession, private gomo::EventSink {
                 return false;
             }
         }
+        const auto &head = lines.front();
+        if (head == "info usedatabase 0") databaseTouched_ = false;
+        else if (head == "info usedatabase 1" || head.starts_with("YXSETDATABASE") ||
+                 head.starts_with("YXEDIT") || head.starts_with("YXDELETEDATABASE"))
+            databaseTouched_ = true;
         if (legacy_) {
             std::vector<std::string_view> views(lines.begin(), lines.end());
             if (process_.writeLines(views)) return true;
@@ -404,6 +656,13 @@ class Session final : public EngineSession, private gomo::EventSink {
                 askedBefore_ = 0;
             }
         }
+        if (line.starts_with("MESSAGE DATABASE ")) databaseTouched_ = true;
+        if (closing_) {
+            replay_.clear();
+            observe(line);
+            if (desynced) finishShutdown();
+            return;
+        }
         if (line == "MESSAGE DATABASE REFRESH") databaseEnabled_ = databaseKnown_ = true;
         const bool showDatabase = !obsoleteQuery_;
         if (line == "MESSAGE DATABASE DONE") obsoleteQuery_ = false;
@@ -456,6 +715,8 @@ public:
         diagnostic_.disconnect();
         death_.disconnect();
         written_.disconnect();
+        tick_.disconnect();
+        closing_.reset();
         disconnectChild();
         process_.stop();
     }
@@ -504,33 +765,37 @@ public:
     void shutdown(std::function<void()> completion) override
     {
         opening_ = false;
-        queue_.clear();
-        const bool hadChild = process_.isRunning();
-        if (connected_) {
-            if (engine_) {
-                if (operation_ == Operation::Search && profile_.capabilities.canStop)
-                    (void)engine_->sendRaw(launch_.useYxStop ? "YXSTOP" : protocol_.generateStop());
-                if (!profile_.generic()) (void)engine_->sendRaw("YXSAVEDATABASE");
-                auto result = engine_->sendRaw(protocol_.generateQuit());
-                if (!transport_->flush(process_, result.has_value()) && process_.accepting()) {
-                    error("Engine input is full. Terminating it without waiting.");
-                    process_.stop();
-                }
-            } else {
-                send({"YXSAVEDATABASE", protocol_.generateQuit()});
-            }
+        rawBlock_.clear();
+        Closing closing;
+        closing.done = std::move(completion);
+        closing.work = retain(std::exchange(queue_, {}), closing.dropped);
+        closing.database = databaseTouched_ || !closing.work.empty();
+        closing.hadChild = process_.isRunning();
+        closing.end = Clock::now() + std::chrono::milliseconds(launch_.shutdownTimeoutMs);
+        closing_ = std::move(closing);
+        if (!connected_ || !process_.accepting()) return finishShutdown();
+        timer_.disconnect();
+        if (operation_ == Operation::Query) { // late rows are of no use any more
+            operation_ = Operation::Idle;
+            if (!attach()) return finishShutdown();
         }
-        disconnectChild();
-        std::weak_ptr<void> guard = alive_;
-        process_.stopAsync([this, guard, hadChild, completion = std::move(completion)] {
-            // A clean exit needs no comment. Anything else may have cost data.
-            if (!guard.expired() && hadChild) {
-                const auto &exit = process_.lastExit();
-                if (exit && !exit->clean() && exit->forced != EngineExitInfo::Forced::Teardown)
-                    error(describe(*exit));
-            }
-            if (completion) completion();
-        });
+        // Only Rapfi drops input while it thinks. Another peer has to finish
+        // its search only if something is waiting to be sent after it.
+        const bool settle = !profile_.generic() && (rapfi_ || !closing_->work.empty());
+        if (operation_ != Operation::Idle) {
+            interrupt(launch_.useYxStop);
+            if (!closing_) return; // the stop could not be written
+            timer_.disconnect(); // the steps below set the deadlines
+        }
+        if (!settle) return finishShutdown();
+        stepWithin(closing_->database ? launch_.databaseTimeoutMs
+                                      : std::clamp(launch_.stopTimeoutMs, 50, 30000));
+        closing_->again = Clock::now() + closing_->gap;
+        tick_ = Glib::signal_timeout().connect([this] {
+            advance();
+            return true;
+        }, 10);
+        advance();
     }
 
     void configure(int size, GameRule rule, const EngineConfig &config) override
@@ -563,6 +828,7 @@ public:
     void positionChanged() override
     {
         protocol_.clearAnalysisState();
+        if (closing_) return;
         std::erase_if(queue_, [](auto &p){ return p.kind == Kind::Search || p.kind == Kind::Query; });
         if (operation_ == Operation::Query) obsoleteQuery_ = true;
         if (operation_ == Operation::Search) {
@@ -654,8 +920,17 @@ public:
             if (op != Query) error("Database commands require a Yixin peer");
             return;
         }
-        enqueue(op == Query ? Kind::Query : Kind::Command,
-                [this, op, path = std::move(path), target, text = std::move(text)] {
+        const auto [kind, what] = [op]() -> std::pair<Kind, const char *> {
+            switch (op) {
+            case Query: return {Kind::Query, ""};
+            case Label: return {Kind::Edit, "label edit"};
+            case Comment: return {Kind::Edit, "comment edit"};
+            case Delete: return {Kind::Edit, "delete"};
+            case Save: return {Kind::Save, "save"};
+            default: return {Kind::Context, "database switch"};
+            }
+        }();
+        enqueue(kind, [this, op, path = std::move(path), target, text = std::move(text)] {
             auto lines = wire::database(op, path, target, text);
             // Rapfi says nothing to a query without an open DB, and opening
             // one can fail silently. Wait for DONE only once a REFRESH has
@@ -672,7 +947,7 @@ public:
                 databaseEnabled_ = op != Disable;
                 databaseKnown_ = false;
             }
-        });
+        }, what);
     }
 
     void raw(std::string line) override
@@ -711,14 +986,16 @@ public:
                  verb == "YXEDITTEXTDATABASE" || verb == "YXEDITLABELDATABASE") return;
         const bool search = verb == "BEGIN" || verb == "TURN" || verb == "BOARD" ||
                             verb == "YXANALZ" || verb == "YXNBEST" || verb == "SWAP2BOARD";
-        enqueue(Kind::Command, [this, search, lines = std::exchange(rawBlock_, {})] {
+        // A search is dropped at shutdown without a word, like any other.
+        const auto kind = search ? Kind::Command : rawKind(verb);
+        enqueue(kind, [this, search, lines = std::exchange(rawBlock_, {})] {
             if (!search) {
                 send(lines);
             } else if (send(lines, gomo::Command::Search{})) {
                 begin(Operation::RawSearch);
                 deadline(30000);
             }
-        });
+        }, search ? std::string() : verb);
     }
 
     void custom(const std::string &name, const std::vector<std::string> &args,
@@ -740,11 +1017,11 @@ public:
                     begin(Operation::Extension);
                     deadline(3000);
                 }
-            });
+            }, name);
             return;
         }
         auto lines = protocol_.generateCustom(name, args, path);
-        if (!lines.empty()) enqueue(Kind::Command, [this, lines = std::move(lines)]{ send(lines); });
+        if (!lines.empty()) enqueue(Kind::Command, [this, lines = std::move(lines)]{ send(lines); }, name);
     }
 
     std::vector<std::string> commandNames() const override

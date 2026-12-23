@@ -45,6 +45,7 @@ add_executable(ranls-gui-tests
     test_eng03_pdeathsig.cpp
     test_eng04_drain.cpp
     test_eng05_exit.cpp
+    test_eng06_shutdown.cpp
     test_ui01_winrate_attribution.cpp
     test_ui13_wingraph_eval_coverage.cpp
     test_anlz01_analyze_mode_coverage.cpp
