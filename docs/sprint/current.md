@@ -12,6 +12,7 @@
 
 | CODE | Summary | Depends on | Points | Status |
 |---|---|---|---|---|
+| ENG-06 | Preserve pending database edits on stop and reload | ENG-04, ENG-05 | — | Active |
 | ENG-05 | Report each engine exit once with its cause | ENG-04 | — | ✅ Done ([PR #99](https://github.com/nguyencongminh090/RANLS/pull/99), `42b6a5f`). Added mid-sprint on user request. |
 | ENG-04 | Drain both engine output pipes during shutdown | PROTO-11 | — | ✅ Done ([PR #98](https://github.com/nguyencongminh090/RANLS/pull/98), `291a2c1`). Added mid-sprint on user request. |
 | PROTO-11 | Integrate libgomo across the Gomocup engine session | PROTO-10 | — | ✅ Done ([PR #97](https://github.com/nguyencongminh090/RANLS/pull/97), `32e5b31`) |

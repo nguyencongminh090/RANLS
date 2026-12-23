@@ -14,8 +14,6 @@
 #endif
 
 namespace {
-// Time a child gets to exit after END, or after its pipes fail.
-constexpr int kExitGraceMs = 2000;
 // Time to collect what an exited child left in its pipes. Bounded because a
 // descendant can hold them open for as long as it likes.
 constexpr int kDrainMs = 500;
@@ -288,7 +286,7 @@ void EngineProcess::stop()
     }
 }
 
-void EngineProcess::stopAsync(std::function<void()> onComplete)
+void EngineProcess::stopAsync(std::function<void()> onComplete, int graceMs)
 {
     const auto child = child_ ? child_ : stopping_;
     if (!child) {
@@ -310,7 +308,7 @@ void EngineProcess::stopAsync(std::function<void()> onComplete)
         [child] {
             force(*child, EngineExitInfo::Forced::StopTimeout);
             return false;
-        }, kExitGraceMs);
+        }, graceMs);
 }
 
 // Registered at spawn and never repeated: this is the only proof of an exit.
@@ -413,7 +411,7 @@ bool EngineProcess::writeLines(std::span<const std::string_view> lines)
 void EngineProcess::fail(const std::shared_ptr<Child> &child, const std::string &message)
 {
     auto &info = child->info;
-    if (child->finished || info.requested || info.forced != EngineExitInfo::Forced::None) return;
+    if (child->finished || info.forced != EngineExitInfo::Forced::None) return;
     if (info.ioError.empty()) info.ioError = message;
     if (child->closed) return; // already leaving
     child->closed = true;

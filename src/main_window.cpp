@@ -1098,15 +1098,15 @@ void MainWindow::connectSignals()
     // close() (which re-triggers this handler — closeInFlight_ makes that
     // second pass fall through to GTK's real close).
     signal_close_request().connect([this]() -> bool {
-        if (closeInFlight_) return false; // second pass: let GTK close now.
-        if (get_mapped()) {
+        if (!closeInFlight_ && get_mapped()) {
             layout_.maximized = is_maximized();
             get_default_size(layout_.width, layout_.height);
             ui_preferences::saveLayout(SettingsStorage::settingsFilePath().parent_path() / "rapfi-gui.ui",
                                        layout_);
         }
-        closeInFlight_ = true;
-        requestGracefulClose();
+        if (closeReady_) return false; // the engine is gone: let GTK close now.
+        // ENG-06: closing early would kill an engine that may still be saving.
+        if (!std::exchange(closeInFlight_, true)) requestGracefulClose();
         return true; // veto this close; the stopEngine() completion re-issues it.
     }, false);
 }
@@ -1278,7 +1278,10 @@ void MainWindow::requestGracefulClose()
     // stopEngine() chains this completion onto it instead of firing early
     // (EngineController::stopEngine, state_ == Stopping) — so calling this
     // twice is safe and never double-sends END.
-    controller_.stopEngine([this]() { close(); });
+    controller_.stopEngine([this]() {
+        closeReady_ = true;
+        close();
+    });
 }
 
 void MainWindow::onSetRule(GameRule rule)

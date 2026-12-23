@@ -122,3 +122,4 @@ delete an existing row — a wrong past entry gets a new correcting entry, not a
 | 2026-12-23 | PROTO-11: an expired reply deadline killed engines that were only slow. The session now asks Rapfi for its state and keeps waiting. | [detail](fix-log/2026-12-23-proto11-reply-deadlines.md) |
 | 2026-12-23 | ENG-04 keeps reading engine output after END. A child with more to say than a pipe holds was blocked until the GUI killed it. | [detail](fix-log/2026-12-23-eng04-drain-shutdown-pipes.md) |
 | 2026-12-23 | ENG-05 waits for each engine process from spawn and logs how it ended. A closed pipe no longer kills a child at once, so cleanup and its last move are kept. | [detail](fix-log/2026-12-23-eng05-engine-exit-reporting.md) |
+| 2026-12-23 | ENG-06 preserves pending database edits on stop, reload and window close. Failed switches leave dependent edits unsent and report them. | [detail](fix-log/2026-12-23-eng06-database-safe-shutdown.md) |

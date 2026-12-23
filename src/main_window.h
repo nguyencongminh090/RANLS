@@ -176,15 +176,16 @@ private:
     /// hidden inside the Game > Rule menu) regardless of how it was changed.
     void updateRuleLabel();
 
-    // ENG-03: set on the first signal_close_request (WM "X" / titlebar close)
-    // to veto that close and kick off requestGracefulClose(); the completion
-    // callback's close() re-triggers signal_close_request, and this flag
-    // makes that second pass return false so GTK actually closes. Not used
+    // ENG-03: set on the first signal_close_request (WM "X" / titlebar close),
+    // which vetoes it and kicks off requestGracefulClose(). ENG-06: every
+    // later attempt is vetoed too until the stop has completed and set
+    // closeReady_, or the engine would be killed while still saving. Not used
     // by the menu-Quit path (onQuit() isn't answering a pending close
     // request, so there's nothing to veto/re-issue there) — stopEngine()'s
     // own Stopping-state completion chaining (see EngineController::
     // stopEngine) already covers "Quit already in flight, then X clicked".
     bool closeInFlight_ = false;
+    bool closeReady_ = false;
 
     // ── Data ────────────────────────────────────────────────────────────────
     GameState          gameState_;

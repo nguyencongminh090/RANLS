@@ -28,9 +28,12 @@
 #include "main_window.h"
 #include "model/config.h"
 #include "model/settings_storage.h"
+#include "session_files.h"
 
 #include <chrono>
 #include <cstdio>
+#include <fstream>
+#include <string>
 #include <vector>
 
 // Test-only accessor — MainWindow declares `friend struct RanlsEng03Probe`.
@@ -114,7 +117,7 @@ TEST_CASE("ENG-03: WM close request routes through stopEngine and only closes on
     // (e.g. the user clicks X twice) must be inert: no extra state
     // transitions, no early close.
     bool secondVetoed = p.emitCloseRequest();
-    CHECK_FALSE(secondVetoed); // closeInFlight_ guard: falls through to GTK.
+    CHECK(secondVetoed); // ENG-06: closing now would kill the engine mid-stop.
 
     // The stop must actually be progressing (Stopping), then settle.
     REQUIRE(pumpUntil([&] { return p.ctrl().engineState() == EngineController::EngineState::NotStarted; }));
@@ -129,6 +132,38 @@ TEST_CASE("ENG-03: WM close request routes through stopEngine and only closes on
     // ENG-02 non-regression: MatchConfig's "Engine plays" side is untouched
     // by the whole close path.
     CHECK(p.gs().matchConfig().enginePlays == enginePlaysBefore);
+
+    std::remove(SettingsStorage::settingsFilePath().string().c_str());
+}
+
+TEST_CASE("ENG-06: clicking close twice still waits for the database save")
+{
+    if (!gtkReady()) return;
+
+    std::remove(SettingsStorage::settingsFilePath().string().c_str());
+    session_test::Files files;
+    const auto record = files.dir / "read.log";
+
+    MainWindow window;
+    RanlsEng03Probe p{window};
+    EngineConfig ec = p.gs().engineConfig();
+    ec.enginePath = SESSION_PEER_PATH;
+    ec.engineArguments = "db '" + session_test::utf8(record) + "' save=500";
+    p.gs().setEngineConfig(ec);
+
+    p.ctrl().startEngine();
+    pumpUntil([] { return false; }, 100);
+    p.ctrl().database(DatabaseOperation::Select, {}, "trial.db");
+
+    CHECK(p.emitCloseRequest());
+    CHECK(p.emitCloseRequest());
+    REQUIRE(pumpUntil([&] { return p.ctrl().engineState() == EngineController::EngineState::NotStarted; }));
+    pumpUntil([] { return false; }, 100);
+
+    std::ifstream in(record);
+    std::string all;
+    for (std::string line; std::getline(in, line);) all += line + "\n";
+    CHECK(all.find("YXSAVEDATABASE\nABOUT\nEND\n") != std::string::npos);
 
     std::remove(SettingsStorage::settingsFilePath().string().c_str());
 }

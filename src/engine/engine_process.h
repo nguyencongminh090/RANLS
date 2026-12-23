@@ -49,15 +49,17 @@ public:
     /// user-initiated "Stop" path — see stopAsync() for that.
     void stop();
 
+    static constexpr int kExitGraceMs = 2000;
+
     /// Ask the process to exit and complete asynchronously: stops delivering
     /// its output but keeps reading and discarding it, then waits for the
-    /// process to exit naturally up to a grace period, force-killing it if the
-    /// grace period elapses first. A repeated call joins the same wait.
+    /// process to exit naturally up to `graceMs`, force-killing it if that
+    /// elapses first. A repeated call joins the same wait and keeps its grace.
     /// `onComplete` runs once, exactly when teardown has actually finished
     /// (never blocks the caller). Requires a running GLib main loop to be
     /// pumped for `onComplete` to ever fire — do not use this from a
     /// destructor.
-    void stopAsync(std::function<void()> onComplete);
+    void stopAsync(std::function<void()> onComplete, int graceMs = kExitGraceMs);
 
     /// Accept an entire unit on the owning GLib context. A false return
     /// means nothing was queued. An asynchronous failure closes admission and

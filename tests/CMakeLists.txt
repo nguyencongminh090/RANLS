@@ -45,6 +45,7 @@ add_executable(ranls-gui-tests
     test_eng03_pdeathsig.cpp
     test_eng04_drain.cpp
     test_eng05_exit.cpp
+    test_eng06_shutdown.cpp
     test_ui01_winrate_attribution.cpp
     test_ui13_wingraph_eval_coverage.cpp
     test_anlz01_analyze_mode_coverage.cpp
@@ -325,8 +326,11 @@ target_compile_definitions(ranls-gui-ui-tests PRIVATE
     PALETTE_LEXICON_PATH="${CMAKE_SOURCE_DIR}/src/resources/palette_lexicon.tsv"
     I18N_VI_PATH="${CMAKE_SOURCE_DIR}/src/resources/lang/vi.tsv"
     STYLE_CSS_PATH="${CMAKE_SOURCE_DIR}/src/resources/style.css"
+    SESSION_PEER_PATH="$<TARGET_FILE:session_peer>"
     MOCK_ENGINE_PATH="$<TARGET_FILE:mock_engine>"
     MOCK_ENGINE_QUIT_PATH="$<TARGET_FILE:mock_engine_quit>"
 )
+
+add_dependencies(ranls-gui-ui-tests session_peer)
 
 add_test(NAME ranls-gui-ui-tests COMMAND ranls-gui-ui-tests)

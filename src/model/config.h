@@ -103,6 +103,10 @@ struct EngineConfig {
     std::string engineWorkingDirectory;  ///< Empty inherits the application directory
     std::string protocolProfilePath;     ///< Empty = Rapfi defaults, "gomocup" = plain peer
     int         stopTimeoutMs = 750;
+    // Shutdown budgets (ENG-06). Not stored in the settings file.
+    int         exitTimeoutMs = 2000;      ///< to exit after END
+    int         databaseTimeoutMs = 10000; ///< each step while a database is in use
+    int         shutdownTimeoutMs = 15000; ///< the whole shutdown
     bool        useYxStop = false;
     int64_t     timeoutTurn   = 0;          ///< ms per turn (0 = unlimited)
     int64_t     timeoutMatch  = 0;          ///< ms per match (0 = unlimited)

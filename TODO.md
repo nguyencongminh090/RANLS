@@ -29,10 +29,9 @@ Prefix legend: `UIR` analysis workspace redesign · `RT` realtime pipeline · `S
 - ✅ **NAME-02.** README title and RANLS logo files — [detail](docs/todo/NAME-02-readme-branding.md)
 - ✅ **UI-30.** Visual tree without move text, with curved edges. [Model: Sonnet 5.6] — [detail](docs/todo/UI-30-tree-nodes.md)
 - ✅ **UI-32.** Modern current-line move table. [Model: Sonnet 5.6] — [detail](docs/todo/UI-32-move-table.md)
+- ✅ **ENG-06.** Preserve pending database edits on stop and reload. [Model: Opus 5] [Owner: Codex] — [detail](docs/todo/ENG-06-database-safe-shutdown.md) · [instruction](docs/instruction/ENG-06-database-safe-shutdown.md)
 
 ## Backlog
-
-- 🔲 **ENG-06.** Preserve pending database edits on stop and reload. [Model: Opus 5] — [detail](docs/todo/ENG-06-database-safe-shutdown.md) · [instruction](docs/instruction/ENG-06-database-safe-shutdown.md)
 
 - 🔲 **ENG-07.** Choose reply recovery by engine profile. [Model: Opus 5] — [detail](docs/todo/ENG-07-engine-recovery-policy.md) · [instruction](docs/instruction/ENG-07-engine-recovery-policy.md)
 
