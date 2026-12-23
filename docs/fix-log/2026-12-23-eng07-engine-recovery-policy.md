@@ -40,6 +40,13 @@ Both have a test that passes with the previous session and failed here.
 This adds one predicate to the instruction's plan, because it does not cover
 shutdown. The open ENG-06 defects were left alone.
 
+One case is slower than before. Outside the verified versions and profiles,
+only a move ends a search. On 0.43.02 with a rejected profile, a raw `BEGIN`
+that Rapfi refused made the next stop wait 10 s and report the queued label as
+not sent. The previous session sent it and stopped in 0.06 s. Undo All followed
+by an engine move sends the same `BEGIN`. The wait was kept, because an engine
+that does answer during a search could drop the edits with no warning.
+
 ## Verification
 
 Linux, GCC 15.2, Release. All six ctest checks pass, with 406 unit and 181 UI
@@ -57,8 +64,8 @@ Four Rapfi builds ran from copies: 0.43.01, two builds of 0.43.02 and 0.44.01.
 
 In half of the 1,794 stops the engine was frozen for up to 0.24 s, so that
 `ABOUT` raced its late move. About a quarter used a raw `BEGIN` that Rapfi
-rejects without a move. Before the first fault was fixed, 0.43.01 lost the edit after
-the switch in 25 of 25 stops.
+rejects without a move. Before the first fault was fixed, 0.43.01 lost the edit
+after the switch in 25 of 25 stops.
 
 Not verified: Windows and macOS, other Rapfi versions, and engines other than
 Rapfi, which were only simulated.

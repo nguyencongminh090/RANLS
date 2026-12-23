@@ -122,7 +122,10 @@ asks again. Reload clears this evidence.
 Stopping or reloading starts no new search, so it does not depend on the
 verified versions. For any engine that consistently calls itself Rapfi,
 RANLS lets the search end, sends the waiting database changes and checks
-that they were saved before it closes the engine.
+that they were saved before it closes the engine. Outside the verified
+versions and profiles only a move shows that the search is over. If the
+engine rejected the search and never moves, RANLS gives up after ten seconds
+and reports the changes as not sent.
 
 Automatic replacement is reserved for explicitly recognized disposable
 peers. Only the test fixture currently qualifies. It must have acknowledged
