@@ -15,7 +15,7 @@
 struct EngineExitInfo {
     /// Why the GUI asked the OS to terminate the child. A request alone does
     /// not show that it is what ended the child; see the status below.
-    enum class Forced { None, Teardown, StopTimeout, TransportFailure };
+    enum class Forced { None, Teardown, StopTimeout, TransportFailure, User };
 
     bool requested = false;      ///< The GUI was shutting the child down.
     Forced forced = Forced::None;
@@ -59,7 +59,9 @@ public:
     /// (never blocks the caller). Requires a running GLib main loop to be
     /// pumped for `onComplete` to ever fire — do not use this from a
     /// destructor.
-    void stopAsync(std::function<void()> onComplete, int graceMs = kExitGraceMs);
+    /// `reason` is what the exit report gives for a forced end.
+    void stopAsync(std::function<void()> onComplete, int graceMs = kExitGraceMs,
+                   EngineExitInfo::Forced reason = EngineExitInfo::Forced::StopTimeout);
 
     /// Accept an entire unit on the owning GLib context. A false return
     /// means nothing was queued. An asynchronous failure closes admission and

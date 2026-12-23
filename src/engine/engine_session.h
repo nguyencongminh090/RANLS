@@ -1,6 +1,7 @@
 #pragma once
 
 #include "i_engine_protocol.h"
+#include "reply_health.h"
 #include <functional>
 #include <memory>
 #include <vector>
@@ -17,6 +18,10 @@ public:
     virtual IEngineProtocol &protocol() = 0;
     virtual bool open(const EngineConfig &config) = 0;
     virtual void shutdown(std::function<void()> completion) = 0;
+    /// End the child at once, without waiting for a reply or a save.
+    virtual void kill(std::function<void()> completion) = 0;
+    /// Is a reply overdue? Computed for the moment of the call.
+    virtual EngineHealth health() const = 0;
     virtual void configure(int size, GameRule rule, const EngineConfig &config) = 0;
     virtual void positionChanged() = 0;
 
@@ -34,6 +39,8 @@ public:
     sigc::signal<void(bool)> signal_search_started; // true for play
     sigc::signal<void()> signal_search_aborted;
     sigc::signal<void()> signal_crashed;
+    /// health() became overdue, got worse, moved to another request or recovered.
+    sigc::signal<void()> signal_health_changed;
 };
 
 std::unique_ptr<EngineSession> makeEngineSession(EngineProcess &process, int boardSize);

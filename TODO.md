@@ -32,7 +32,7 @@ Prefix legend: `UIR` analysis workspace redesign · `RT` realtime pipeline · `S
 
 ## Backlog
 
-- 🔲 **ENG-08.** Show delayed engine replies and offer recovery actions. [Model: Opus 5] — [detail](docs/todo/ENG-08-engine-health.md) · [instruction](docs/instruction/ENG-08-engine-health.md)
+- ✅ **ENG-08.** Show delayed engine replies and offer recovery actions. [Model: Opus 5] — [detail](docs/todo/ENG-08-engine-health.md) · [instruction](docs/instruction/ENG-08-engine-health.md)
 
 - 🔲 **PROTO-15.** Remove taken-back stones from a basic engine's board. Affects the `gomocup` profile. [Model: Sonnet 5] — [detail](docs/todo/PROTO-15-taken-back-stones-basic-engine.md)
 

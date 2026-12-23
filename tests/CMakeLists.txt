@@ -46,6 +46,7 @@ add_executable(ranls-gui-tests
     test_eng04_drain.cpp
     test_eng05_exit.cpp
     test_eng06_shutdown.cpp
+    test_eng08_health.cpp
     test_ui01_winrate_attribution.cpp
     test_ui13_wingraph_eval_coverage.cpp
     test_anlz01_analyze_mode_coverage.cpp
@@ -249,6 +250,7 @@ add_executable(ranls-gui-ui-tests
     test_proto11_console.cpp
     test_arch03_help_pinned.cpp
     test_eng03_close_request.cpp
+    test_eng08_health_bar.cpp
     test_rdb02_save_open.cpp
     test_rdb03_ui_node_analysis.cpp
     test_pal03_settings_dialog.cpp
@@ -264,6 +266,7 @@ add_executable(ranls-gui-ui-tests
     ${CMAKE_SOURCE_DIR}/src/main_window.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/about_dialog.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/confirm_dialog.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/health_bar.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/bottom_panel.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/pv_view.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/analysis_panel.cpp

@@ -106,6 +106,20 @@ allocates its hash. RANLS keeps waiting and holds later commands in order.
 A database query is the exception. After three seconds RANLS sends the next
 command without waiting for the rows.
 
+A bar above the board appears when a reply is late: as slow after the first
+deadline, and as not responding after a second, longer one. A stopped search has
+`stop_timeout_ms`, a search has its turn time plus three seconds, and a profile
+command has three seconds. A search without a turn limit is never late, and
+neither is a database query. The bar offers three actions.
+
+- **Continue waiting** folds the bar and changes nothing else. Waiting commands
+  keep their place.
+- **Reload engine** ends the engine in the normal way, which includes saving, and
+  starts it again. An engine that is stuck for good is ended after 15 seconds.
+- **Force stop** ends the engine at once without saving. The log lists the
+  database changes that were never sent. RANLS asks first if this engine has had
+  a database open or if changes are still waiting.
+
 For most engines RANLS waits for the move or the requested reply. Progress
 lines and answers to `ABOUT` can arrive while the engine is still thinking.
 If a stopped search stays silent, the log suggests `!engine reload`. RANLS
@@ -119,8 +133,8 @@ profile can qualify. A rejected profile, a conflicting identity or a
 different version leaves the session waiting for the normal reply. Check a
 new version for both properties before adding it to `RecoveryPolicy::rapfi`.
 
-For these verified versions RANLS sends `ABOUT` at increasing intervals
-while a move or profile command is overdue. Only a matching answer to a
+For these verified versions RANLS sends `ABOUT` at increasing intervals, up
+to 30 seconds, while a move or profile command is overdue. Only a matching answer to a
 later question can end the wait. Questions sent from the console, a
 `.ptc` file or a profile also count. If an answer could be old, RANLS
 asks again. Reload clears this evidence.

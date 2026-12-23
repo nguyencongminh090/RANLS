@@ -321,3 +321,23 @@ Empty	Trống
 Win rate graph	Biểu đồ tỷ lệ thắng
 Use arrows to explore. Press Enter to play.	Dùng phím mũi tên để xem các ô. Nhấn Enter để đi quân.
 Use arrows to inspect moves. Press Enter to jump.	Dùng phím mũi tên để xem các nước. Nhấn Enter để chuyển đến nước đã chọn.
+
+# Engine that is late to answer (ENG-08)
+The engine is slow to respond	Engine phản hồi chậm
+The engine is not responding	Engine không phản hồi
+Waiting for its move	Đang chờ nước đi
+Waiting for the analysis to finish	Đang chờ phân tích xong
+Waiting for the last search to stop	Đang chờ lượt tìm kiếm trước dừng lại
+Waiting for the typed search to finish	Đang chờ lượt tìm kiếm đã nhập kết thúc
+Waiting for the command %s	Đang chờ lệnh %s
+%d s	%d giây
+%d min %d s	%d phút %d giây
+The database may have unsaved changes. Reload engine tries to save them first. Force stop can lose them.	Cơ sở dữ liệu có thể còn thay đổi chưa lưu. Nạp lại engine sẽ thử lưu trước. Buộc dừng có thể làm mất chúng.
+Continue waiting	Tiếp tục chờ
+Reload engine	Nạp lại engine
+Force stop	Buộc dừng
+Show options	Hiện tùy chọn
+Asks the engine to exit and starts it again. This can take a while.	Yêu cầu engine thoát rồi khởi động lại. Việc này có thể mất một lúc.
+Ends the engine at once, without saving.	Dừng engine ngay lập tức mà không lưu.
+Force the engine to stop?	Buộc engine dừng lại?
+Database changes that were not saved will be lost. If the engine is saving right now, the database file may be damaged.	Các thay đổi chưa lưu trong cơ sở dữ liệu sẽ bị mất. Nếu engine đang lưu, tệp cơ sở dữ liệu có thể bị hỏng.
