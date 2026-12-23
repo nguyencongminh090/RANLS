@@ -480,8 +480,11 @@ class Session final : public EngineSession, private gomo::EventSink {
     // A failed YXSETDATABASE can leave the previous database open. Submit
     // changes only up to the next context boundary, and let Rapfi process
     // the save and the switch before sending anything that depends on them.
+    // Another engine cannot show that a switch worked, so its changes go out
+    // together and end before the first switch.
     void deliver()
     {
+        const bool rapfi = recovery_.isRapfi();
         if (!closing_->failure.empty()) return finishShutdown();
         if (closing_->phase != Closing::Phase::Confirm) {
             closing_->phase = Closing::Phase::Confirm;
@@ -490,7 +493,7 @@ class Session final : public EngineSession, private gomo::EventSink {
         while (!closing_->work.empty()) {
             if (Clock::now() >= closing_->step) return finishShutdown();
             const auto kind = closing_->work.front().kind;
-            if (kind == Kind::Mixed) return finishShutdown();
+            if (kind == Kind::Mixed || (kind == Kind::Context && !rapfi)) return finishShutdown();
             if (kind == Kind::Edit && (databaseDisabled_ || loadFailed_)) {
                 closing_->failure = databaseDisabled_ ? "The database is disabled"
                                                       : "The last database could not be opened";
@@ -506,7 +509,7 @@ class Session final : public EngineSession, private gomo::EventSink {
                 closing_->unsaved = false;
                 ++closing_->saves;
             }
-            if (kind != Kind::Edit) break;
+            if (rapfi && kind != Kind::Edit) break;
         }
         if (closing_->work.empty()) {
             if (closing_->unsaved) {
@@ -516,7 +519,7 @@ class Session final : public EngineSession, private gomo::EventSink {
             }
             closing_->delivered = true;
         }
-        if (!recovery_.isRapfi()) return finishShutdown(); // no ordered reply guarantee
+        if (!rapfi) return finishShutdown(); // no ordered reply guarantee
         // Old unanswered questions may have been dropped. Send one more
         // than the number that could still reply, before waiting for proof.
         const auto stale = recovery_.outstanding();
@@ -555,8 +558,10 @@ class Session final : public EngineSession, private gomo::EventSink {
         const auto unsent = names(closing.work);
         if (!unsent.empty()) add("Database changes were not sent: " + unsent);
         if (!closing.dropped.empty()) add("Commands were not sent: " + closing.dropped);
+        // Edits that did reach the engine are at risk until a later save is confirmed.
+        const bool risk = closing.saves > closing.saved || (closing.unsaved && databaseTouched_);
         if (!closing.failure.empty()) add(closing.failure);
-        else if (unsent.empty() && closing.database && !profile_.generic() &&
+        else if ((unsent.empty() || risk) && closing.database && !profile_.generic() &&
                  !(recovery_.isRapfi() && closing.confirmed()))
             add("The database save was not confirmed by the engine");
         return text;

@@ -761,3 +761,79 @@ TEST_CASE("ENG-09: only Rapfi can show with an opening line that a failed load i
     REQUIRE(s.errors.size() == 1);
     CHECK(contains(s.errors[0], "not sent: label edit"));
 }
+
+TEST_CASE("ENG-09: another engine reads the edits on both sides of a setting or a save, and a final save")
+{
+    Shutdown s("plain");
+    s.search();
+    s.ctrl.database(Label, {7, 1}, "A");
+    Lines expected{"YXEDITLABELDATABASE 1,7 A", "YXEDITLABELDATABASE 1,7 B", "YXSAVEDATABASE", "END"};
+    std::string between;
+    SUBCASE("settings from the dialog")
+    {
+        s.ctrl.sendConfig();
+        between = "START 15";
+    }
+    SUBCASE("a typed setting")
+    {
+        between = "INFO rule 1";
+        s.ctrl.sendRawCommand(between);
+    }
+    SUBCASE("a save")
+    {
+        s.ctrl.database(Save);
+        between = "YXSAVEDATABASE";
+        expected.insert(expected.begin() + 1, between);
+    }
+    s.ctrl.database(Label, {7, 1}, "B");
+    s.stop();
+    REQUIRE(s.stopped());
+    CHECK(s.database() == expected);
+    CHECK(inOrder(s.lines(), {expected[0], between, "YXEDITLABELDATABASE 1,7 B"}));
+    REQUIRE(s.errors.size() == 1);
+    CHECK(contains(s.errors[0], "not confirmed"));
+    CHECK_FALSE(contains(s.errors[0], "not sent"));
+}
+
+TEST_CASE("ENG-09: another engine is not told to open a database when edits wait behind it")
+{
+    // It could not show whether the database opened before the edit follows.
+    for (const bool earlier : {false, true}) {
+        CAPTURE(earlier);
+        Shutdown s("plain");
+        s.search();
+        if (earlier) s.ctrl.database(Label, {7, 1}, "A");
+        s.ctrl.database(Select, {}, "second.db");
+        s.ctrl.database(Label, {7, 1}, "B");
+        s.stop();
+        REQUIRE(s.stopped());
+        Lines expected{"YXSAVEDATABASE", "END"};
+        if (earlier) expected.insert(expected.begin(), "YXEDITLABELDATABASE 1,7 A");
+        CHECK(s.database() == expected);
+        REQUIRE(s.errors.size() == 1);
+        CHECK(contains(s.errors[0], "not sent: label edit"));
+        CHECK(contains(s.errors[0], "not confirmed") == earlier); // only the first edit is at risk
+    }
+}
+
+TEST_CASE("ENG-09: a Rapfi that stops answering after a settings change is still told to save")
+{
+    Shutdown s("hang=START");
+    auto cfg = s.game.engineConfig();
+    cfg.databaseTimeoutMs = 300;
+    cfg.shutdownTimeoutMs = 600;
+    s.game.setEngineConfig(cfg);
+    Lines sent;
+    s.proc.signal_line_sent.connect([&](auto &line) { sent.push_back(line); });
+    s.search();
+    s.ctrl.database(Label, {7, 1}, "A");
+    s.ctrl.sendConfig();
+    s.ctrl.database(Label, {7, 1}, "B");
+    s.stop();
+    REQUIRE(s.stopped());
+    CHECK(inOrder(sent, {"YXEDITLABELDATABASE 1,7 A", "START 15", "YXSAVEDATABASE", "END"}));
+    CHECK(std::ranges::count(sent, "YXEDITLABELDATABASE 1,7 B") == 0);
+    REQUIRE(s.errors.size() == 1);
+    CHECK(contains(s.errors[0], "not sent: label edit"));
+    CHECK(contains(s.errors[0], "not confirmed"));
+}
