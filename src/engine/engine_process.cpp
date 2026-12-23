@@ -3,6 +3,7 @@
 #include <deque>
 #include <iostream>
 #include <memory>
+#include <utility>
 
 #ifdef __linux__
 #include <sys/prctl.h>
@@ -11,6 +12,31 @@
 #include <windows.h>
 #include <cstdlib>
 #endif
+
+namespace {
+// Time a child gets to exit after END, or after its pipes fail.
+constexpr int kExitGraceMs = 2000;
+// Time to collect what an exited child left in its pipes. Bounded because a
+// descendant can hold them open for as long as it likes.
+constexpr int kDrainMs = 500;
+} // namespace
+
+std::string describe(const EngineExitInfo &exit)
+{
+    using enum EngineExitInfo::Forced;
+    std::string text =
+        exit.forced == StopTimeout ? "Engine did not exit in time and was terminated" :
+        exit.forced == TransportFailure ? "Engine was terminated after its connection failed" :
+        exit.forced == Teardown ? "Engine was terminated" :
+        !exit.waitError.empty() ? "Engine exit status is unavailable" :
+        exit.requested ? "Engine exited" :
+        exit.termSignal ? "Engine crashed or was killed" : "Engine exited unexpectedly";
+    if (exit.exitCode) text += " (exit code " + std::to_string(*exit.exitCode) + ")";
+    if (exit.termSignal) text += " (signal " + std::to_string(*exit.termSignal) + ")";
+    if (!exit.waitError.empty()) text += ": " + exit.waitError;
+    if (!exit.ioError.empty()) text += ": " + exit.ioError;
+    return text;
+}
 
 EngineProcess::EngineProcess() = default;
 
@@ -94,7 +120,7 @@ struct EngineProcess::Pipes : std::enable_shared_from_this<Pipes> {
     std::deque<std::string> queue;
     size_t bytes = 0;
     bool draining = false; // END is on its way: read output only to discard it
-    std::function<void(const std::shared_ptr<Pipes> &, const std::string &)> failed;
+    std::function<void(const std::string &)> failed;
 
     struct Write {
         std::shared_ptr<Pipes> owner;
@@ -122,7 +148,9 @@ struct EngineProcess::Pipes : std::enable_shared_from_this<Pipes> {
         auto &self = *write->owner;
         GError *error = nullptr;
         if (!g_task_propagate_boolean(task, &error)) {
-            self.failed(write->owner, error->message);
+            // Cancelling is our own doing and says nothing about the child.
+            if (!g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
+                self.failed(error->message);
             g_error_free(error);
             return;
         }
@@ -162,11 +190,40 @@ struct EngineProcess::Pipes : std::enable_shared_from_this<Pipes> {
     }
 };
 
+// Everything that belongs to one spawned process. Pending callbacks share it,
+// so it outlives its retirement and, if need be, the EngineProcess.
+struct EngineProcess::Child {
+    Glib::RefPtr<Gio::Subprocess> proc;
+    std::shared_ptr<Pipes> pipes = std::make_shared<Pipes>();
+    Glib::RefPtr<Gio::Cancellable> waitCancel = Gio::Cancellable::create(); // tests only
+    sigc::connection timer; // exit grace before the wait completes, drain bound after
+    EngineExitInfo info;
+    std::vector<std::function<void()>> completions;
+    bool closed = false;   // no more input
+    bool waited = false;   // the OS wait is over
+    bool finished = false; // reported
+    bool drainExpired = false;
+    bool eof[2] = {};
+};
+
+bool EngineProcess::accepting() const { return child_ && !child_->closed; }
+
+std::string EngineProcess::pid() const
+{
+    return child_ ? std::string(child_->proc->get_identifier()) : std::string();
+}
+
+void EngineProcess::cancelWait()
+{
+    if (const auto &child = child_ ? child_ : stopping_) child->waitCancel->cancel();
+}
+
 bool EngineProcess::start(const std::string &enginePath,
                           const std::vector<std::string> &arguments,
                           const std::string &workingDirectory)
 {
     stop();
+    lastExit_.reset();
     try {
         auto launcher = Gio::SubprocessLauncher::create(
             Gio::Subprocess::Flags::STDIN_PIPE | Gio::Subprocess::Flags::STDOUT_PIPE |
@@ -178,21 +235,24 @@ bool EngineProcess::start(const std::string &enginePath,
 #endif
         std::vector<std::string> argv{enginePath};
         argv.insert(argv.end(), arguments.begin(), arguments.end());
-        process_ = launcher->spawn(argv);
+        auto child = std::make_shared<Child>();
+        child->proc = launcher->spawn(argv);
 #ifdef _WIN32
-        assignToEngineJob(process_);
+        assignToEngineJob(child->proc);
 #endif
-        pipes_ = std::make_shared<Pipes>();
-        pipes_->input = process_->get_stdin_pipe();
-        pipes_->output = process_->get_stdout_pipe();
-        pipes_->diagnostic = process_->get_stderr_pipe();
+        child_ = child;
+        auto &pipes = *child->pipes;
+        pipes.input = child->proc->get_stdin_pipe();
+        pipes.output = child->proc->get_stdout_pipe();
+        pipes.diagnostic = child->proc->get_stderr_pipe();
         std::weak_ptr<void> guard = selfGuard_;
-        pipes_->failed = [this, guard](const auto &pipes, const auto &error) {
-            if (!guard.expired()) fail(pipes, error);
+        pipes.failed = [this, guard, weak = std::weak_ptr(child)](const auto &error) {
+            const auto child = weak.lock();
+            if (child && !guard.expired()) fail(child, error);
         };
-        running_ = true;
-        read(pipes_, false);
-        read(pipes_, true);
+        wait(child);
+        read(child, false);
+        read(child, true);
         return true;
     } catch (const Glib::Error &e) {
         stop();
@@ -201,64 +261,138 @@ bool EngineProcess::start(const std::string &enginePath,
     }
 }
 
+void EngineProcess::force(Child &child, EngineExitInfo::Forced reason)
+{
+    if (child.waited) return; // it ended on its own
+    if (child.info.forced == EngineExitInfo::Forced::None) child.info.forced = reason;
+    child.pipes->writeCancel->cancel();
+    child.proc->force_exit(); // safe if the child has just exited
+}
+
 void EngineProcess::stop()
 {
-    running_ = false;
-    for (auto *pipes : {&pipes_, &stoppingPipes_}) {
-        if (!*pipes) continue;
-        (*pipes)->readCancel->cancel();
-        (*pipes)->writeCancel->cancel();
-        pipes->reset();
+    for (auto *slot : {&child_, &stopping_}) {
+        const auto child = std::exchange(*slot, nullptr);
+        if (!child) continue;
+        child->closed = true;
+        child->info.requested = true;
+        child->pipes->draining = true;
+        child->pipes->readCancel->cancel();
+        child->pipes->writeCancel->cancel();
+        // The pending wait, or the drain bound after it, still reports this
+        // child and runs any completions.
+        if (!child->waited) {
+            child->timer.disconnect();
+            force(*child, EngineExitInfo::Forced::Teardown);
+        }
     }
-    // get_if_exited() requires a successful wait. force_exit() itself is
-    // safe if the child exited in the meantime. GSubprocess reaps it.
-    if (process_) process_->force_exit();
-    if (stopping_) stopping_->force_exit();
-    process_.reset();
-    stopping_.reset();
 }
 
 void EngineProcess::stopAsync(std::function<void()> onComplete)
 {
-    running_ = false;
-    if (!process_) {
+    const auto child = child_ ? child_ : stopping_;
+    if (!child) {
         if (onComplete) onComplete();
         return;
     }
-    auto pipes = stoppingPipes_ = std::move(pipes_);
+    if (onComplete) child->completions.push_back(std::move(onComplete));
+    if (child != child_) return; // join the stop already under way
+
+    stopping_ = std::exchange(child_, nullptr);
+    child->closed = true;
+    child->info.requested = true;
     // END may still be queued. Keep the writer alive through orderly exit, and
     // the readers too: the reads already pending carry on as a drain.
-    pipes->draining = true;
-    auto proc = stopping_ = std::move(process_);
-    auto timeout = Glib::signal_timeout().connect(
-        [proc, pipes] {
-            pipes->writeCancel->cancel();
-            proc->force_exit();
+    child->pipes->draining = true;
+    if (child->waited) return; // the drain bound finishes it
+    child->timer.disconnect();
+    child->timer = Glib::signal_timeout().connect(
+        [child] {
+            force(*child, EngineExitInfo::Forced::StopTimeout);
             return false;
-        }, 2000);
+        }, kExitGraceMs);
+}
+
+// Registered at spawn and never repeated: this is the only proof of an exit.
+void EngineProcess::wait(const std::shared_ptr<Child> &child)
+{
     std::weak_ptr<void> guard = selfGuard_;
-    proc->wait_async([this, proc, pipes, guard, timeout, onComplete = std::move(onComplete)]
-                     (const Glib::RefPtr<Gio::AsyncResult> &result) mutable {
-        try {
-            proc->wait_finish(result);
-        } catch (const Glib::Error &) {
-            proc->force_exit();
-        }
-        timeout.disconnect();
-        // A descendant can still hold an output handle, so do not wait for EOF.
-        pipes->readCancel->cancel();
-        pipes->writeCancel->cancel();
-        if (guard.expired() || proc != stopping_) return;
-        stopping_.reset();
-        stoppingPipes_.reset();
-        if (onComplete) onComplete();
-    });
+    child->proc->wait_async(
+        [this, child, guard](const Glib::RefPtr<Gio::AsyncResult> &result) {
+            auto &info = child->info;
+            try {
+                child->proc->wait_finish(result);
+                if (child->proc->get_if_exited()) info.exitCode = child->proc->get_exit_status();
+                else if (child->proc->get_if_signaled()) info.termSignal = child->proc->get_term_sig();
+            } catch (const Glib::Error &e) {
+                info.waitError = e.what();
+                child->proc->force_exit();
+            }
+#ifndef _WIN32
+            // A forced child cannot report an exit code, so it left first.
+            // Windows reports termination as an exit code and cannot tell.
+            if (info.exitCode) info.forced = EngineExitInfo::Forced::None;
+#endif
+            child->waited = child->closed = true;
+            child->timer.disconnect();
+            child->pipes->writeCancel->cancel();
+            if (guard.expired()) return;
+            if (!child->pipes->draining && !(child->eof[0] && child->eof[1])) {
+                child->timer = Glib::signal_timeout().connect(
+                    [this, child, guard] {
+                        child->drainExpired = true;
+                        if (!guard.expired()) finishIfDone(child);
+                        return false;
+                    }, kDrainMs);
+            }
+            finishIfDone(child);
+        }, child->waitCancel);
+}
+
+void EngineProcess::finishIfDone(const std::shared_ptr<Child> &child)
+{
+    if (child->finished || !child->waited) return;
+    if (!child->pipes->draining && !(child->eof[0] && child->eof[1]) && !child->drainExpired)
+        return;
+    child->finished = true;
+    child->timer.disconnect();
+    std::weak_ptr<void> guard = selfGuard_;
+
+    // The drain bound can cut a stream off before its last newline arrived.
+    for (bool diagnostic : {false, true}) {
+        auto line = std::exchange(child->pipes->partial[diagnostic], {});
+        if (line.ends_with('\r')) line.pop_back();
+        if (child->pipes->draining || line.empty()) continue;
+        if (diagnostic) signal_error_received.emit(line);
+        else signal_line_received.emit(line);
+        if (guard.expired()) return;
+    }
+    // Before retiring: an observer of this line may stop or reload, which has
+    // to find this child so that no death signal follows for it.
+    if (!child->pipes->draining && !child->info.ioError.empty()) {
+        signal_error_received.emit(child->info.ioError);
+        if (guard.expired()) return;
+    }
+    // A descendant can still hold an output handle, so do not wait for EOF.
+    child->pipes->readCancel->cancel();
+
+    // Retire before any callback that might start the next child.
+    if (child_ == child) child_.reset();
+    if (stopping_ == child) stopping_.reset();
+    const auto completions = std::move(child->completions);
+    lastExit_ = child->info;
+
+    if (!child->info.requested) signal_process_died.emit();
+    for (const auto &completion : completions) {
+        if (guard.expired()) return;
+        completion();
+    }
 }
 
 bool EngineProcess::writeLines(std::span<const std::string_view> lines)
 {
-    if (!running_ || !pipes_) return false;
-    auto pipes = pipes_;
+    if (!accepting()) return false;
+    auto pipes = child_->pipes;
     std::string block;
     for (auto line : lines) {
         if (line.find_first_of("\n\r\0", 0, 3) != std::string_view::npos ||
@@ -274,32 +408,31 @@ bool EngineProcess::writeLines(std::span<const std::string_view> lines)
     return true;
 }
 
-void EngineProcess::fail(const std::shared_ptr<Pipes> &pipes, const std::string &message)
+// The pipes can no longer be relied on. The child may still be cleaning up, so
+// it gets the same grace as after END before the GUI terminates it.
+void EngineProcess::fail(const std::shared_ptr<Child> &child, const std::string &message)
 {
-    if (pipes != pipes_) return; // completion from a retired child
-    stop();
-    if (!message.empty()) signal_error_received.emit(message);
-    signal_process_died.emit();
+    auto &info = child->info;
+    if (child->finished || info.requested || info.forced != EngineExitInfo::Forced::None) return;
+    if (info.ioError.empty()) info.ioError = message;
+    if (child->closed) return; // already leaving
+    child->closed = true;
+    child->timer = Glib::signal_timeout().connect(
+        [child] {
+            force(*child, EngineExitInfo::Forced::TransportFailure);
+            return false;
+        }, kExitGraceMs);
 }
 
-void EngineProcess::read(const std::shared_ptr<Pipes> &pipes, bool diagnostic)
+void EngineProcess::read(const std::shared_ptr<Child> &child, bool diagnostic)
 {
+    const auto pipes = child->pipes;
     const auto stream = diagnostic ? pipes->diagnostic : pipes->output;
     std::weak_ptr<void> guard = selfGuard_;
     stream->read_bytes_async(8192,
-        [this, pipes, stream, diagnostic, guard](const Glib::RefPtr<Gio::AsyncResult> &result) {
+        [this, child, pipes, stream, diagnostic, guard](const Glib::RefPtr<Gio::AsyncResult> &result) {
             if (pipes->draining) return Pipes::discard(pipes, stream, result);
-            if (guard.expired() || pipes != pipes_) return;
-            Glib::RefPtr<Glib::Bytes> bytes;
-            try {
-                bytes = stream->read_bytes_finish(result);
-            } catch (const Glib::Error &e) {
-                if (!diagnostic) fail(pipes, e.what());
-                else signal_error_received.emit(e.what());
-                return;
-            }
-            gsize count = 0;
-            auto data = static_cast<const char *>(bytes->get_data(count));
+            if (guard.expired() || child->finished) return;
             auto &line = pipes->partial[diagnostic];
             auto emit = [&] {
                 if (line.ends_with('\r')) line.pop_back();
@@ -312,25 +445,44 @@ void EngineProcess::read(const std::shared_ptr<Pipes> &pipes, bool diagnostic)
                     Pipes::drain(pipes, stream);
                     return false;
                 }
-                return !guard.expired() && pipes == pipes_;
+                return !guard.expired();
             };
+            auto closed = [&] {
+                child->eof[diagnostic] = true;
+                finishIfDone(child);
+            };
+            Glib::RefPtr<Glib::Bytes> bytes;
+            try {
+                bytes = stream->read_bytes_finish(result);
+            } catch (const Glib::Error &e) {
+                if (!diagnostic) fail(child, e.what());
+                else signal_error_received.emit(e.what());
+                if (!guard.expired()) closed();
+                return;
+            }
+            gsize count = 0;
+            auto data = static_cast<const char *>(bytes->get_data(count));
             if (!count) {
                 if (!line.empty() && !emit()) return;
                 // A child is allowed to close stderr and keep answering.
-                if (!diagnostic) fail(pipes, {});
-                return;
+                if (!diagnostic) fail(child, {});
+                return closed();
             }
             for (std::string_view chunk(data, count); !chunk.empty();) {
                 const auto newline = chunk.find('\n');
                 line.append(chunk.substr(0, newline));
                 if (line.size() > Pipes::maxQueued) {
-                    fail(pipes, "Engine output line exceeds 1 MiB");
-                    return;
+                    // Not a child to wait for. Discard the rest of this stream.
+                    line.clear();
+                    fail(child, "Engine output line exceeds 1 MiB");
+                    force(*child, EngineExitInfo::Forced::TransportFailure);
+                    Pipes::drain(pipes, stream);
+                    return closed();
                 }
                 if (newline == std::string_view::npos) break;
                 if (!emit()) return;
                 chunk.remove_prefix(newline + 1);
             }
-            read(pipes, diagnostic);
+            read(child, diagnostic);
         }, pipes->readCancel);
 }

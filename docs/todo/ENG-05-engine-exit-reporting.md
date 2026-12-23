@@ -1,6 +1,6 @@
 # ENG-05 — Report each engine exit once with its cause
 
-**Status:** 🔲 OPEN (Backlog)
+**Status:** ✅ FIXED. Each child is waited for from spawn and reported once with its cause. See the [fix-log](../fix-log/2026-12-23-eng05-engine-exit-reporting.md) for tests and what is unverified.
 **Area:** `src/engine/engine_process.*`, `engine_session.*`, `engine_controller.*`, engine lifecycle tests
 **Priority:** P1
 **Source:** PROTO-11 exit review, 2026-12-23 (ENG-B)

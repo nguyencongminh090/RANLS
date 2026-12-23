@@ -5,10 +5,31 @@
 #include <sigc++/sigc++.h>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
 #include <vector>
+
+/// How one child ended: what the OS reported, and what the GUI had done to it.
+struct EngineExitInfo {
+    /// Why the GUI asked the OS to terminate the child. A request alone does
+    /// not show that it is what ended the child; see the status below.
+    enum class Forced { None, Teardown, StopTimeout, TransportFailure };
+
+    bool requested = false;      ///< The GUI was shutting the child down.
+    Forced forced = Forced::None;
+    std::string ioError;         ///< First I/O error. A plain EOF is not one.
+    std::optional<int> exitCode; ///< Set if the child exited by itself.
+    std::optional<int> termSignal; ///< Set if a signal ended it (POSIX only).
+    std::string waitError;       ///< Set instead of a status if the wait failed.
+
+    /// Exited with code 0 without the GUI having to force it.
+    bool clean() const { return forced == Forced::None && exitCode == 0; }
+};
+
+/// One log line saying how the child ended.
+std::string describe(const EngineExitInfo &exit);
 
 /// Manages the engine subprocess and I/O.
 /// Uses asynchronous I/O to avoid blocking the GTK main loop.
@@ -30,8 +51,8 @@ public:
 
     /// Ask the process to exit and complete asynchronously: stops delivering
     /// its output but keeps reading and discarding it, then waits for the
-    /// process to exit naturally (via Gio::Subprocess::wait_async) up to a
-    /// grace period, force-killing it if the grace period elapses first.
+    /// process to exit naturally up to a grace period, force-killing it if the
+    /// grace period elapses first. A repeated call joins the same wait.
     /// `onComplete` runs once, exactly when teardown has actually finished
     /// (never blocks the caller). Requires a running GLib main loop to be
     /// pumped for `onComplete` to ever fire — do not use this from a
@@ -39,17 +60,28 @@ public:
     void stopAsync(std::function<void()> onComplete);
 
     /// Accept an entire unit on the owning GLib context. A false return
-    /// means nothing was queued. An asynchronous failure retires the child.
+    /// means nothing was queued. An asynchronous failure closes admission and
+    /// gives the child a bounded time to exit.
     bool writeLines(std::span<const std::string_view> lines);
 
-    /// Is the engine running?
-    bool isRunning() const { return running_; }
+    /// Is there a child whose exit has not been reported yet?
+    bool isRunning() const { return child_ != nullptr; }
+
+    /// Can that child still take input? False from the first sign that it is
+    /// leaving, which may be a while before its exit is reported.
+    bool accepting() const;
+
+    /// The most recently reported exit since the last start().
+    const std::optional<EngineExitInfo> &lastExit() const { return lastExit_; }
+
+    /// Test seam: makes the pending OS wait fail.
+    void cancelWait();
 
     /// The OS process ID of the spawned engine, or empty if not running.
     /// ENG-03: exposed for the PDEATHSIG regression test (confirming the
     /// real child PID is gone after the parent is killed) — not used by
     /// any production code path.
-    std::string pid() const { return process_ ? std::string(process_->get_identifier()) : std::string(); }
+    std::string pid() const;
 
     /// Signal emitted when a line is received from the engine's stdout.
     sigc::signal<void(const std::string&)> signal_line_received;
@@ -60,17 +92,21 @@ public:
     /// Synchronous outbound log. Acceptance by the writer is not an ACK.
     sigc::signal<void(const std::string&)> signal_line_sent;
 
-    /// Signal emitted when the process has died.
+    /// Emitted once when a child is gone without the GUI having asked for it,
+    /// after its remaining output. lastExit() says how it ended.
     sigc::signal<void()> signal_process_died;
 
 private:
     struct Pipes;
-    void read(const std::shared_ptr<Pipes> &pipes, bool diagnostic);
-    void fail(const std::shared_ptr<Pipes> &pipes, const std::string &message);
+    struct Child;
+    static void force(Child &child, EngineExitInfo::Forced reason);
+    void wait(const std::shared_ptr<Child> &child);
+    void read(const std::shared_ptr<Child> &child, bool diagnostic);
+    void fail(const std::shared_ptr<Child> &child, const std::string &message);
+    void finishIfDone(const std::shared_ptr<Child> &child);
 
-    bool running_ = false;
-    Glib::RefPtr<Gio::Subprocess> process_, stopping_;
-    std::shared_ptr<Pipes> pipes_, stoppingPipes_;
+    std::shared_ptr<Child> child_, stopping_;
+    std::optional<EngineExitInfo> lastExit_;
     // GIO callbacks can outlive the child and its owning controller.
     std::shared_ptr<void> selfGuard_ = std::make_shared<int>(0);
 };
