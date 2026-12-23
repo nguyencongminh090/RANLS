@@ -12,6 +12,7 @@
 
 | CODE | Summary | Depends on | Points | Status |
 |---|---|---|---|---|
+| ENG-04 | Drain both engine output pipes during shutdown | PROTO-11 | — | ✅ Done ([PR #98](https://github.com/nguyencongminh090/RANLS/pull/98), `291a2c1`). Added mid-sprint on user request. |
 | PROTO-11 | Integrate libgomo across the Gomocup engine session | PROTO-10 | — | ✅ Done ([PR #97](https://github.com/nguyencongminh090/RANLS/pull/97), `32e5b31`) |
 | PROTO-10 | Use PyGomo's libgomo parser for engine output | PROTO-09 | — | ✅ Done ([PR #96](https://github.com/nguyencongminh090/RANLS/pull/96), `4730d18`) |
 | UX-10 | Design the analysis workspace for a new game and live analysis | UI-08, UI-23, PR #66 (shipped baseline) | — | ✅ Done ([PR #72](https://github.com/nguyencongminh090/RANLS/pull/72), `349f2ea`) |

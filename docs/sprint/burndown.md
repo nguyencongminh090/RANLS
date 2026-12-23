@@ -198,6 +198,7 @@ points at sprint start to 0 at the end date.
 | 2026-12-22 | 0 / 19 items | — | RT-05 merged into main (PR #95, `d2c51a8`). Wayland verified sustained 60 FPS at 4 and 20 lines. The live pacing release gate is cleared. |
 | 2026-12-23 | 0 / 20 items | — | PROTO-10 merged into main (PR #96, `4730d18`). |
 | 2026-12-23 | 0 / 21 items | — | PROTO-11 merged into main (PR #97, `32e5b31`). PROTO-12 and PROTO-13 are in the Backlog. |
+| 2026-12-23 | 0 / 22 items | — | ENG-04 added on user request and merged into main (PR #98, `291a2c1`). ENG-05 to ENG-08 are in the Backlog. |
 
 To render this as a chart, ask for it explicitly (Artifact, on request — see `/CLAUDE.md` "Sprint
 cadence": don't auto-render on every update).
