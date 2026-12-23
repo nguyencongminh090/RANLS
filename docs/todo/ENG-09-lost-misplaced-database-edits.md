@@ -1,6 +1,6 @@
 # ENG-09 — Fix lost and misplaced database edits on stop
 
-**Status:** 🔲 OPEN (Backlog)
+**Status:** ✅ FIXED. All three cases send each edit to the right database or report it. See the [fix-log](../fix-log/2026-12-23-eng09-lost-misplaced-database-edits.md) for results on both Rapfi versions and the gaps that remain.
 **Area:** `src/engine/engine_session.cpp`, `tests/test_eng06_shutdown.cpp`, `tests/mock_engine/session_peer.cpp`
 **Priority:** P1
 **Source:** ENG-06 review after PR #100, 2026-12-23

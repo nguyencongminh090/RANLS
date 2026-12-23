@@ -127,6 +127,15 @@ versions and profiles only a move shows that the search is over. If the
 engine rejected the search and never moves, RANLS gives up after ten seconds
 and reports the changes as not sent.
 
+Another engine cannot show that a database opened. It gets the waiting changes
+up to the next database switch and a command to save them. RANLS reports the
+rest as not sent and the save as not confirmed.
+
+Custom commands follow the same rules if they open, edit or save a database.
+One that opens a database and edits it at once is reported as not sent, so
+define two commands. A stop sends a custom setting only if a later change needs
+it. The log names every custom command that was left out.
+
 Automatic replacement is reserved for explicitly recognized disposable
 peers. Only the test fixture currently qualifies. It must have acknowledged
 startup with `OK`, stalled after a stop request and shown no sign of a
