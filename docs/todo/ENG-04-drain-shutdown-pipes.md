@@ -1,6 +1,6 @@
 # ENG-04 — Drain both engine output pipes during shutdown
 
-**Status:** 🔲 OPEN (Backlog)
+**Status:** ✅ FIXED. Both pipes are read until the child exits. See the [fix-log](../fix-log/2026-12-23-eng04-drain-shutdown-pipes.md) for tests and what is unverified.
 **Area:** `src/engine/engine_process.*`, `tests/mock_engine/session_peer.cpp`, `tests/test_proto11_session.cpp`
 **Priority:** P1
 **Source:** PROTO-11 exit review, 2026-12-23 (ENG-A)

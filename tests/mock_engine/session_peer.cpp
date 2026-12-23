@@ -2,15 +2,52 @@
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <thread>
 #include <string>
+
+namespace {
+bool put(std::FILE *stream, const std::string &data)
+{
+    return std::fwrite(data.data(), 1, data.size(), stream) == data.size()
+        && std::fflush(stream) == 0;
+}
+
+// ENG-04: two lines in one write, then END, then output nobody asked for.
+// "drain" leaves a marker only if every byte was accepted. "forever" ignores
+// END and writes until it is killed or the pipe breaks.
+int afterEnd(const std::string &mode, const std::string &streams, const char *marker)
+{
+    const bool out = streams != "err", err = streams != "out";
+    if (out) put(stdout, "ready\nsecond\n");
+    if (err) put(stderr, "ready\nsecond\n");
+    for (std::string line; std::getline(std::cin, line) && line != "END";) {}
+    // Over the reader's 1 MiB line limit, with no terminator.
+    const std::string burst = "5,2\nINFO PV DONE\n" + std::string(2 * 1024 * 1024, 'x');
+    if (mode == "forever") {
+        std::thread other([&] { while (put(stderr, burst)) {} });
+        while (put(stdout, burst)) {}
+        other.join();
+        return 1;
+    }
+    bool errorsSent = true;
+    std::thread other([&] { if (err) errorsSent = put(stderr, burst); });
+    const bool linesSent = !out || put(stdout, burst);
+    other.join();
+    if (!linesSent || !errorsSent) return 1;
+    std::ofstream(marker) << "done";
+    return 0;
+}
+} // namespace
 
 int main(int argc, char **argv)
 {
     using namespace std::chrono_literals;
     const std::string mode = argc > 1 ? argv[1] : "";
     if (argc > 1) {
+        if (mode == "drain" && argc == 4) return afterEnd(mode, argv[2], argv[3]);
+        if (mode == "forever") return afterEnd(mode, "both", nullptr);
         if (mode == "pipes" && argc == 3) {
             const auto cwd = std::filesystem::current_path().filename().u8string();
             std::cout << argv[2] << " in " << std::string(cwd.begin(), cwd.end());

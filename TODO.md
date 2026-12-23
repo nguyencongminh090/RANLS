@@ -23,6 +23,7 @@ Prefix legend: `UIR` analysis workspace redesign · `RT` realtime pipeline · `S
 
 ## Active
 
+- ✅ **ENG-04.** Drain both engine output pipes during shutdown. [Model: Sonnet 5] — [detail](docs/todo/ENG-04-drain-shutdown-pipes.md) · [instruction](docs/instruction/ENG-04-drain-shutdown-pipes.md)
 - ✅ **UIR-01.** Unify GTK and Cairo theme roles. [Model: Sonnet 5] [Owner: Codex] — [detail](docs/todo/UIR-01-theme.md) · [instruction](docs/instruction/UIR-01-theme.md)
 - ✅ **UI-29.** Remove fade-in/fade-out of the analysis marks on the board. [Model: Sonnet 5.5] — [detail](docs/todo/UI-29-remove-board-fade.md)
 - ✅ **NAME-03.** Use the ranls-minimal logo as the application icon — [detail](docs/todo/NAME-03-app-icon.md)
@@ -31,8 +32,6 @@ Prefix legend: `UIR` analysis workspace redesign · `RT` realtime pipeline · `S
 - ✅ **UI-32.** Modern current-line move table. [Model: Sonnet 5.6] — [detail](docs/todo/UI-32-move-table.md)
 
 ## Backlog
-
-- 🔲 **ENG-04.** Drain both engine output pipes during shutdown. [Model: Sonnet 5] — [detail](docs/todo/ENG-04-drain-shutdown-pipes.md) · [instruction](docs/instruction/ENG-04-drain-shutdown-pipes.md)
 
 - 🔲 **ENG-05.** Report each engine exit once with its cause. [Model: Opus 5] — [detail](docs/todo/ENG-05-engine-exit-reporting.md) · [instruction](docs/instruction/ENG-05-engine-exit-reporting.md)
 
