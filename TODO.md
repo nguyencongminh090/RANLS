@@ -32,7 +32,13 @@ Prefix legend: `UIR` analysis workspace redesign · `RT` realtime pipeline · `S
 
 ## Backlog
 
+- 🔲 **ENG-09.** Fix lost and misplaced database edits on stop. Do this before the next release. [Model: Opus 5] — [detail](docs/todo/ENG-09-lost-misplaced-database-edits.md) · [instruction](docs/instruction/ENG-09-lost-misplaced-database-edits.md)
+
 - 🔲 **ENG-08.** Show delayed engine replies and offer recovery actions. [Model: Opus 5] — [detail](docs/todo/ENG-08-engine-health.md) · [instruction](docs/instruction/ENG-08-engine-health.md)
+
+- 🔲 **ENG-10.** Close the window on the first try without an engine. [Model: Sonnet 5] — [detail](docs/todo/ENG-10-first-window-close-ignored.md)
+
+- 🔲 **PROTO-14.** Clear the engine's board before its first move. Affects the `gomocup` profile and `!db off`. [Model: Sonnet 5] — [detail](docs/todo/PROTO-14-clear-board-before-first-move.md)
 
 - 🔲 **PROTO-12.** Track searches started by raw commands. [Model: Opus] — [detail](docs/todo/PROTO-12-raw-search-commands.md)
 
@@ -46,6 +52,8 @@ Prefix legend: `UIR` analysis workspace redesign · `RT` realtime pipeline · `S
 
 
 - 🔲 **PROTO-08.** `.ptc` v2: basic functions for extension authors (pure functions, narrow arithmetic, board sinks; design gate — `features/protocol-extension-v2/` Q10–Q18 OPEN). [Model: Opus] — [detail](docs/todo/PROTO-08-ptc-v2-basic-functions.md)
+
+Filed 2026-12-23 from the ENG-06 and ENG-07 reviews: ENG-09, ENG-10, PROTO-14.
 
 Filed 2026-11-04 from the PROTO-03 review (user question) — design not yet resolved; not pulled into a sprint.
 

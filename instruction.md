@@ -33,6 +33,10 @@ Restrict ABOUT as evidence of completion to peers with verified reply ordering.
 Expose reply health separately from lifecycle and offer safe recovery from a stalled request.
 [detail](docs/instruction/ENG-08-engine-health.md)
 
+## ENG-09 — lost-misplaced-database-edits
+
+Fix lost and misplaced database edits on stop. [detail](docs/instruction/ENG-09-lost-misplaced-database-edits.md)
+
 ## PROTO-11 — libgomo-integration
 
 Migrate transport, command scheduling and Yixin profiles with replay and live parity checks.
