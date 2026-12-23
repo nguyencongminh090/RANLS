@@ -29,8 +29,13 @@ Prefix legend: `UIR` analysis workspace redesign · `RT` realtime pipeline · `S
 - ✅ **NAME-02.** README title and RANLS logo files — [detail](docs/todo/NAME-02-readme-branding.md)
 - ✅ **UI-30.** Visual tree without move text, with curved edges. [Model: Sonnet 5.6] — [detail](docs/todo/UI-30-tree-nodes.md)
 - ✅ **UI-32.** Modern current-line move table. [Model: Sonnet 5.6] — [detail](docs/todo/UI-32-move-table.md)
+- ✅ **PROTO-11.** Integrate libgomo across the Gomocup engine session. [Model: Opus 5] [Owner: Codex] — [detail](docs/todo/PROTO-11-libgomo-integration.md) · [instruction](docs/instruction/PROTO-11-libgomo-integration.md)
 
 ## Backlog
+
+- 🔲 **PROTO-12.** Track searches started by raw commands. [Model: Opus] — [detail](docs/todo/PROTO-12-raw-search-commands.md)
+
+- 🔲 **PROTO-13.** Remove the legacy engine backend after native Windows and macOS checks. [Model: Sonnet 5] — [detail](docs/todo/PROTO-13-retire-legacy-backend.md)
 
 - **UX-11.** Check stale board tooltips during live search. [Model: Sonnet 5] — [detail](docs/todo/UX-11-live-board-tooltip.md)
 

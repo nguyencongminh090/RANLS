@@ -16,13 +16,10 @@
 // wire. Depending on scheduling, that either lands cleanly or corrupts the
 // engine's read position, matching the log's intermittent errors.
 //
-// Fix: EngineController::sendOrDefer() gates every outbound command batch
-// (queryDatabase(), analyze(), requestEngineMove(), sendConfig()) behind a
-// pendingStopFlush_ flag that stopAnalysis() arms only when it is actually
-// interrupting a live Analysis-intent (YXNBEST) search — the one case
-// documented (ANLZ-06) to still emit a trailing coordinate line despite
-// STOP. Deferred commands flush, in order, only once that coordinate line
-// confirms the wire is idle.
+// PROTO-11: both supported Rapfi versions also emit a trailing coordinate
+// after BOARD. The session now holds commands after every stopped search. It
+// asks a silent peer for its state and replaces it only if it is not Rapfi.
+// See the integration report for live evidence.
 //
 // See docs/fix-log/2026-09-05-proto-04-stop-flush-race.md.
 
@@ -135,23 +132,26 @@ TEST_CASE("PROTO-04: queryDatabase() sends immediately when there was no live se
     CHECK(f.sent[1] == "yxquerydatabaseallt");
 }
 
-TEST_CASE("PROTO-04: a Move-intent (requestEngineMove) stop does not wait for a "
-          "coordinate that STOP genuinely suppresses")
+TEST_CASE("PROTO-04: a silent Move-intent stop cannot hold a query indefinitely")
 {
     Fixture f;
 
-    f.ctrl.requestEngineMove(); // Move-intent search — STOP suppresses its reply
+    const auto before = f.proc.pid();
+    f.ctrl.requestEngineMove();
     REQUIRE(f.ctrl.engineState() == EngineController::EngineState::Analyzing);
     f.sent.clear();
 
     f.ctrl.stopAnalysis();
     CHECK(f.sent == std::vector<std::string>{"STOP"});
 
-    // No coordinate is coming for a stopped Move-intent search — the next
-    // command must not be held hostage waiting for one.
+    // The echo peer never finishes and never says that it is Rapfi. Sending
+    // immediately risks pairing a real Rapfi BOARD reply with a future
+    // search. Ask once, then resume on a fresh child.
     f.ctrl.queryDatabase();
-    REQUIRE(f.sent.size() > 1);
-    CHECK(f.sent[1] == "yxquerydatabaseallt");
+    CHECK(f.sent.size() == 1);
+    REQUIRE(pumpUntil([&]{ return f.sent.size() > 2; }));
+    CHECK(f.proc.pid() != before);
+    CHECK(f.sent == std::vector<std::string>{"STOP", "ABOUT", "yxquerydatabaseallt", "DONE"});
 }
 
 TEST_CASE("PROTO-04: multiple deferred commands flush in order")

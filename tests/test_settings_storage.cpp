@@ -278,3 +278,21 @@ TEST_CASE("SettingsStorage: saving GameSetupConfig does not corrupt the other bl
 
     std::remove(SettingsStorage::settingsFilePath().string().c_str());
 }
+
+TEST_CASE("PROTO-11: session settings round-trip without becoming INFO parameters") {
+    EngineConfig engine;
+    engine.engineArguments = "--mode \"two words\"";
+    engine.engineWorkingDirectory = "sample engine";
+    engine.protocolProfilePath = "custom profiles/example.ext";
+    engine.useYxStop = true;
+    engine.stopTimeoutMs = 845;
+    REQUIRE(SettingsStorage::save(engine, ViewConfig{}));
+    auto saved = SettingsStorage::load().engine;
+    CHECK(saved.engineArguments == engine.engineArguments);
+    CHECK(saved.engineWorkingDirectory == engine.engineWorkingDirectory);
+    CHECK(saved.protocolProfilePath == engine.protocolProfilePath);
+    CHECK(saved.useYxStop);
+    CHECK(saved.stopTimeoutMs == 845);
+    CHECK(saved.customParams.empty());
+    std::filesystem::remove(SettingsStorage::settingsFilePath());
+}

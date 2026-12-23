@@ -1,0 +1,121 @@
+# Engine sessions
+
+Existing Rapfi settings and `.ptc` version 1 extensions work with the default
+profile. The application uses a private [libgomo runtime](../third_party/libgomo/README.md)
+and starts the executable directly through GIO. The engine sees a single
+ordered stream of commands. Its stderr appears separately in the debug log.
+
+## Choose an engine
+
+Use Settings to select the executable. The following keys are saved with the
+engine settings. Use `!info set <key> <value>` in the console, then
+`!engine reload` to apply startup changes.
+
+| Key | Meaning |
+| --- | --- |
+| `protocol_profile_path` | Leave empty for Rapfi. Use `gomocup` for a basic peer or supply the absolute path to a trusted libgomo profile file. |
+| `engine_arguments` | Arguments with GLib shell-style quoting. The application launches the program directly without a shell. |
+| `engine_working_directory` | Directory in which the engine loads relative files. The default is the directory inherited from RANLS. |
+| `stop_verb` | `STOP` by default. Select `YXSTOP` for a peer that requires it. |
+| `stop_timeout_ms` | How long a stopped search may take to report its move before RANLS [checks on the engine](#slow-engines), 750 ms by default. The session clamps it to 50–30000 ms. |
+
+The built-in Rapfi profile keeps `YXSHOWINFO` before `START`, the existing
+time, node, thread and hash settings, and `SHOW_DETAIL 3` unless overridden.
+It allows 20 PVs on supporting engines. RANLS accepts at most 99 rows.
+Restricted analysis sends the requested root moves with `YXANALZ`. Rapfi
+0.44.01 accepted those moves in testing. RANLS reports an unsupported
+operation when it detects a 0.43.x banner. It never expands a restricted
+search to the entire board.
+
+For basic play with a standard peer, set a turn time in milliseconds.
+
+```text
+!info set protocol_profile_path gomocup
+!info set timeout_turn 300
+!engine reload
+```
+
+This mode uses `START`, `INFO timeout_turn`, `INFO timeout_match`,
+`INFO rule` and `BEGIN` or `BOARD`. A Rapfi depth setting cannot bound a
+standard peer. Analysis and Yixin database commands require a capable peer.
+A basic peer cannot be told to stop. RANLS waits `stop_timeout_ms` for the
+search to end, then starts a new engine process.
+
+## Add a command
+
+Save the following as `/path/to/engine.ext` and substitute the real path
+in the console. A profile with just these directives retains the Rapfi
+search and configuration defaults.
+
+```text
+command estimate name=EVALUATE args=int until=custom:value
+doc estimate Evaluate an integer
+parse value regex="^VALUE ([0-9]+)$" fields=result:int
+```
+
+```text
+!info set protocol_profile_path /path/to/engine.ext
+!engine reload
+!help
+!estimate 5
+```
+
+This sends `EVALUATE 5`. A peer returning `VALUE 5` completes the command
+and produces `value result=5` in the log. A non-integer argument fails
+before any write. An awaited extension fails as busy during a search.
+Add `force=yes` to the command definition to stop that search first.
+
+Use lowercase command names distinct from built-ins and loaded `.ptc`
+commands. The [library grammar](../third_party/libgomo/include/gomo/profile/loader.hpp)
+also supports capabilities, requests, frames and mapped fields. CLI-only
+directives and rules that capture terminal moves are rejected. An invalid
+file produces a diagnostic. The last valid profile for that executable
+stays active during a reload. With no previous profile, the session falls
+back to the built-in Rapfi settings. Fix the file and reload again.
+
+`cmake --install build --prefix <prefix>` installs the program in the prefix,
+the two editable examples under `share/ranls-gui/profiles/`, and the MIT
+license at `share/licenses/ranls-gui/libgomo-LICENSE`. Both defaults are
+embedded. To change one, copy its `.ext` file and select the copy explicitly.
+
+## Recover a session
+
+Use `!send` for single raw lines. Send complete board blocks through
+`DONE`. A raw `STOP` or `YXSTOP` cancels a partial block. The session
+discards any late move from a stopped search before starting the next
+one. RANLS never retries a move or mutation whose delivery is uncertain.
+Check the database before repeating an edit. Save important edits before
+changing engines.
+
+### Slow engines
+
+An engine can stay silent for many seconds while it loads a database or
+allocates its hash. RANLS keeps waiting and holds later commands in order.
+A database query is the exception. After three seconds RANLS sends the next
+command without waiting for the rows.
+
+While it waits for a move or a profile command, RANLS sends `ABOUT` to Rapfi
+at growing intervals. Rapfi ignores `ABOUT` during a search, so an answer
+shows that no move is on its way and the next command can go out. If the
+wait goes on, the log suggests `!engine reload`.
+
+RANLS starts a new engine process by itself only when a stopped search does
+not end, and only if all of these are true:
+
+- The engine is not Rapfi. An engine that can be stopped gets a second,
+  longer wait first.
+- The engine has replied to something, so it is not still starting.
+- No database has been opened.
+
+The new process gets the current settings. Commands that were already sent
+are not repeated.
+
+### Errors
+
+A fatal protocol error or pipe failure closes the session. Check the log and
+run `!engine reload`. To diagnose a platform regression, restart RANLS with
+`RANLS_ENGINE_BACKEND=legacy` in the environment. This uses the previous
+Rapfi request generators and parser with the bounded GIO transport. It
+disables libgomo profile files. Unset the variable to restore the managed
+session. The full pre-migration rollback revision is
+`ef258ebe9fd8ada0ed6e93037ee99fdf14dbd051`.

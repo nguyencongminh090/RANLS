@@ -8,6 +8,11 @@ every task needs one). If a fix deviates from what's written here, note why in t
 
 ---
 
+## PROTO-11 — libgomo-integration
+
+Migrate transport, command scheduling and Yixin profiles with replay and live parity checks.
+[detail](docs/instruction/PROTO-11-libgomo-integration.md)
+
 ## PROTO-10 — libgomo-parser
 
 Map libgomo events to the existing engine signals and keep Yixin support.

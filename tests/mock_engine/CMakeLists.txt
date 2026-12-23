@@ -14,3 +14,6 @@ target_compile_features(mock_engine PRIVATE cxx_std_20)
 add_executable(mock_engine_quit mock_engine.cpp)
 target_compile_features(mock_engine_quit PRIVATE cxx_std_20)
 target_compile_definitions(mock_engine_quit PRIVATE MOCK_ENGINE_QUIT)
+
+add_executable(session_peer session_peer.cpp)
+target_compile_features(session_peer PRIVATE cxx_std_20)

@@ -620,14 +620,14 @@ void CommandDispatcher::registerDatabaseCommands()
                 auto v = ctx_.gameState.viewConfig();
                 v.showDatabase = true;
                 ctx_.gameState.setViewConfig(v);
-                ctx_.controller.sendRawCommand("info usedatabase 1");
+                ctx_.controller.database(DatabaseOperation::Enable);
                 ctx_.controller.queryDatabase();
                 printInfo("Database markers enabled.");
             } else if (sub == "off") {
                 auto v = ctx_.gameState.viewConfig();
                 v.showDatabase = false;
                 ctx_.gameState.setViewConfig(v);
-                ctx_.controller.sendRawCommand("info usedatabase 0");
+                ctx_.controller.database(DatabaseOperation::Disable);
                 ctx_.gameState.clearDatabase();
                 ctx_.gameState.updateDatabase();
                 printInfo("Database markers disabled.");
@@ -637,10 +637,10 @@ void CommandDispatcher::registerDatabaseCommands()
                     return;
                 }
                 std::string path = joinArgs(c.args, 1);
-                ctx_.controller.sendRawCommand("YXSETDATABASE \"" + path + "\"");
+                ctx_.controller.database(DatabaseOperation::Select, {}, path);
                 printInfo("Database load command sent.");
             } else if (sub == "save") {
-                ctx_.controller.sendRawCommand("YXSAVEDATABASE");
+                ctx_.controller.database(DatabaseOperation::Save);
                 printInfo("Save command sent.");
             } else if (sub == "label") {
                 if (c.args.size() < 3) {
@@ -654,9 +654,7 @@ void CommandDispatcher::registerDatabaseCommands()
                 }
                 Coord pos = moves[0];
                 std::string label = c.args[2];
-                ctx_.controller.sendRawCommand("YXEDITLABELDATABASE");
-                ctx_.controller.sendRawCommand(std::to_string(pos.x) + "," + std::to_string(pos.y));
-                ctx_.controller.sendRawCommand(label);
+                ctx_.controller.database(DatabaseOperation::Label, pos, label);
                 ctx_.controller.queryDatabase();
             } else if (sub == "comment") {
                 if (c.args.size() < 3) {
@@ -670,9 +668,7 @@ void CommandDispatcher::registerDatabaseCommands()
                 }
                 Coord pos = moves[0];
                 std::string text = joinArgs(c.args, 2);
-                ctx_.controller.sendRawCommand("YXEDITTEXTDATABASE");
-                ctx_.controller.sendRawCommand(std::to_string(pos.x) + "," + std::to_string(pos.y));
-                ctx_.controller.sendRawCommand(text);
+                ctx_.controller.database(DatabaseOperation::Comment, pos, text);
                 ctx_.controller.queryDatabase();
             } else if (sub == "delete") {
                 if (c.args.size() < 2) {
@@ -685,9 +681,7 @@ void CommandDispatcher::registerDatabaseCommands()
                     return;
                 }
                 Coord pos = moves[0];
-                ctx_.controller.sendRawCommand("YXDELETEDATABASEONE");
-                ctx_.controller.sendRawCommand(std::to_string(pos.x) + "," + std::to_string(pos.y));
-                ctx_.controller.sendRawCommand("DONE");
+                ctx_.controller.database(DatabaseOperation::Delete, pos);
                 ctx_.controller.queryDatabase();
             } else {
                 printError("Unknown database subcommand: " + sub);
@@ -769,6 +763,14 @@ void CommandDispatcher::setEngineConfigKey(const std::string &key, const std::st
     else if (lowerKey == "multipv") ok = setInt(cfg.multiPV);
     else if (lowerKey == "show_detail") {
         cfg.customParams["SHOW_DETAIL"] = value;
+    }
+    else if (lowerKey == "protocol_profile_path") cfg.protocolProfilePath = value;
+    else if (lowerKey == "engine_arguments") cfg.engineArguments = value;
+    else if (lowerKey == "engine_working_directory") cfg.engineWorkingDirectory = value;
+    else if (lowerKey == "stop_timeout_ms") ok = setInt(cfg.stopTimeoutMs);
+    else if (lowerKey == "stop_verb") {
+        ok = value == "YXSTOP" || value == "STOP";
+        cfg.useYxStop = value == "YXSTOP";
     }
     else if (lowerKey == "engine_path" || lowerKey == "enginepath") cfg.enginePath = value;
     else {

@@ -14,7 +14,6 @@
 # construction.
 
 find_package(PkgConfig REQUIRED)
-pkg_check_modules(GIOMM REQUIRED IMPORTED_TARGET giomm-2.68)
 
 # PORT-03: portable stand-in engines (replace the /bin/cat + /bin/true
 # POSIX hardcodes). Paths handed to the test targets as compile defs below.
@@ -52,6 +51,7 @@ add_executable(ranls-gui-tests
     test_arch02_analysis_coordinator.cpp
     test_arch05_game_file_service.cpp
     test_proto04_stop_flush_race.cpp
+    test_proto11_session.cpp
     test_proto07_yxanalz.cpp
     test_ui02_tree_row_highlight.cpp
     test_ui03_renju_forbidden.cpp
@@ -109,9 +109,11 @@ target_link_libraries(ranls-gui-tests PRIVATE
 )
 
 target_compile_features(ranls-gui-tests PRIVATE cxx_std_20)
+add_dependencies(ranls-gui-tests session_peer mock_engine mock_engine_quit)
 
 # PORT-03: on-disk paths of the portable stand-in engines (see mock_engine/).
 target_compile_definitions(ranls-gui-tests PRIVATE
+    SESSION_PEER_PATH="$<TARGET_FILE:session_peer>"
     MOCK_ENGINE_PATH="$<TARGET_FILE:mock_engine>"
     MOCK_ENGINE_QUIT_PATH="$<TARGET_FILE:mock_engine_quit>"
     PALETTE_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/palette"
@@ -139,6 +141,7 @@ include(CTest)
 # whole binary as a single ctest case instead — simpler and sufficient for
 # this harness's size.
 add_test(NAME ranls-gui-tests COMMAND ranls-gui-tests)
+set_tests_properties(ranls-gui-tests PROPERTIES TIMEOUT 120)
 
 # ── REL-02: CLI --version must equal the CMake PROJECT_VERSION ───────────────
 #
@@ -240,6 +243,7 @@ add_executable(ranls-gui-ui-tests
     test_ux08_hover_crosshair.cpp
     test_ux08_board_view_tooltip.cpp
     test_proto07_yxanalz_console.cpp
+    test_proto11_console.cpp
     test_arch03_help_pinned.cpp
     test_eng03_close_request.cpp
     test_rdb02_save_open.cpp

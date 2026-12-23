@@ -1,7 +1,7 @@
 #pragma once
 
 #include "engine_process.h"
-#include "i_engine_protocol.h"
+#include "engine_session.h"
 #include "i_custom_command_source.h"
 #include "protocol_extension.h"
 #include "model/game_state.h"
@@ -59,7 +59,7 @@ public:
     /// coordinate is discarded rather than played (ANLZ-06), and the existing
     /// INFO/REALTIME rendering path is reused unchanged. A search already in
     /// progress is stopped first (analyze() instead early-returns; this is a
-    /// deliberate user-initiated command, and PROTO-04's sendOrDefer() gate
+    /// deliberate user-initiated command, and the session drain
     /// keeps the new block behind the aborted search's teardown). No client
     /// mirror of the whitelist is kept — it is one-shot engine-side.
     void analyzeMoves(const std::vector<Coord> &moves);
@@ -78,18 +78,22 @@ public:
 
     /// Request the engine to refresh database info for current position.
     void queryDatabase();
+    /// Select, read or edit the engine's database at the current position.
+    void database(DatabaseOperation operation, Coord target = {}, std::string text = {});
+    /// Every line written to the engine, for the log.
+    sigc::signal<void(const std::string &)> signal_line_sent;
 
     /// Send a raw command line to the engine.
     void sendRawCommand(const std::string &command);
 
-    /// PROTO-03: run a loaded `.ptc` extension command by name. No-op if the
-    /// engine is not usable or no `.ptc` command table is loaded.
+    /// Run a command of the engine profile or the loaded `.ptc` file (PROTO-03)
+    /// by name. No-op if the engine is not usable or neither defines it.
     void sendCustomCommand(const std::string &name, const std::vector<std::string> &args);
 
-    /// PROTO-03: names of every loaded extension command (empty without a
-    /// `.ptc`). Used by CommandDispatcher to register `!<name>` handlers.
+    /// Names of every command that the engine profile and the `.ptc` file
+    /// define. Used by CommandDispatcher to register `!<name>` handlers.
     std::vector<std::string> customCommandNames() const;
-    /// The declared help group of one extension command (classification only).
+    /// The help text of a profile command or the declared group of a `.ptc` one.
     std::string customCommandGroup(const std::string &name) const;
 
     /// PROTO-03: emitted when a matched `on_reply` action fires a sink.
@@ -152,30 +156,15 @@ public:
     bool analysisConverged() const { return lastAnalysisConverged_; }
 
 private:
-    void onEngineLine(const std::string &line);
+    void endSearch();
     void connectProtocolSignals();
     /// PROTO-03: (re)load the `.ptc` file named by EngineConfig on engine
     /// start/reload. Clears any prior table first. On any load failure the
-    /// engine keeps running with only built-in behaviour; `customSource_`
-    /// stays null so nothing extension-related is registered or invoked.
+    /// engine keeps running with only built-in and profile commands.
     void loadExtensionTable();
     void setState(EngineState next);
     /// True if commands may be sent to the process right now.
     bool isUsable() const;
-
-    /// PROTO-04: routes a command through the pending-stop-flush gate instead
-    /// of sending it immediately. stopAnalysis() sets state_ back to Idle
-    /// synchronously the instant STOP is written, but the real subprocess's
-    /// aborted YXNBEST search is still asynchronously winding down and has
-    /// not actually consumed/replied to STOP yet — sending the next protocol
-    /// block (position resync, database query, a fresh analyze() request...)
-    /// immediately races that in-flight teardown on the wire. When
-    /// pendingStopFlush_ is armed, `action` is queued instead of run, and the
-    /// whole queue is flushed, in order, once the stopped search's trailing
-    /// coordinate line confirms the engine has actually settled (see the
-    /// signal_move handler in connectProtocolSignals()). When nothing is
-    /// pending, `action` runs synchronously, same as before this existed.
-    void sendOrDefer(std::function<void()> action);
 
     /// ANLZ-06: discriminates why the current/most-recent search was
     /// started, so the protocol's signal_move handler can tell a real
@@ -185,18 +174,6 @@ private:
     /// distinguish them.
     enum class SearchIntent { None, Analysis, Move };
     SearchIntent searchIntent_ = SearchIntent::None;
-
-    /// PROTO-04: true while waiting for a just-stopped Analysis-intent
-    /// (YXNBEST) search's trailing coordinate line to confirm the engine has
-    /// settled — see sendOrDefer(). Only Analysis-intent searches are waited
-    /// on: per docs/protocol.md's STOP entry a Move-intent (BOARD) search's
-    /// reply is genuinely suppressed by STOP, so there is nothing to wait
-    /// for there (and waiting would hang the queue forever).
-    bool pendingStopFlush_ = false;
-    /// Commands deferred by sendOrDefer() while pendingStopFlush_ is set,
-    /// in call order. Flushed in order once the wire is confirmed idle, or
-    /// dropped (never run) if the engine stops/dies before that happens.
-    std::vector<std::function<void()>> pendingActions_;
 
     /// ANLZ-07: the result (best move + eval text) of the most recently
     /// completed analysis-intent search, keyed to the position it ran on.
@@ -220,12 +197,12 @@ private:
 
     GameState     &gameState_;
     EngineProcess &engine_;
-    std::unique_ptr<IEngineProtocol> protocol_;
+    std::unique_ptr<EngineSession> session_;
+    IEngineProtocol *protocol_;
+    sigc::connection boardChange_, sent_;
 
-    /// PROTO-03: non-null ONLY after a `.ptc` file has been successfully
-    /// loaded for the current engine session. Null on every `.ptc`-less run —
-    /// that null keeps such runs byte-identical to before this feature.
-    ICustomCommandSource *customSource_ = nullptr;
+    /// PROTO-03: the `.ptc` commands and replies of the current session. Null
+    /// unless a `.ptc` file has been loaded successfully.
     std::shared_ptr<protoext::ExtensionTable> extensionTable_;
 
     EngineState state_ = EngineState::NotStarted;

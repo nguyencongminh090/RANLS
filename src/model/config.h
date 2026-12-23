@@ -99,6 +99,11 @@ struct GameSetupConfig {
 /// Engine configuration.
 struct EngineConfig {
     std::string enginePath = "engine/pbrain-rapfi";
+    std::string engineArguments;         ///< GLib argument quoting without a shell
+    std::string engineWorkingDirectory;  ///< Empty inherits the application directory
+    std::string protocolProfilePath;     ///< Empty = Rapfi defaults, "gomocup" = plain peer
+    int         stopTimeoutMs = 750;
+    bool        useYxStop = false;
     int64_t     timeoutTurn   = 0;          ///< ms per turn (0 = unlimited)
     int64_t     timeoutMatch  = 0;          ///< ms per match (0 = unlimited)
     int         increment     = 0;          ///< time increment ms

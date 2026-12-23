@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.25)
 project(ranls-gui
     VERSION     0.12.0
     # C is needed to compile the glib-compile-resources output
@@ -45,26 +45,50 @@ endif()
 # ── zlib (RDB-01: .rdb container crc32 + deflate payload codec) ──────────────
 find_package(ZLIB REQUIRED)
 
-# Build just the Gomocup parser and its grammar. Keep libgomo's C++23
-# requirement and headers private to the protocol implementation.
+# Use the same private runtime offline and with a developer checkout. Keep the
+# upstream C++23 usage requirements and options out of the C++20 application.
 set(RANLS_LIBGOMO_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/libgomo"
     CACHE PATH "Path to the libgomo (PyGomo) source tree")
-add_library(ranls-libgomo-parse STATIC
-    "${RANLS_LIBGOMO_SOURCE_DIR}/src/core/line_shape.cpp"
-    "${RANLS_LIBGOMO_SOURCE_DIR}/src/core/record.cpp"
-    "${RANLS_LIBGOMO_SOURCE_DIR}/src/core/token.cpp"
-    "${RANLS_LIBGOMO_SOURCE_DIR}/src/parse/gomocup_parser.cpp"
-)
-target_compile_features(ranls-libgomo-parse PRIVATE cxx_std_23)
-target_include_directories(ranls-libgomo-parse PUBLIC "${RANLS_LIBGOMO_SOURCE_DIR}/include")
+block()
+    set(CMAKE_CXX_STANDARD 23)
+    include(CheckCXXSourceCompiles)
+    check_cxx_source_compiles("
+        #include <algorithm>
+        #include <expected>
+        int main() {
+            int xs[]{1};
+            std::expected<int, int> n{1};
+            return !std::ranges::contains(xs, *n);
+        }" RANLS_HAS_CXX23)
+    if(NOT RANLS_HAS_CXX23)
+        message(FATAL_ERROR "libgomo needs C++23 with std::expected and std::ranges::contains")
+    endif()
+    set(BUILD_TESTING OFF)
+    set(GOMO_BUILD_CLI OFF)
+    set(GOMO_BUILD_EXAMPLES OFF)
+    set(GOMO_BUILD_WASM OFF)
+    add_subdirectory("${RANLS_LIBGOMO_SOURCE_DIR}" libgomo EXCLUDE_FROM_ALL)
+endblock()
 
+set(RANLS_PROFILES "${CMAKE_CURRENT_SOURCE_DIR}/src/engine/profiles")
+foreach(name IN ITEMS rapfi gomocup)
+    string(TOUPPER "${name}" upper)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${RANLS_PROFILES}/${name}.ext")
+    file(READ "${RANLS_PROFILES}/${name}.ext" RANLS_${upper}_PROFILE)
+    install(FILES "${RANLS_PROFILES}/${name}.ext" DESTINATION share/ranls-gui/profiles)
+endforeach()
+configure_file("${RANLS_PROFILES}/embedded_profiles.h.in" generated/embedded_profiles.h @ONLY)
+
+pkg_check_modules(GIOMM REQUIRED IMPORTED_TARGET giomm-2.68)
 pkg_check_modules(SIGCXX REQUIRED IMPORTED_TARGET sigc++-3.0)
 add_library(ranls-gomocup STATIC
     src/engine/gomocup_protocol.cpp
+    src/engine/gomocup_profile.cpp
+    src/engine/engine_session.cpp
     src/engine/protocol_extension.cpp
 )
-target_include_directories(ranls-gomocup PRIVATE src)
-target_link_libraries(ranls-gomocup PRIVATE ranls-libgomo-parse PkgConfig::SIGCXX)
+target_include_directories(ranls-gomocup PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/generated")
+target_link_libraries(ranls-gomocup PRIVATE gomo::gomocup PkgConfig::GIOMM)
 
 # ── glib-compile-resources (PORT-02: bundle style.css as GResource) ─────────
 find_program(GLIB_COMPILE_RESOURCES glib-compile-resources

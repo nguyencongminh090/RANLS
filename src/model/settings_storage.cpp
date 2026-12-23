@@ -177,6 +177,11 @@ SettingsBundle load()
     };
 
     if (!get("engine_path").empty()) out.engine.enginePath = get("engine_path");
+    out.engine.engineArguments = get("engine_arguments");
+    out.engine.engineWorkingDirectory = get("engine_working_directory");
+    out.engine.protocolProfilePath = get("protocol_profile_path");
+    out.engine.useYxStop = get("stop_verb") == "YXSTOP";
+    out.engine.stopTimeoutMs = parseNumber<int>(get("stop_timeout_ms"), out.engine.stopTimeoutMs);
     // PROTO-03: optional .ptc protocol-extension file path (empty = none).
     out.engine.protocolExtensionPath = get("protocol_extension_path");
     out.engine.timeoutTurn = parseNumber<int64_t>(get("timeout_turn"), out.engine.timeoutTurn);
@@ -275,6 +280,11 @@ bool save(const EngineConfig &engine, const ViewConfig &view, const MatchConfig 
     out << "hash_size_mb=" << engine.hashSizeMB << "\n";
     out << "multipv=" << engine.multiPV << "\n";
     out << "show_detail=" << engine.showDetail << "\n";
+    out << "engine_arguments=" << escapeValue(engine.engineArguments) << "\n";
+    out << "engine_working_directory=" << escapeValue(engine.engineWorkingDirectory) << "\n";
+    out << "protocol_profile_path=" << escapeValue(engine.protocolProfilePath) << "\n";
+    out << "stop_verb=" << (engine.useYxStop ? "YXSTOP" : "STOP") << "\n";
+    out << "stop_timeout_ms=" << engine.stopTimeoutMs << "\n";
     out << "protocol_extension_path=" << escapeValue(engine.protocolExtensionPath) << "\n";
     for (const auto &[key, value] : engine.customParams)
         out << "custom_param." << key << "=" << escapeValue(value) << "\n";

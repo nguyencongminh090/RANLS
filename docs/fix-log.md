@@ -118,3 +118,5 @@ delete an existing row — a wrong past entry gets a new correcting entry, not a
 | 2026-12-22 | RT-05 (part 3): the ghost stones of the PV preview are cached, cutting the cost of 20 of them from about 1.55 to 0.08 ms per frame. | [detail](fix-log/2026-12-22-rt05-pv-preview.md) |
 | 2026-12-22 | RT-05 (part 4) caches the outline of each search label. With 20 unchanged labels, median board drawing time fell from about 2.0 to 0.41 ms off-screen. | [detail](fix-log/2026-12-22-rt05-search-outlines.md) |
 | 2026-12-23 | PROTO-10 uses libgomo to validate full move replies and keeps open INFO blocks independent of MESSAGE ranks. | [detail](fix-log/2026-12-23-proto10-libgomo.md) |
+| 2026-12-23 | PROTO-11 runs each engine through one libgomo session. A late move from a stopped search is discarded, a full pipe no longer blocks the window and the `!database` commands work with Rapfi. | [detail](fix-log/2026-12-23-proto11-libgomo-session.md) |
+| 2026-12-23 | PROTO-11: an expired reply deadline killed engines that were only slow. The session now asks Rapfi for its state and keeps waiting. | [detail](fix-log/2026-12-23-proto11-reply-deadlines.md) |

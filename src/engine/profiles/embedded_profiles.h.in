@@ -1,0 +1,7 @@
+#pragma once
+#include <string_view>
+
+namespace ranls::profiles {
+inline constexpr std::string_view rapfi = R"ranls(@RANLS_RAPFI_PROFILE@)ranls";
+inline constexpr std::string_view gomocup = R"ranls(@RANLS_GOMOCUP_PROFILE@)ranls";
+}
