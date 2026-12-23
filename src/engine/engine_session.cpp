@@ -58,6 +58,8 @@ class Session final : public EngineSession, private gomo::EventSink {
     size_t frameBytes_ = 0;
     bool builtInProfile_ = true;
     std::optional<gomo::SearchEvent> delivered_;
+    // A stop completion can run after this session is gone.
+    std::shared_ptr<void> alive_ = std::make_shared<int>(0);
 
     void error(const std::string &message) { protocol_.signal_log.emit(EngineMessageType::Error, message); }
 
@@ -173,6 +175,20 @@ class Session final : public EngineSession, private gomo::EventSink {
         signal_crashed.emit();
     }
 
+    // The child is gone and nobody asked for that. Say how before reporting
+    // the crash. The pieces that remain are dropped as for any failure.
+    void lost()
+    {
+        if (!connected_) return;
+        const auto exit = process_.lastExit();
+        disconnectChild();
+        queue_.clear();
+        process_.stop();
+        if (exit) error(describe(*exit));
+        if (connected_) return; // a log observer started another child
+        signal_crashed.emit();
+    }
+
     void begin(Operation operation)
     {
         operation_ = operation;
@@ -194,6 +210,7 @@ class Session final : public EngineSession, private gomo::EventSink {
     // would throw that work and any unsaved edits away.
     void expired(int ms)
     {
+        if (!process_.accepting()) return; // its exit is about to be reported
         if (operation_ == Operation::Query) {
             // Late rows cannot place a stone, so just stop waiting for them.
             operation_ = Operation::Idle;
@@ -238,6 +255,7 @@ class Session final : public EngineSession, private gomo::EventSink {
 
     void ask()
     {
+        if (!process_.accepting()) return;
         if (legacy_) send({"ABOUT"});
         else finish(engine_->sendRaw("ABOUT"));
     }
@@ -262,7 +280,7 @@ class Session final : public EngineSession, private gomo::EventSink {
     {
         if (dispatching_) return;
         dispatching_ = true;
-        while (connected_ && operation_ == Operation::Idle && !queue_.empty()) {
+        while (connected_ && process_.accepting() && operation_ == Operation::Idle && !queue_.empty()) {
             auto task = std::move(queue_.front());
             queue_.pop_front();
             task.run();
@@ -272,7 +290,8 @@ class Session final : public EngineSession, private gomo::EventSink {
 
     void enqueue(Kind kind, std::function<void()> task)
     {
-        if (!connected_) return;
+        // A child on its way out stays connected for its last replies only.
+        if (!connected_ || !process_.accepting()) return;
         // Only the latest unsent view request is relevant. Never collapse
         // or replay a mutation, even when its following refresh is superseded.
         if (kind == Kind::Search || kind == Kind::Query)
@@ -290,6 +309,9 @@ class Session final : public EngineSession, private gomo::EventSink {
     bool finish(Result result)
     {
         if (!transport_->flush(process_, result.has_value())) {
+            // A child on its way out takes no more input. Its exit reports the
+            // loss, and a move it still owes must stay expected.
+            if (!process_.accepting()) return false;
             operation_ = Operation::Idle;
             timer_.disconnect();
             if (!result && result.error() == gomo::EngineError::Unsupported)
@@ -307,7 +329,7 @@ class Session final : public EngineSession, private gomo::EventSink {
 
     bool send(Lines lines, gomo::Command::Completion completion = gomo::Command::None{})
     {
-        if (lines.empty()) return false;
+        if (lines.empty() || !process_.accepting()) return false;
         for (const auto &line : lines) {
             if (line.empty() || line.find_first_of("\r\n\0", 0, 3) != line.npos) {
                 error("Invalid engine command line");
@@ -418,7 +440,7 @@ public:
         diagnostic_ = process_.signal_error_received.connect([this](const auto &line) {
             protocol_.signal_log.emit(EngineMessageType::Debug, "stderr: " + line);
         });
-        death_ = process_.signal_process_died.connect([this] { crashed(); });
+        death_ = process_.signal_process_died.connect([this] { lost(); });
         // Includes what the user or an extension asks. Counting too many only
         // delays a release, missing one could end a live search.
         written_ = process_.signal_line_sent.connect([this](const std::string &line) {
@@ -483,19 +505,32 @@ public:
     {
         opening_ = false;
         queue_.clear();
+        const bool hadChild = process_.isRunning();
         if (connected_) {
             if (engine_) {
                 if (operation_ == Operation::Search && profile_.capabilities.canStop)
                     (void)engine_->sendRaw(launch_.useYxStop ? "YXSTOP" : protocol_.generateStop());
                 if (!profile_.generic()) (void)engine_->sendRaw("YXSAVEDATABASE");
                 auto result = engine_->sendRaw(protocol_.generateQuit());
-                if (!transport_->flush(process_, result.has_value())) process_.stop();
+                if (!transport_->flush(process_, result.has_value()) && process_.accepting()) {
+                    error("Engine input is full. Terminating it without waiting.");
+                    process_.stop();
+                }
             } else {
                 send({"YXSAVEDATABASE", protocol_.generateQuit()});
             }
         }
         disconnectChild();
-        process_.stopAsync(std::move(completion));
+        std::weak_ptr<void> guard = alive_;
+        process_.stopAsync([this, guard, hadChild, completion = std::move(completion)] {
+            // A clean exit needs no comment. Anything else may have cost data.
+            if (!guard.expired() && hadChild) {
+                const auto &exit = process_.lastExit();
+                if (exit && !exit->clean() && exit->forced != EngineExitInfo::Forced::Teardown)
+                    error(describe(*exit));
+            }
+            if (completion) completion();
+        });
     }
 
     void configure(int size, GameRule rule, const EngineConfig &config) override
@@ -590,6 +625,11 @@ public:
         rawBlock_.clear();
         std::erase_if(queue_, [](auto &p){ return p.kind == Kind::Search; });
         if (!connected_ || operation_ == Operation::Draining || operation_ == Operation::Query) return;
+        if (!process_.accepting()) {
+            // Nothing can be sent, but its buffered move is no longer wanted.
+            if (operation_ == Operation::Search) operation_ = Operation::Draining;
+            return;
+        }
         if (profile_.capabilities.canStop) {
             const auto stop = yx ? "YXSTOP" : protocol_.generateStop();
             if (engine_ && yx && operation_ != Operation::Idle) {

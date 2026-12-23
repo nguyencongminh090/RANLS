@@ -137,8 +137,8 @@ public:
             || state_ == EngineState::Analyzing || state_ == EngineState::Stopping;
     }
 
-    /// ARCH-03: true while the underlying engine process is alive. Forwards to
-    /// EngineProcess::isRunning() so command/ handlers need not hold the raw
+    /// ARCH-03: true while the engine process can take commands. Forwards to
+    /// EngineProcess::accepting() so command/ handlers need not hold the raw
     /// process (distinct from isStarted(), which tracks the controller state).
     bool isRunning() const;
 

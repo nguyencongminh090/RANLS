@@ -71,6 +71,10 @@ internal tracking files for traceability.
 - The window no longer freezes when an engine stops reading its input (PROTO-11).
 - An engine that is still printing when you stop or reload it now has up to
   two seconds to finish. It used to block and then be force-closed (ENG-04).
+- The engine log now says how an engine ended: its exit code, the signal that
+  killed it, or that RANLS had to terminate it (ENG-05).
+- An engine that closes its connection gets two seconds to finish cleaning up
+  instead of being force-closed at once, and its last move is kept (ENG-05).
 
 ## [0.12.0] - 2026-11-12
 

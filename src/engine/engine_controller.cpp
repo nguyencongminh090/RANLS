@@ -185,7 +185,7 @@ void EngineController::setState(EngineState next)
 
 bool EngineController::isRunning() const
 {
-    return engine_.isRunning();
+    return engine_.accepting();
 }
 
 bool EngineController::isUsable() const

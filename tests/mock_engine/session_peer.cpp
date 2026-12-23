@@ -7,6 +7,11 @@
 #include <thread>
 #include <string>
 
+#ifndef _WIN32
+#include <csignal>
+#include <unistd.h>
+#endif
+
 namespace {
 bool put(std::FILE *stream, const std::string &data)
 {
@@ -38,6 +43,61 @@ int afterEnd(const std::string &mode, const std::string &streams, const char *ma
     if (!linesSent || !errorsSent) return 1;
     std::ofstream(marker) << "done";
     return 0;
+}
+
+// ENG-05: the ways a child can end, or stop being reachable.
+int endings(const std::string &mode, const char *argument)
+{
+    using namespace std::chrono_literals;
+    if (mode == "linger") { // closes its output well before it is finished
+        put(stdout, "ready\n");
+        std::fclose(stdout);
+        std::this_thread::sleep_for(400ms);
+        std::ofstream(argument) << "done";
+        return 3;
+    }
+    if (mode == "deaf") { // closes its output and stays
+        std::fclose(stdout);
+        std::this_thread::sleep_for(30s);
+        return 0;
+    }
+    if (mode == "exit") return std::stoi(argument);
+    if (mode == "lastword") { // the GUI's write fails before the reply arrives
+        std::fclose(stdin);
+        put(stdout, "ready\n");
+        std::this_thread::sleep_for(300ms);
+        put(stdout, "5,2\npart");
+        return 0;
+    }
+    if (mode == "finalmove") { // answers and leaves in the same breath
+        std::string block;
+        for (std::string line; std::getline(std::cin, line);) {
+            if (line == "BOARD") block = line;
+            else if (line == "BEGIN" || (line == "DONE" && block == "BOARD")) break;
+        }
+        put(stdout, "3,2");
+        return 0;
+    }
+#ifndef _WIN32
+    if (mode == "signal") {
+        std::raise(SIGTERM);
+        return 0;
+    }
+    if (mode == "orphan") { // a descendant keeps both pipes open
+        put(stdout, "5,2\npart");
+        if (::fork() == 0) {
+            ::sleep(3);
+            ::_exit(0);
+        }
+        ::_exit(3);
+    }
+#endif
+    if (mode == "noerr") { // stderr alone closing is not an exit
+        std::fclose(stderr);
+        for (std::string line; std::getline(std::cin, line) && line != "END";) put(stdout, line + "\n");
+        return 0;
+    }
+    return -1;
 }
 } // namespace
 
@@ -74,6 +134,7 @@ int main(int argc, char **argv)
             std::this_thread::sleep_for(10s);
             return 0;
         }
+        if (const int code = endings(mode, argc > 2 ? argv[2] : ""); code >= 0) return code;
     }
     bool first = true;
     std::string block;
