@@ -232,4 +232,4 @@ Sprint 28:
 - ✅ **ENG-06.** Preserve pending database edits on stop and reload. [Model: Opus 5] [Owner: Codex] — [detail](docs/todo/ENG-06-database-safe-shutdown.md) · [instruction](docs/instruction/ENG-06-database-safe-shutdown.md) (PR #100)
 - ✅ **ENG-07.** Choose reply recovery by engine profile. [Model: Opus 5] [Owner: Codex] — [detail](docs/todo/ENG-07-engine-recovery-policy.md) · [instruction](docs/instruction/ENG-07-engine-recovery-policy.md) (PR #101)
 - ✅ **ENG-09.** Fix lost and misplaced database edits on stop. [Model: Opus 5] — [detail](docs/todo/ENG-09-lost-misplaced-database-edits.md) · [instruction](docs/instruction/ENG-09-lost-misplaced-database-edits.md) (PR #102)
-- ✅ **ENG-10.** Close the window on the first try without an engine. [Model: Sonnet 5] — [detail](docs/todo/ENG-10-first-window-close-ignored.md)
+- ✅ **ENG-10.** Close the window on the first try without an engine. [Model: Sonnet 5] — [detail](docs/todo/ENG-10-first-window-close-ignored.md) (PR #103)
