@@ -14,7 +14,6 @@
 # construction.
 
 find_package(PkgConfig REQUIRED)
-pkg_check_modules(SIGCXX REQUIRED IMPORTED_TARGET sigc++-3.0)
 pkg_check_modules(GIOMM REQUIRED IMPORTED_TARGET giomm-2.68)
 
 # PORT-03: portable stand-in engines (replace the /bin/cat + /bin/true
@@ -92,8 +91,6 @@ add_executable(ranls-gui-tests
     ${CMAKE_SOURCE_DIR}/src/model/rdb/game_graph_cbor.cpp
     ${CMAKE_SOURCE_DIR}/src/model/rdb/game_graph_convert.cpp
     ${CMAKE_SOURCE_DIR}/src/model/rdb/game_archive.cpp
-    ${CMAKE_SOURCE_DIR}/src/engine/gomocup_protocol.cpp
-    ${CMAKE_SOURCE_DIR}/src/engine/protocol_extension.cpp
     ${CMAKE_SOURCE_DIR}/src/engine/engine_process.cpp
     ${CMAKE_SOURCE_DIR}/src/engine/engine_controller.cpp
     ${CMAKE_SOURCE_DIR}/src/engine/analysis_coordinator.cpp
@@ -105,6 +102,7 @@ target_include_directories(ranls-gui-tests PRIVATE
 )
 
 target_link_libraries(ranls-gui-tests PRIVATE
+    ranls-gomocup
     PkgConfig::SIGCXX
     PkgConfig::GIOMM
     ZLIB::ZLIB
@@ -295,8 +293,6 @@ add_executable(ranls-gui-ui-tests
     ${CMAKE_SOURCE_DIR}/src/model/rdb/game_graph_cbor.cpp
     ${CMAKE_SOURCE_DIR}/src/model/rdb/game_graph_convert.cpp
     ${CMAKE_SOURCE_DIR}/src/model/rdb/game_archive.cpp
-    ${CMAKE_SOURCE_DIR}/src/engine/gomocup_protocol.cpp
-    ${CMAKE_SOURCE_DIR}/src/engine/protocol_extension.cpp
     ${CMAKE_SOURCE_DIR}/src/engine/engine_process.cpp
     ${CMAKE_SOURCE_DIR}/src/engine/engine_controller.cpp
     ${CMAKE_SOURCE_DIR}/src/engine/analysis_coordinator.cpp
@@ -309,6 +305,7 @@ target_include_directories(ranls-gui-ui-tests PRIVATE
 )
 
 target_link_libraries(ranls-gui-ui-tests PRIVATE
+    ranls-gomocup
     PkgConfig::GTKMM
     PkgConfig::SIGCXX
     PkgConfig::GIOMM

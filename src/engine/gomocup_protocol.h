@@ -6,6 +6,7 @@
 #include <array>
 #include <map>
 #include <memory>
+#include <string_view>
 
 /// Implements the Gomocup and Yixin Extended protocols. PROTO-03: also acts as
 /// the ICustomCommandSource once a `.ptc` extension table is loaded.
@@ -42,13 +43,11 @@ public:
     void parseLine(const std::string& line) override;
 
 private:
-    void parseRealtimePV(const std::string &data);
-    void parseMessage(const std::string &msg);
-    void parseInfo(const std::string &info);
+    void parseRealtime(std::string_view data);
+    void parseMessage(std::string_view msg);
+    void parseInfo(std::string_view info);
     void resetCurrentPVState();
-    bool parseMessageEval(int pvIdx, const std::string &eval, double &winrate, int &mateStep,
-                          std::string &evalText) const;
-    void parseDatabase(const std::string &dbLine);
+    void parseDatabase(std::string_view dbLine);
     void onPVDone();
 
     // ── PROTO-09: one round model shared by the INFO and MESSAGE streams ────
@@ -91,15 +90,9 @@ private:
     EngineStatus        currentStatus_;
 
     // INFO PV state machine.
-    int   currentPVIndex_  = 0;
-    int   currentNumPV_    = 0;
-    int   currentPvDepth_  = 0;
-    int   currentPvSelDepth_ = 0;
-    int64_t currentPvNodes_ = 0;
-    double  currentPvWinrate_ = 0.5;
-    int     currentPvMateStep_ = 0;
-    std::string currentPvEvalText_;
-    bool        currentPvHasInfoWinrate_ = false;   ///< INFO WINRATE seen for this PV block
+    int    currentPVIndex_ = 0;
+    PVLine currentPv_;
+    bool   currentPvHasInfoWinrate_ = false;
 
     /// Engine-reported winrate per PV index, with the INFO EVAL text it belongs to.
     struct InfoWinrate {
@@ -108,7 +101,6 @@ private:
         std::string evalText;
     };
     std::vector<InfoWinrate> infoWinrates_;
-    std::vector<Coord> currentBestLine_;
 
     // PROTO-09 round bookkeeping (see beginReport()).
     int              roundId_     = 0;   ///< current round, 0 = none yet
@@ -123,7 +115,7 @@ private:
     double cpScale_ = 200.0;
 
     // PROTO-06: accumulated live per-cell search overlay for the current think.
-    // Fed by parseMessage()'s REALTIME branch + onPVDone(); cleared by
+    // Fed by parseRealtime() and completed PVs. Cleared by
     // clearAnalysisState() (analysis start / position change).
     AnalysisOverlay overlay_;
 };

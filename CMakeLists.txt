@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.18.2)
+cmake_minimum_required(VERSION 3.20)
 project(ranls-gui
     VERSION     0.12.0
     # C is needed to compile the glib-compile-resources output
@@ -44,6 +44,27 @@ endif()
 
 # ── zlib (RDB-01: .rdb container crc32 + deflate payload codec) ──────────────
 find_package(ZLIB REQUIRED)
+
+# Build just the Gomocup parser and its grammar. Keep libgomo's C++23
+# requirement and headers private to the protocol implementation.
+set(RANLS_LIBGOMO_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/libgomo"
+    CACHE PATH "Path to the libgomo (PyGomo) source tree")
+add_library(ranls-libgomo-parse STATIC
+    "${RANLS_LIBGOMO_SOURCE_DIR}/src/core/line_shape.cpp"
+    "${RANLS_LIBGOMO_SOURCE_DIR}/src/core/record.cpp"
+    "${RANLS_LIBGOMO_SOURCE_DIR}/src/core/token.cpp"
+    "${RANLS_LIBGOMO_SOURCE_DIR}/src/parse/gomocup_parser.cpp"
+)
+target_compile_features(ranls-libgomo-parse PRIVATE cxx_std_23)
+target_include_directories(ranls-libgomo-parse PUBLIC "${RANLS_LIBGOMO_SOURCE_DIR}/include")
+
+pkg_check_modules(SIGCXX REQUIRED IMPORTED_TARGET sigc++-3.0)
+add_library(ranls-gomocup STATIC
+    src/engine/gomocup_protocol.cpp
+    src/engine/protocol_extension.cpp
+)
+target_include_directories(ranls-gomocup PRIVATE src)
+target_link_libraries(ranls-gomocup PRIVATE ranls-libgomo-parse PkgConfig::SIGCXX)
 
 # ── glib-compile-resources (PORT-02: bundle style.css as GResource) ─────────
 find_program(GLIB_COMPILE_RESOURCES glib-compile-resources
@@ -109,8 +130,6 @@ set(GUI_SOURCES
     src/engine/engine_process.cpp
     src/engine/engine_controller.cpp
     src/engine/analysis_coordinator.cpp
-    src/engine/gomocup_protocol.cpp
-    src/engine/protocol_extension.cpp
 
     # Command console (in-app CLI)
     src/command/command.cpp
@@ -176,6 +195,7 @@ target_include_directories(ranls-gui PRIVATE
 )
 
 target_link_libraries(ranls-gui PRIVATE
+    ranls-gomocup
     PkgConfig::GTKMM
     PkgConfig::GIO
     ZLIB::ZLIB
@@ -184,8 +204,10 @@ target_link_libraries(ranls-gui PRIVATE
 # PORT-03: MSVC rejects the GCC/Clang -W* flags; use its own warning level.
 if(MSVC)
     target_compile_options(ranls-gui PRIVATE /W4 /permissive-)
+    target_compile_options(ranls-gomocup PRIVATE /W4 /permissive-)
 else()
     target_compile_options(ranls-gui PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(ranls-gomocup PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
 # PORT-02: the glib-compile-resources output embeds the stylesheet as one long
@@ -207,6 +229,8 @@ endif()
 # style.css is bundled into the binary as a GResource (PORT-02) — no sidecar
 # file to copy at build time or install alongside the binary.
 install(TARGETS ranls-gui RUNTIME DESTINATION .)
+install(FILES "${RANLS_LIBGOMO_SOURCE_DIR}/LICENSE" DESTINATION share/licenses/ranls-gui
+        RENAME libgomo-LICENSE)
 
 # NAME-03: Linux launcher entries and icon. Wayland takes the taskbar icon from
 # the .desktop file named after the app ID. A file manager cannot give the
