@@ -78,6 +78,10 @@ internal tracking files for traceability.
   killed it, or that RANLS had to terminate it (ENG-05).
 - An engine that closes its connection gets two seconds to finish cleaning up
   instead of being force-closed at once, and its last move is kept (ENG-05).
+- Database edits made during a search are no longer lost when you stop or reload
+  the engine or close the window. Each one is saved in the database you chose for
+  it, or the log says that it was not sent. The log also says when the engine did
+  not confirm the save (ENG-06, ENG-09).
 
 ## [0.12.0] - 2026-11-12
 

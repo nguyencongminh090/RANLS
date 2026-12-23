@@ -18,15 +18,18 @@ using Result = std::expected<void, gomo::EngineError>;
 using Lines = wire::Lines;
 
 enum class Operation { Idle, Search, RawSearch, Draining, Query, Extension };
-// Context selects which database later commands reach. Edit and Save change it.
-enum class Kind { Search, Query, Config, Command, Context, Edit, Save };
+// Context selects the database that later commands reach. Setting can select
+// the rule and board size, and so the records they reach. Edit and Save change
+// the database. Mixed selects and edits in one command, so nothing can show in
+// between whether the selection worked.
+enum class Kind { Search, Query, Config, Command, Setting, Context, Edit, Save, Mixed };
 
 struct Pending {
     Kind kind;
     std::function<void()> run;
     std::string what; // names it in a warning if it is never sent
 
-    bool change() const { return kind == Kind::Edit || kind == Kind::Save; }
+    bool change() const { return kind == Kind::Edit || kind == Kind::Save || kind == Kind::Mixed; }
 };
 
 std::string names(const std::deque<Pending> &work)
@@ -35,6 +38,14 @@ std::string names(const std::deque<Pending> &work)
     for (const auto &pending : work)
         if (pending.change()) out += (out.empty() ? "" : ", ") + pending.what;
     return out;
+}
+
+std::string verbOf(std::string_view line) // typed commands may be lower case
+{
+    const auto words = gomo::lex::splitLexemes(line);
+    std::string verb(words.empty() ? std::string_view() : words.front().text);
+    std::ranges::transform(verb, verb.begin(), [](char c) { return g_ascii_toupper(c); });
+    return verb;
 }
 
 // INFO can appear alone in the console or inside a complete config block.
@@ -47,14 +58,30 @@ std::optional<bool> databaseSetting(const std::string &line)
     return words[2].text != "0";
 }
 
-Kind rawKind(const std::string &verb)
+bool startsSearch(const std::string &verb)
 {
-    if (verb == "YXSAVEDATABASE") return Kind::Save;
-    if (verb == "YXSETDATABASE" || verb == "INFO" || verb == "START" || verb == "RECTSTART")
-        return Kind::Context;
-    for (const auto *head : {"YXEDIT", "YXDELETEDATABASE", "YXDBMERGE", "YXDBSPLIT", "YXLIBTODB"})
-        if (verb.starts_with(head)) return Kind::Edit;
-    return Kind::Command;
+    return verb == "BEGIN" || verb == "TURN" || verb == "BOARD" || verb == "YXANALZ" ||
+           verb == "YXNBEST" || verb == "SWAP2BOARD";
+}
+
+// What a typed or custom command means to a stop. A custom one can send several
+// lines, and any of them may touch the database or start a search.
+Kind classify(const Lines &lines)
+{
+    bool select = false, edit = false, save = false, settings = true;
+    for (const auto &line : lines) {
+        const auto verb = verbOf(line);
+        if (startsSearch(verb)) return Kind::Command;
+        select |= verb == "YXSETDATABASE" || databaseSetting(line).has_value();
+        for (const auto *head : {"YXEDIT", "YXDELETEDATABASE", "YXDBMERGE", "YXDBSPLIT", "YXLIBTODB"})
+            edit |= verb.starts_with(head);
+        save |= verb == "YXSAVEDATABASE";
+        settings &= verb == "INFO" || verb == "START" || verb == "RECTSTART";
+    }
+    if (select) return edit ? Kind::Mixed : Kind::Context;
+    if (edit) return Kind::Edit;
+    if (save) return Kind::Save;
+    return settings ? Kind::Setting : Kind::Command;
 }
 
 using Clock = std::chrono::steady_clock;
@@ -76,6 +103,7 @@ struct Closing {
     int saves = 0, saved = 0;               // requested and reported done
     std::string failure;
     bool database = false, delivered = false, hadChild = false;
+    bool unsaved = true; // no save was sent since the stop began or the last edit
 
     explicit Closing(int ms) : deadline(Clock::now(), ms) {}
 
@@ -106,7 +134,8 @@ class Session final : public EngineSession, private gomo::EventSink {
     bool obsoleteQuery_ = false;
     bool databaseTouched_ = false;  // selected, edited or reported by the engine
     bool databaseDisabled_ = false; // explicitly disabled, as opposed to unknown
-    bool loadFailed_ = false;       // a failed switch may leave the old database open
+    bool loadFailed_ = false;       // the last switch failed and may leave the old database open
+    bool switching_ = false;        // the last file named to the engine was for a switch
     std::optional<Closing> closing_;
     sigc::connection tick_;
     wire::RecoveryPolicy recovery_{profile_};
@@ -216,7 +245,7 @@ class Session final : public EngineSession, private gomo::EventSink {
         connected_ = true;
         recovery_ = wire::RecoveryPolicy(profile_);
         databaseKnown_ = obsoleteQuery_ = false;
-        databaseTouched_ = databaseDisabled_ = loadFailed_ = false;
+        databaseTouched_ = databaseDisabled_ = loadFailed_ = switching_ = false;
         rawBlock_.clear();
         protocol_.clearAnalysisState();
         return true;
@@ -375,21 +404,27 @@ class Session final : public EngineSession, private gomo::EventSink {
         std::deque<Pending> kept;
         bool dirty = databaseTouched_;
         size_t needed = 0; // up to the last change
+        const auto drop = [&dropped](const Pending &pending) {
+            if (!pending.what.empty()) dropped += (dropped.empty() ? "" : ", ") + pending.what;
+        };
         for (auto &pending : queued) {
             switch (pending.kind) {
             case Kind::Search:
             case Kind::Query: break;
-            case Kind::Command:
-                if (!pending.what.empty()) dropped += (dropped.empty() ? "" : ", ") + pending.what;
-                break;
+            case Kind::Command: drop(pending); break;
             case Kind::Context:
+            case Kind::Mixed:
                 if (dirty) { // another database may not save this one on the way
                     kept.push_back({Kind::Save, [this] { send({"YXSAVEDATABASE"}); }, "save"});
                     needed = kept.size();
                     dirty = false;
                 }
                 [[fallthrough]];
-            case Kind::Config: kept.push_back(std::move(pending)); break;
+            case Kind::Setting:
+            case Kind::Config:
+                kept.push_back(std::move(pending));
+                if (kept.back().change()) needed = kept.size();
+                break;
             case Kind::Edit:
                 dirty = true;
                 kept.push_back(std::move(pending));
@@ -402,6 +437,7 @@ class Session final : public EngineSession, private gomo::EventSink {
                 break;
             }
         }
+        for (size_t i = needed; i < kept.size(); ++i) drop(kept[i]);
         kept.resize(needed);
         return kept;
     }
@@ -448,19 +484,23 @@ class Session final : public EngineSession, private gomo::EventSink {
     // A failed YXSETDATABASE can leave the previous database open. Submit
     // changes only up to the next context boundary, and let Rapfi process
     // the save and the switch before sending anything that depends on them.
+    // Another engine cannot show that a switch worked, so its changes go out
+    // together and end before the first switch.
     void deliver()
     {
-        if (loadFailed_ || !closing_->failure.empty()) return finishShutdown();
+        const bool rapfi = recovery_.isRapfi();
+        if (!closing_->failure.empty()) return finishShutdown();
         if (closing_->phase != Closing::Phase::Confirm) {
             closing_->phase = Closing::Phase::Confirm;
             stepWithin(closing_->database ? launch_.databaseTimeoutMs : launch_.exitTimeoutMs);
         }
-        bool saved = false;
         while (!closing_->work.empty()) {
             if (Clock::now() >= closing_->step) return finishShutdown();
             const auto kind = closing_->work.front().kind;
-            if (kind == Kind::Edit && databaseDisabled_) {
-                closing_->failure = "The database is disabled";
+            if (kind == Kind::Mixed || (kind == Kind::Context && !rapfi)) return finishShutdown();
+            if (kind == Kind::Edit && (databaseDisabled_ || loadFailed_)) {
+                closing_->failure = databaseDisabled_ ? "The database is disabled"
+                                                      : "The last database could not be opened";
                 return finishShutdown();
             }
             const auto run = closing_->work.front().run;
@@ -468,18 +508,22 @@ class Session final : public EngineSession, private gomo::EventSink {
             if (!closing_) return; // a write failure already ended this shutdown
             if (!process_.accepting() || !closing_->failure.empty()) return finishShutdown();
             closing_->work.pop_front();
-            saved = kind == Kind::Save;
-            if (saved) ++closing_->saves;
-            if (kind == Kind::Context || kind == Kind::Config || saved) break;
+            if (kind == Kind::Edit) closing_->unsaved = true;
+            if (kind == Kind::Save) {
+                closing_->unsaved = false;
+                ++closing_->saves;
+            }
+            if (rapfi && kind != Kind::Edit) break;
         }
         if (closing_->work.empty()) {
-            if (!saved) {
+            if (closing_->unsaved) {
                 if (!send({"YXSAVEDATABASE"})) return finishShutdown();
+                closing_->unsaved = false;
                 if (databaseTouched_) ++closing_->saves; // without a database Rapfi says nothing
             }
             closing_->delivered = true;
         }
-        if (!recovery_.isRapfi()) return finishShutdown(); // no ordered reply guarantee
+        if (!rapfi) return finishShutdown(); // no ordered reply guarantee
         // Old unanswered questions may have been dropped. Send one more
         // than the number that could still reply, before waiting for proof.
         const auto stale = recovery_.outstanding();
@@ -518,8 +562,10 @@ class Session final : public EngineSession, private gomo::EventSink {
         const auto unsent = names(closing.work);
         if (!unsent.empty()) add("Database changes were not sent: " + unsent);
         if (!closing.dropped.empty()) add("Commands were not sent: " + closing.dropped);
+        // Edits that did reach the engine are at risk until a later save is confirmed.
+        const bool risk = closing.saves > closing.saved || (closing.unsaved && databaseTouched_);
         if (!closing.failure.empty()) add(closing.failure);
-        else if (unsent.empty() && closing.database && !profile_.generic() &&
+        else if ((unsent.empty() || risk) && closing.database && !profile_.generic() &&
                  !(recovery_.isRapfi() && closing.confirmed()))
             add("The database save was not confirmed by the engine");
         return text;
@@ -536,8 +582,7 @@ class Session final : public EngineSession, private gomo::EventSink {
         bool writeFailed = false;
         if (connected_ && process_.accepting()) {
             Lines last;
-            if (closing.phase != Closing::Phase::Confirm && !profile_.generic())
-                last.push_back("YXSAVEDATABASE");
+            if (closing.unsaved && !profile_.generic()) last.push_back("YXSAVEDATABASE");
             last.push_back(protocol_.generateQuit());
             if (engine_) {
                 Result result;
@@ -605,17 +650,17 @@ class Session final : public EngineSession, private gomo::EventSink {
                 return false;
             }
         }
-        auto head = lines.front().substr(0, 32); // typed commands may be lower case
-        std::ranges::transform(head, head.begin(), [](char c) { return g_ascii_toupper(c); });
         for (const auto &line : lines) {
-            if (auto enabled = databaseSetting(line)) {
+            const auto verb = verbOf(line);
+            if (const auto enabled = databaseSetting(line)) {
                 databaseTouched_ = *enabled;
                 databaseDisabled_ = !*enabled;
             }
+            if (verb == "YXSETDATABASE") databaseDisabled_ = false;
+            if (verb == "YXSETDATABASE" || verb.starts_with("YXDB")) switching_ = verb == "YXSETDATABASE";
+            if (verb == "YXSETDATABASE" || verb.starts_with("YXEDIT") ||
+                verb.starts_with("YXDELETEDATABASE")) databaseTouched_ = true;
         }
-        if (head.starts_with("YXSETDATABASE")) databaseDisabled_ = false;
-        if (head.starts_with("YXSETDATABASE") || head.starts_with("YXEDIT") ||
-            head.starts_with("YXDELETEDATABASE")) databaseTouched_ = true;
         if (legacy_) {
             std::vector<std::string_view> views(lines.begin(), lines.end());
             if (process_.writeLines(views)) return true;
@@ -690,7 +735,14 @@ class Session final : public EngineSession, private gomo::EventSink {
         if (line.starts_with("MESSAGE DATABASE ")) databaseTouched_ = true;
         if (line.starts_with("ERROR Failed to create ") || line.starts_with("MESSAGE DATABASE LOAD FAILED"))
             loadFailed_ = true;
-        if (line.starts_with("MESSAGE DATABASE LOAD DONE")) loadFailed_ = false;
+        // Rapfi names each file it opens and says no more about a new one. Any
+        // error for it comes before the next answer to ABOUT, and a stop waits
+        // for that answer. A merge or split names its file in the same way but
+        // selects nothing. Another engine has to report a finished load.
+        if (line.starts_with("MESSAGE DATABASE LOAD DONE") ||
+            (switching_ && recovery_.isRapfi() && line.starts_with("MESSAGE Opening ") &&
+             line.contains(" database at ")))
+            loadFailed_ = false;
         if (closing_) {
             replay_.clear();
             observe(line, recovery_.isRapfi() && reply != Reply::None);
@@ -962,7 +1014,7 @@ public:
             case Comment: return {Kind::Edit, "comment edit"};
             case Delete: return {Kind::Edit, "delete"};
             case Save: return {Kind::Save, "save"};
-            default: return {Kind::Context, "database switch"};
+            default: return {Kind::Context, ""};
             }
         }();
         enqueue(kind, [this, op, path = std::move(path), target, text = std::move(text)] {
@@ -990,13 +1042,7 @@ public:
             rawBlock_.clear();
             return error("Invalid engine command line");
         }
-        const auto head = [](std::string_view text) {
-            auto words = gomo::lex::splitLexemes(text);
-            std::string verb = words.empty() ? "" : std::string(words.front().text);
-            std::ranges::transform(verb, verb.begin(), [](char c) { return g_ascii_toupper(c); });
-            return verb;
-        };
-        auto verb = head(line);
+        auto verb = verbOf(line);
         if (verb.empty()) return error("Empty engine command");
         if (verb == "STOP" || verb == "YXSTOP") {
             const bool active = operation_ == Operation::Search;
@@ -1013,15 +1059,15 @@ public:
             return error("Raw command block too long");
         }
         rawBlock_.push_back(std::move(line));
-        if (verb == "DONE") verb = head(rawBlock_.front());
+        if (verb == "DONE") verb = verbOf(rawBlock_.front());
         else if (rawBlock_.size() > 1 || verb == "BOARD" || verb == "YXBOARD" ||
                  verb == "YXANALZ" || verb == "YXBLOCK" || verb == "SWAP2BOARD" ||
                  verb == "YXQUERYDATABASEALLT" || verb == "YXDELETEDATABASEONE" ||
                  verb == "YXEDITTEXTDATABASE" || verb == "YXEDITLABELDATABASE") return;
-        const bool search = verb == "BEGIN" || verb == "TURN" || verb == "BOARD" ||
-                            verb == "YXANALZ" || verb == "YXNBEST" || verb == "SWAP2BOARD";
-        // A search is dropped at shutdown without a word, like any other.
-        const auto kind = search ? Kind::Command : rawKind(verb);
+        const bool search = startsSearch(verb);
+        const auto kind = classify({rawBlock_.front()}); // the rest is its data, maybe free text
+        // A stop drops searches, and switches or settings that no edit needs, without a word.
+        const bool quiet = search || kind == Kind::Context || kind == Kind::Setting;
         enqueue(kind, [this, search, lines = std::exchange(rawBlock_, {})] {
             if (!search) {
                 send(lines);
@@ -1029,7 +1075,7 @@ public:
                 begin(Operation::RawSearch);
                 deadline(30000);
             }
-        }, search ? std::string() : verb);
+        }, quiet ? std::string() : verb);
     }
 
     void custom(const std::string &name, const std::vector<std::string> &args,
@@ -1045,12 +1091,16 @@ public:
                 stopSearch();
                 signal_search_aborted.emit();
             }
-            enqueue(Kind::Command, [this, command = std::move(*command)] {
-                const bool wait = !std::holds_alternative<gomo::Command::None>(command.completion);
+            const auto kind = classify(gomo::commandLines(*command));
+            enqueue(kind, [this, command = std::move(*command)] {
+                using gomo::Command;
+                // A stop does not wait for the reply that the profile names.
+                const auto completion = closing_ ? Command::Completion(Command::None{}) : command.completion;
+                const bool wait = !std::holds_alternative<Command::None>(completion);
                 // Snapshot earlier questions before this command can send
                 // an ABOUT of its own.
                 if (wait) begin(Operation::Extension);
-                if (!send(gomo::commandLines(command), command.completion)) {
+                if (!send(gomo::commandLines(command), completion)) {
                     if (wait) operation_ = Operation::Idle;
                     return;
                 }
@@ -1059,7 +1109,9 @@ public:
             return;
         }
         auto lines = protocol_.generateCustom(name, args, path);
-        if (!lines.empty()) enqueue(Kind::Command, [this, lines = std::move(lines)]{ send(lines); }, name);
+        if (lines.empty()) return;
+        const auto kind = classify(lines);
+        enqueue(kind, [this, lines = std::move(lines)] { send(lines); }, name);
     }
 
     std::vector<std::string> commandNames() const override
