@@ -1,6 +1,6 @@
 # ENG-07 — Choose reply recovery by engine profile
 
-**Status:** 🔲 OPEN (Backlog)
+**Status:** ACTIVE (Sprint 28)
 **Area:** `src/engine/engine_session.cpp`, `gomocup_profile.*`, `tests/test_proto11_session.cpp`, `docs/libgomo.md`
 **Priority:** P2
 **Source:** PROTO-11 exit review, 2026-12-23 (ENG-D)
