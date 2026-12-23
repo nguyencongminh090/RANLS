@@ -135,6 +135,7 @@ class Session final : public EngineSession, private gomo::EventSink {
     bool databaseTouched_ = false;  // selected, edited or reported by the engine
     bool databaseDisabled_ = false; // explicitly disabled, as opposed to unknown
     bool loadFailed_ = false;       // the last switch failed and may leave the old database open
+    bool switching_ = false;        // the last file named to the engine was for a switch
     std::optional<Closing> closing_;
     sigc::connection tick_;
     wire::RecoveryPolicy recovery_{profile_};
@@ -244,7 +245,7 @@ class Session final : public EngineSession, private gomo::EventSink {
         connected_ = true;
         recovery_ = wire::RecoveryPolicy(profile_);
         databaseKnown_ = obsoleteQuery_ = false;
-        databaseTouched_ = databaseDisabled_ = loadFailed_ = false;
+        databaseTouched_ = databaseDisabled_ = loadFailed_ = switching_ = false;
         rawBlock_.clear();
         protocol_.clearAnalysisState();
         return true;
@@ -656,6 +657,7 @@ class Session final : public EngineSession, private gomo::EventSink {
                 databaseDisabled_ = !*enabled;
             }
             if (verb == "YXSETDATABASE") databaseDisabled_ = false;
+            if (verb == "YXSETDATABASE" || verb.starts_with("YXDB")) switching_ = verb == "YXSETDATABASE";
             if (verb == "YXSETDATABASE" || verb.starts_with("YXEDIT") ||
                 verb.starts_with("YXDELETEDATABASE")) databaseTouched_ = true;
         }
@@ -735,9 +737,11 @@ class Session final : public EngineSession, private gomo::EventSink {
             loadFailed_ = true;
         // Rapfi names each file it opens and says no more about a new one. Any
         // error for it comes before the next answer to ABOUT, and a stop waits
-        // for that answer. Another engine has to report a finished load.
+        // for that answer. A merge or split names its file in the same way but
+        // selects nothing. Another engine has to report a finished load.
         if (line.starts_with("MESSAGE DATABASE LOAD DONE") ||
-            (recovery_.isRapfi() && line.starts_with("MESSAGE Opening ") && line.contains(" database at ")))
+            (switching_ && recovery_.isRapfi() && line.starts_with("MESSAGE Opening ") &&
+             line.contains(" database at ")))
             loadFailed_ = false;
         if (closing_) {
             replay_.clear();

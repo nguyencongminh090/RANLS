@@ -572,6 +572,7 @@ TEST_CASE("ENG-09: a custom command that switches and edits at once is held back
     CHECK(s.database() == Lines{"YXSETDATABASE old.db", "YXEDITLABELDATABASE 1,7 A", "YXSAVEDATABASE", "END"});
     REQUIRE(s.errors.size() == 1);
     CHECK(contains(s.errors[0], "not sent: openlabel, label edit"));
+    CHECK_FALSE(contains(s.errors[0], "not confirmed")); // label A was saved first
 }
 
 TEST_CASE("ENG-09: a custom edit and a custom save reach the engine before END")
@@ -782,6 +783,35 @@ TEST_CASE("ENG-09: after a load that really failed, the open database is saved a
                                     "YXSETDATABASE bad.db", "YXSAVEDATABASE", "END"});
         REQUIRE(s.errors.size() == size_t(edit));
         if (edit) CHECK(contains(s.errors[0], "not sent: label edit"));
+    }
+}
+
+TEST_CASE("ENG-09: only another switch ends a failed one, and not the file of a merge or split")
+{
+    for (const std::string command : {"YXDBMERGE", "YXDBSPLIT"}) {
+        for (const bool again : {false, true}) {
+            CAPTURE(command);
+            CAPTURE(again);
+            Shutdown s;
+            s.ctrl.startEngine();
+            s.ctrl.database(Select, {}, "old.db");
+            s.ctrl.database(Select, {}, "bad.db");
+            REQUIRE(pump([&] { return !s.errors.empty(); }));
+            s.errors.clear();
+            s.ctrl.sendRawCommand(command + " part.db");
+            if (again) s.ctrl.database(Select, {}, "new.db");
+            pump([] { return false; }, 100ms);
+            s.ctrl.analyze();
+            s.ctrl.database(Label, {7, 1}, "B");
+            s.stop();
+            REQUIRE(s.stopped());
+            const auto lines = s.lines();
+            CHECK(std::ranges::count(lines, command + " part.db") == 1);
+            CHECK(std::ranges::count(lines, "YXEDITLABELDATABASE 1,7 B") == int(again));
+            CHECK(std::ranges::count(lines, "YXSAVEDATABASE") == 1);
+            REQUIRE(s.errors.size() == size_t(!again));
+            if (!again) CHECK(contains(s.errors[0], "not sent: label edit"));
+        }
     }
 }
 

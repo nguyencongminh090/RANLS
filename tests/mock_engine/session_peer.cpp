@@ -164,6 +164,13 @@ int database(int argc, char **argv)
             }
             say("MESSAGE DATABASE LOAD DONE");
             say("MESSAGE Loaded Yixin database (2 records) using 0 ms.");
+        } else if (line.starts_with("YXDBMERGE ") || line.starts_with("YXDBSPLIT ")) {
+            // Both name their file with the same line as a switch. A split
+            // always makes a new file, and 0.43 makes one for a merge too.
+            const auto path = line.substr(10);
+            say("MESSAGE Opening yixin database at " + path + " ...");
+            say("MESSAGE DATABASE SAVE START " + path);
+            say("MESSAGE DATABASE SAVE DONE");
         } else if (line == "BOARD" || line == "YXBOARD") {
             block = line;
         } else if (line.starts_with("YXNBEST ") || line == "BEGIN" ||
