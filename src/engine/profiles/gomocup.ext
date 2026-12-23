@@ -1,0 +1,2 @@
+# Basic Gomocup peer. No Yixin configuration, queries or analysis.
+capabilities analysis=false can_stop=false max_multi_pv=1

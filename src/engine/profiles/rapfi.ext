@@ -1,0 +1,5 @@
+# RANLS Rapfi / Yixin defaults. 0 means no profile PV cap.
+capabilities analysis=true can_stop=true max_multi_pv=0
+option showDetail type=int min=0 max=3 default=3 setter="INFO SHOW_DETAIL {value}"
+parse databaseDone regex="^MESSAGE DATABASE DONE$"
+parse databaseRefresh regex="^MESSAGE DATABASE REFRESH$"
