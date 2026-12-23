@@ -620,6 +620,33 @@ TEST_CASE("ENG-09: a custom switch or setting with no edit behind it is still na
     CHECK(contains(s.errors[0], "Commands were not sent: opennew, renju"));
 }
 
+TEST_CASE("ENG-09: a typed or dialog switch or setting with no edit behind it is dropped without a word")
+{
+    Shutdown s;
+    s.search();
+    s.ctrl.database(Label, {7, 1}, "A");
+    s.ctrl.sendRawCommand("YXSETDATABASE new.db");
+    s.ctrl.database(Select, {}, "new.db");
+    s.ctrl.sendRawCommand("INFO rule 4");
+    s.stop();
+    REQUIRE(s.stopped());
+    CHECK(s.database() == Lines{"YXEDITLABELDATABASE 1,7 A", "YXSAVEDATABASE", "END"});
+    CHECK(s.errors.empty());
+}
+
+TEST_CASE("ENG-09: a typed edit behind a failed switch is named by its command")
+{
+    Shutdown s;
+    s.search("old.db");
+    s.ctrl.sendRawCommand("YXSETDATABASE bad.db");
+    for (const auto *line : {"YXEDITLABELDATABASE 2,2 A", "DONE"}) s.ctrl.sendRawCommand(line);
+    s.stop();
+    REQUIRE(s.stopped());
+    CHECK(s.database() == Lines{"YXSETDATABASE old.db", "YXSAVEDATABASE", "YXSETDATABASE bad.db", "END"});
+    REQUIRE(s.errors.size() == 1);
+    CHECK(contains(s.errors[0], "not sent: YXEDITLABELDATABASE"));
+}
+
 TEST_CASE("ENG-09: a stop drops and names a custom search, whatever else it sends")
 {
     // setup=position sends START, INFO and a board before the search itself.
