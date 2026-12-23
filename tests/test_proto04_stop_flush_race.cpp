@@ -18,7 +18,7 @@
 //
 // PROTO-11: both supported Rapfi versions also emit a trailing coordinate
 // after BOARD. The session now holds commands after every stopped search. It
-// asks a silent peer for its state and replaces it only if it is not Rapfi.
+// replaces a silent peer only with explicit evidence it is disposable.
 // See the integration report for live evidence.
 //
 // See docs/fix-log/2026-09-05-proto-04-stop-flush-race.md.
@@ -137,6 +137,8 @@ TEST_CASE("PROTO-04: a silent Move-intent stop cannot hold a query indefinitely"
     Fixture f;
 
     const auto before = f.proc.pid();
+    f.proc.signal_line_received.emit("MESSAGE RANLS disposable 1 (fixture)");
+    f.proc.signal_line_received.emit("OK");
     f.ctrl.requestEngineMove();
     REQUIRE(f.ctrl.engineState() == EngineController::EngineState::Analyzing);
     f.sent.clear();
@@ -144,14 +146,13 @@ TEST_CASE("PROTO-04: a silent Move-intent stop cannot hold a query indefinitely"
     f.ctrl.stopAnalysis();
     CHECK(f.sent == std::vector<std::string>{"STOP"});
 
-    // The echo peer never finishes and never says that it is Rapfi. Sending
-    // immediately risks pairing a real Rapfi BOARD reply with a future
-    // search. Ask once, then resume on a fresh child.
+    // Simulate a known disposable peer. Resume only on a fresh child,
+    // so the original BOARD reply can never satisfy a new search.
     f.ctrl.queryDatabase();
     CHECK(f.sent.size() == 1);
-    REQUIRE(pumpUntil([&]{ return f.sent.size() > 2; }));
+    REQUIRE(pumpUntil([&]{ return f.sent.size() > 1; }));
     CHECK(f.proc.pid() != before);
-    CHECK(f.sent == std::vector<std::string>{"STOP", "ABOUT", "yxquerydatabaseallt", "DONE"});
+    CHECK(f.sent == std::vector<std::string>{"STOP", "yxquerydatabaseallt", "DONE"});
 }
 
 TEST_CASE("PROTO-04: multiple deferred commands flush in order")

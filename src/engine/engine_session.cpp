@@ -72,7 +72,7 @@ struct Closing {
     Clock::time_point step, again;
     std::chrono::milliseconds gap{50};
     Phase phase = Phase::Settle;
-    int replies = 0, wanted = 0;            // answers to ABOUT
+    size_t replies = 0, wanted = 0;         // answers to ABOUT
     int saves = 0, saved = 0;               // requested and reported done
     std::string failure;
     bool database = false, delivered = false, hadChild = false;
@@ -102,7 +102,6 @@ class Session final : public EngineSession, private gomo::EventSink {
     GameRule rule_ = GameRule::Freestyle;
     Lines configuration_, rawBlock_;
     size_t rawBlockBytes_ = 0;
-    bool databaseEnabled_ = false;  // may be open, still loading or have failed to load
     bool databaseKnown_ = false;    // has answered a query
     bool obsoleteQuery_ = false;
     bool databaseTouched_ = false;  // selected, edited or reported by the engine
@@ -110,9 +109,7 @@ class Session final : public EngineSession, private gomo::EventSink {
     bool loadFailed_ = false;       // a failed switch may leave the old database open
     std::optional<Closing> closing_;
     sigc::connection tick_;
-    bool restrictedSupported_ = true;
-    bool started_ = false, rapfi_ = false; // what this child has shown so far
-    int asked_ = 0, askedBefore_ = 0; // unanswered ABOUTs, and those older than the current request
+    wire::RecoveryPolicy recovery_{profile_};
     int expiries_ = 0;
     int count_ = 0;
     std::vector<Coord> allowed_;
@@ -217,10 +214,9 @@ class Session final : public EngineSession, private gomo::EventSink {
             return false;
         }
         connected_ = true;
-        started_ = rapfi_ = false;
-        databaseEnabled_ = databaseKnown_ = obsoleteQuery_ = false;
+        recovery_ = wire::RecoveryPolicy(profile_);
+        databaseKnown_ = obsoleteQuery_ = false;
         databaseTouched_ = databaseDisabled_ = loadFailed_ = false;
-        asked_ = askedBefore_ = 0;
         rawBlock_.clear();
         protocol_.clearAnalysisState();
         return true;
@@ -270,7 +266,7 @@ class Session final : public EngineSession, private gomo::EventSink {
     void begin(Operation operation)
     {
         operation_ = operation;
-        askedBefore_ = asked_;
+        recovery_.begin();
         expiries_ = 0;
     }
 
@@ -299,18 +295,17 @@ class Session final : public EngineSession, private gomo::EventSink {
         ++expiries_;
         const bool draining = operation_ == Operation::Draining;
         const bool stoppable = profile_.capabilities.canStop;
-        // Replace a child only to get out of a search that it will not end. A
-        // new one would not start any faster, and killing one with a database
-        // could cost the file. Rapfi can say whether it still owes a move.
-        if (draining && started_ && !databaseEnabled_ &&
-            (!stoppable || (expiries_ > 1 && !rapfi_)))
+        // A timed-out move, raw search or command stays on this same
+        // scheduler. Replacement is reserved for a stopped search.
+        if (draining && recovery_.strategy() == wire::RecoveryPolicy::Strategy::RestartAfterTimeout &&
+            (!stoppable || expiries_ > 1))
             return replaceChild();
         if (expiries_ == 2) {
             error("Still waiting for the engine. If it is stuck, run !engine reload.");
-            if (!connected_) return; // a log observer requested shutdown
+            if (!connected_ || closing_) return; // a log observer requested shutdown
         }
-        if (rapfi_ || (draining && stoppable)) ask();
-        if (connected_) deadline(std::min(ms, 1 << 29) * 2);
+        if (recovery_.ordered()) ask();
+        if (connected_ && !closing_) deadline(std::min(ms, 1 << 29) * 2);
     }
 
     // Nothing tells which request a bare reply from the old child belongs to.
@@ -319,7 +314,7 @@ class Session final : public EngineSession, private gomo::EventSink {
     void replaceChild()
     {
         error("Engine reply timed out. Replacing the engine session.");
-        if (!connected_) return; // a log observer requested shutdown
+        if (!connected_ || closing_) return; // a log observer requested shutdown
         disconnectChild();
         process_.stop();
         if (!connectChild()) {
@@ -336,22 +331,6 @@ class Session final : public EngineSession, private gomo::EventSink {
         if (!process_.accepting()) return;
         if (legacy_) send({"ABOUT"});
         else finish(engine_->sendRaw("ABOUT"));
-    }
-
-    // Rapfi works through its input in order and ignores ABOUT while it thinks.
-    // Its reply to a question asked after the current request therefore shows
-    // that the request is over and no move is owed. An ignored question is
-    // never answered, so a reply that could belong to an older one proves
-    // nothing. Ask again until it cannot.
-    bool answered(const std::string &line)
-    {
-        if (!asked_ || !line.starts_with("name=")) return false;
-        --asked_;
-        const bool waiting = operation_ != Operation::Idle;
-        if (!askedBefore_) return waiting && rapfi_;
-        --askedBefore_;
-        if (waiting && asked_ > askedBefore_) ask();
-        return false;
     }
 
     void dispatch()
@@ -440,12 +419,12 @@ class Session final : public EngineSession, private gomo::EventSink {
         const auto now = Clock::now();
         if (now >= closing_->step) return finishShutdown();
         if (closing_->phase == Phase::Settle && operation_ == Operation::Idle) {
-            if (!rapfi_) return deliver();
+            if (!recovery_.ordered()) return deliver();
             // Rapfi 0.43 can still drop input right after its move. An answer
             // shows that it reads commands again.
             closing_->phase = Phase::Barrier;
             // Old ABOUT replies must not release a pending database switch.
-            closing_->wanted = closing_->replies + asked_ + 1;
+            closing_->wanted = closing_->replies + recovery_.outstanding() + 1;
             closing_->again = now;
             closing_->gap = std::chrono::milliseconds(50);
         }
@@ -455,7 +434,7 @@ class Session final : public EngineSession, private gomo::EventSink {
             if (closing_->delivered || closing_->saved < closing_->saves) return finishShutdown();
             return deliver();
         }
-        if (closing_->phase != Phase::Confirm && rapfi_ && now >= closing_->again) {
+        if (closing_->phase != Phase::Confirm && recovery_.ordered() && now >= closing_->again) {
             closing_->again = now + closing_->gap;
             closing_->gap *= 2;
             ask();
@@ -496,17 +475,17 @@ class Session final : public EngineSession, private gomo::EventSink {
             }
             closing_->delivered = true;
         }
-        if (!rapfi_) return finishShutdown(); // no ordered reply guarantee
+        if (!recovery_.ordered()) return finishShutdown(); // no ordered reply guarantee
         // Old unanswered questions may have been dropped. Send one more
         // than the number that could still reply, before waiting for proof.
-        const int stale = asked_;
+        const auto stale = recovery_.outstanding();
         closing_->wanted = closing_->replies + stale + 1;
-        for (int i = 0; i <= stale && closing_; ++i) ask();
+        for (size_t i = 0; i <= stale && closing_; ++i) ask();
     }
 
     // Replies are still needed while closing, but nothing may reach the board,
     // the database views or an extension any more.
-    void observe(const std::string &line)
+    void observe(const std::string &line, bool about)
     {
         const bool confirming = closing_->phase == Closing::Phase::Confirm;
         // Rapfi 0.43 reports a save after failing to open the file for it.
@@ -515,7 +494,7 @@ class Session final : public EngineSession, private gomo::EventSink {
         if (bad && closing_->failure.empty())
             closing_->failure = std::string(closing_->saves > closing_->saved ?
                 "The engine reported a database save error: " : "Engine error: ") + line;
-        if (line.starts_with("name=")) ++closing_->replies;
+        if (about) ++closing_->replies;
         if (confirming && closing_->saved < closing_->saves &&
             line.starts_with("MESSAGE Saved database file")) {
             ++closing_->saved;
@@ -537,7 +516,7 @@ class Session final : public EngineSession, private gomo::EventSink {
         if (!closing.dropped.empty()) add("Commands were not sent: " + closing.dropped);
         if (!closing.failure.empty()) add(closing.failure);
         else if (unsent.empty() && closing.database && !profile_.generic() &&
-                 !(rapfi_ && closing.confirmed()))
+                 !(recovery_.ordered() && closing.confirmed()))
             add("The database save was not confirmed by the engine");
         return text;
     }
@@ -568,7 +547,7 @@ class Session final : public EngineSession, private gomo::EventSink {
             if (writeFailed) problem += std::string(problem.empty() ? "" : ". ") + "Failed to send END";
         }
         disconnectChild();
-        const bool saving = closing.database && !(rapfi_ && closing.confirmed());
+        const bool saving = closing.database && !(recovery_.ordered() && closing.confirmed());
         const int grace = writeFailed ? 0 : closing.deadline.remaining(Clock::now(),
             saving ? launch_.databaseTimeoutMs : launch_.exitTimeoutMs);
         std::weak_ptr<void> guard = alive_;
@@ -651,18 +630,18 @@ class Session final : public EngineSession, private gomo::EventSink {
     void receive(const std::string &line)
     {
         if (!connected_) return;
-        if (line.starts_with("MESSAGE Rapfi 0.43.") || line.starts_with("name=\"Rapfi\", version=\"0.43."))
-            restrictedSupported_ = false;
-        rapfi_ = rapfi_ || line.starts_with("MESSAGE Rapfi ") || line.starts_with("name=\"Rapfi\"");
-        // Free text can come from a child that is still loading. Anything
-        // else, such as the OK for START, shows that it reads its input.
-        started_ = started_ || rapfi_ || !(line.starts_with("MESSAGE") || line.starts_with("DEBUG"));
         const auto previous = operation_;
         const bool searching = previous == Operation::Search;
-        const bool released = answered(line);
+        const auto reply = recovery_.observe(line);
+        using Reply = wire::RecoveryPolicy::Reply;
+        const bool waiting = previous != Operation::Idle && previous != Operation::Query;
+        // A question ignored during search may never be answered. Keep
+        // asking until the answer cannot belong to an earlier request.
+        if (waiting && reply == Reply::Older && recovery_.ordered() && recovery_.hasLaterProbe()) ask();
         if (!connected_) return;
-        if (released && !attach()) return crashed();
-        if (legacy_) {
+        // Log a stale ABOUT without letting an extension's completion
+        // matcher claim it. A current reply goes through the matcher first.
+        if (legacy_ || (previous == Operation::Extension && reply == Reply::Older)) {
             record_ = GomocupRecord::decode(line, size_);
             delivered_ = record_->event;
         } else {
@@ -687,20 +666,20 @@ class Session final : public EngineSession, private gomo::EventSink {
             else record.event = gomo::UnparsedEvent{line};
         }
         const bool desynced = engine_ && engine_->state() == gomo::EngineState::Desynced;
-        const bool complete = released || (legacy_
+        const bool matched = legacy_
             ? delivered_ && gomo::isTerminal(*delivered_) &&
                             !std::holds_alternative<gomo::ErrorEvent>(*delivered_)
-            : engine_->state() == gomo::EngineState::Ready);
+            : engine_->state() == gomo::EngineState::Ready;
+        const bool released = waiting && !matched && recovery_.ordered() && reply == Reply::Current;
+        if (released && !attach()) return crashed();
+        const bool complete = matched || released;
         const bool validMove = searching && complete && delivered_ &&
                                std::holds_alternative<gomo::BestMoveEvent>(*delivered_);
         if (complete && previous != Operation::Idle) {
             timer_.disconnect();
             operation_ = Operation::Idle;
-            if (delivered_ && gomo::isTerminal(*delivered_)) {
-                // A move settles every question that was asked before its search.
-                asked_ -= askedBefore_;
-                askedBefore_ = 0;
-            }
+            if (delivered_ && std::holds_alternative<gomo::BestMoveEvent>(*delivered_))
+                recovery_.moveReceived();
         }
         if (line.starts_with("MESSAGE DATABASE ")) databaseTouched_ = true;
         if (line.starts_with("ERROR Failed to create ") || line.starts_with("MESSAGE DATABASE LOAD FAILED"))
@@ -708,11 +687,11 @@ class Session final : public EngineSession, private gomo::EventSink {
         if (line.starts_with("MESSAGE DATABASE LOAD DONE")) loadFailed_ = false;
         if (closing_) {
             replay_.clear();
-            observe(line);
+            observe(line, recovery_.ordered() && reply != Reply::None);
             if (desynced) finishShutdown();
             return;
         }
-        if (line == "MESSAGE DATABASE REFRESH") databaseEnabled_ = databaseKnown_ = true;
+        if (line == "MESSAGE DATABASE REFRESH") databaseKnown_ = true;
         const bool showDatabase = !obsoleteQuery_;
         if (line == "MESSAGE DATABASE DONE") obsoleteQuery_ = false;
         if (!replay_.empty()) {
@@ -732,7 +711,7 @@ class Session final : public EngineSession, private gomo::EventSink {
             signal_search_aborted.emit();
         } else if (released && previous == Operation::Extension) {
             error("The engine finished without the reply that its profile expects");
-        } else if (searching && !complete && !allowed_.empty() && !restrictedSupported_) {
+        } else if (searching && !complete && !allowed_.empty() && !recovery_.restrictedSupported()) {
             error("This Rapfi version does not support YXANALZ");
             stopSearch();
             signal_search_aborted.emit();
@@ -749,12 +728,8 @@ public:
             protocol_.signal_log.emit(EngineMessageType::Debug, "stderr: " + line);
         });
         death_ = process_.signal_process_died.connect([this] { lost(); });
-        // Includes what the user or an extension asks. Counting too many only
-        // delays a release, missing one could end a live search.
         written_ = process_.signal_line_sent.connect([this](const std::string &line) {
-            asked_ += static_cast<int>(std::ranges::count_if(gomo::lex::splitLexemes(line), [](const auto &word) {
-                return word.text.size() == 5 && g_ascii_strncasecmp(word.text.data(), "ABOUT", 5) == 0;
-            }));
+            recovery_.sent(line);
         });
     }
 
@@ -802,12 +777,12 @@ public:
                 protocol_.setExtension(nullptr);
                 error("PTC rejected: command collides with the last valid engine profile");
             }
+            profile_.fallback = true;
         }
         if (!std::exchange(opening_, false)) return false;
         haveProfile_ = true;
         launch_ = config;
         configuration_.clear();
-        restrictedSupported_ = true;
         return connectChild();
     }
 
@@ -831,7 +806,7 @@ public:
         // Only Rapfi drops input while it thinks. Another peer has to finish
         // its search only if something is waiting to be sent after it.
         // A peer that has not named itself yet may be a Rapfi still loading.
-        const bool settle = !profile_.generic() && (rapfi_ || closing_->database);
+        const bool settle = !profile_.generic() && (recovery_.ordered() || closing_->database);
         if (operation_ != Operation::Idle) {
             interrupt(launch_.useYxStop);
             if (!closing_) return; // the stop could not be written
@@ -895,7 +870,7 @@ public:
     {
         enqueue(Kind::Search, [this, path = std::move(path), count, allowed = std::move(allowed)] {
             const auto &caps = profile_.capabilities;
-            if ((count && !caps.analysisCommand) || (!allowed.empty() && !restrictedSupported_) ||
+            if ((count && !caps.analysisCommand) || (!allowed.empty() && !recovery_.restrictedSupported()) ||
                 count < 0 || count > 99 || (caps.maxMultiPv && count > caps.maxMultiPv)) {
                 error("Unsupported analysis mode or PV count for this engine");
                 return;
@@ -998,7 +973,6 @@ public:
                     deadline(3000);
                 }
             } else if (send(std::move(lines)) && (op == Select || op == Enable || op == Disable)) {
-                databaseEnabled_ = op != Disable;
                 databaseKnown_ = false;
             }
         }, what);
@@ -1067,10 +1041,14 @@ public:
             }
             enqueue(Kind::Command, [this, command = std::move(*command)] {
                 const bool wait = !std::holds_alternative<gomo::Command::None>(command.completion);
-                if (send(gomo::commandLines(command), command.completion) && wait) {
-                    begin(Operation::Extension);
-                    deadline(3000);
+                // Snapshot earlier questions before this command can send
+                // an ABOUT of its own.
+                if (wait) begin(Operation::Extension);
+                if (!send(gomo::commandLines(command), command.completion)) {
+                    if (wait) operation_ = Operation::Idle;
+                    return;
                 }
+                if (wait && connected_ && !closing_) deadline(3000);
             }, name);
             return;
         }

@@ -38,8 +38,9 @@ For basic play with a standard peer, set a turn time in milliseconds.
 This mode uses `START`, `INFO timeout_turn`, `INFO timeout_match`,
 `INFO rule` and `BEGIN` or `BOARD`. A Rapfi depth setting cannot bound a
 standard peer. Analysis and Yixin database commands require a capable peer.
-A basic peer cannot be told to stop. RANLS waits `stop_timeout_ms` for the
-search to end, then starts a new engine process.
+A basic peer cannot be told to stop. RANLS discards its eventual move
+before sending the next request. If it never replies, use `!engine reload`
+when you are ready to end the session.
 
 ## Add a command
 
@@ -84,6 +85,11 @@ Use `!send` for single raw lines. Send complete board blocks through
 `DONE`. A raw `STOP` or `YXSTOP` cancels a partial block. The session
 discards any late move from a stopped search before starting the next
 one. RANLS never retries a move or mutation whose delivery is uncertain.
+Recognized raw searches such as `!send BEGIN` follow the same recovery
+rules as a move requested from the board. Their replies never place stones.
+[PROTO-12](todo/PROTO-12-raw-search-commands.md) lists additional raw
+commands whose searches the session cannot yet track.
+
 Check the database before repeating an edit. Save important edits before
 changing engines.
 
@@ -94,21 +100,29 @@ allocates its hash. RANLS keeps waiting and holds later commands in order.
 A database query is the exception. After three seconds RANLS sends the next
 command without waiting for the rows.
 
-While it waits for a move or a profile command, RANLS sends `ABOUT` to Rapfi
-at growing intervals. Rapfi ignores `ABOUT` during a search, so an answer
-shows that no move is on its way and the next command can go out. If the
-wait goes on, the log suggests `!engine reload`.
+For most engines RANLS waits for the move or the requested reply. Progress
+lines and answers to `ABOUT` can arrive while the engine is still thinking.
+If a stopped search stays silent, the log suggests `!engine reload`. An
+unknown engine now stays alive even after the stop timeout.
 
-RANLS starts a new engine process by itself only when a stopped search does
-not end, and only if all of these are true:
+Rapfi 0.43.02 and 0.44.01 ignore `ABOUT` while thinking and print the move
+before answering later questions. RANLS checks the startup banner or a
+solicited identity reply and requires a successfully loaded profile with
+analysis, stop support and the standard search encoder. A command-only
+profile can qualify. A rejected profile, a conflicting identity or a
+different version leaves the session waiting for the normal reply.
 
-- The engine is not Rapfi. An engine that can be stopped gets a second,
-  longer wait first.
-- The engine has replied to something, so it is not still starting.
-- No database has been opened.
+For these verified versions RANLS sends `ABOUT` at increasing intervals
+while a move or profile command is overdue. Only a matching answer to a
+later question can end the wait. Questions sent from the console, a
+`.ptc` file or a profile also count. If an answer could be old, RANLS
+keeps waiting. Reload clears this evidence.
 
-The new process gets the current settings. Commands that were already sent
-are not repeated.
+Automatic replacement is reserved for explicitly recognized disposable
+peers. Only the test fixture currently qualifies. It must have acknowledged
+startup with `OK`, stalled after a stop request and shown no sign of a
+possible open database. A stoppable peer gets a second, longer wait. The
+fresh child receives the settings and queued work that was never sent.
 
 ### Errors
 

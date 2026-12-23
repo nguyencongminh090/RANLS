@@ -54,6 +54,7 @@ struct SessionFixture {
     }
 };
 
+constexpr const char *kDisposable = "MESSAGE RANLS disposable 1 (fixture)";
 constexpr const char *kBanner = "MESSAGE Rapfi 0.44.01 (fixture)";
 constexpr const char *kAbout = "name=\"Rapfi\", version=\"0.44.01\", author=\"fixture\"";
 }
@@ -240,6 +241,7 @@ TEST_CASE("PROTO-11: database blocks preserve child paths and labels, mutations 
     REQUIRE(f.game.makeMove({8, 3}));
     f.ctrl.startEngine();
     using enum DatabaseOperation;
+    f.reply(kDisposable);
     f.ctrl.database(Select, {}, "trial copy.db");
     f.ctrl.queryDatabase();
     f.proc.signal_line_received.emit("MESSAGE DATABASE REFRESH");
@@ -273,10 +275,14 @@ TEST_CASE("PROTO-11: database blocks preserve child paths and labels, mutations 
     CHECK(f.count("BOARD") == 0);
     f.reply("5,2");
     CHECK(f.game.isAnalyzing());
-    // Without a database an unresponsive engine can go. Its edits are not repeated.
+    // Submitting a disable is no proof that it ran. Even a disposable
+    // peer must finish the stopped move. Its edits are never repeated.
     f.ctrl.stopAnalysis();
     f.ctrl.requestEngineMove();
-    REQUIRE(pump([&]{ return f.proc.pid() != child; }));
+    CHECK_FALSE(pump([&]{ return f.proc.pid() != child; }, 400));
+    CHECK(f.count("BOARD") == 1);
+    f.reply("4,1");
+    CHECK(f.played.empty());
     CHECK(f.game.isAnalyzing());
     CHECK(f.count("YXSETDATABASE trial copy.db") == 1);
     CHECK(f.count("YXDELETEDATABASEONE") == 1);
@@ -658,6 +664,7 @@ TEST_CASE("PROTO-11: no engine with an open database is replaced, however it was
         f.game.setEngineConfig(cfg);
         f.ctrl.startEngine();
         const auto child = f.proc.pid();
+        f.reply(kDisposable);
         f.reply("OK");
         if (raw) {
             f.ctrl.sendRawCommand("YXSETDATABASE fixture.db");
@@ -674,7 +681,7 @@ TEST_CASE("PROTO-11: no engine with an open database is replaced, however it was
     }
 }
 
-TEST_CASE("PROTO-11: another engine is replaced only after it has started and stayed silent")
+TEST_CASE("PROTO-11: a disposable peer is replaced only after it has started and stayed silent")
 {
     for (bool basic : {true, false}) {
         CAPTURE(basic);
@@ -684,7 +691,9 @@ TEST_CASE("PROTO-11: another engine is replaced only after it has started and st
         f.game.setEngineConfig(cfg);
         f.ctrl.startEngine();
         const auto child = f.proc.pid();
+        f.reply(kDisposable);
         f.reply("MESSAGE loading network");
+        f.reply("INFO DEPTH 7");
         f.ctrl.requestEngineMove();
         f.ctrl.stopAnalysis();
         f.ctrl.requestEngineMove();
@@ -695,8 +704,11 @@ TEST_CASE("PROTO-11: another engine is replaced only after it has started and st
         REQUIRE(pump([&]{ return f.proc.pid() != child; }));
         CHECK(f.count("BEGIN") == 2);
         CHECK(f.game.isAnalyzing());
-        // It may answer ABOUT while it thinks, so that would prove nothing.
-        if (basic) CHECK(f.count("ABOUT") == 0);
+        CHECK(f.count("ABOUT") == 0);
+        const auto replacement = f.proc.pid();
+        f.ctrl.stopAnalysis();
+        f.reply("OK"); // the replacement has not identified itself
+        CHECK_FALSE(pump([&]{ return f.proc.pid() != replacement; }, 250));
     }
 }
 
@@ -774,4 +786,254 @@ TEST_CASE("PROTO-11: only the last of many waiting configurations is sent")
     CHECK(f.count("START 15") == 1);
     CHECK(f.count("INFO thread_num 70") == 1);
     CHECK(f.errors.empty());
+}
+
+TEST_CASE("ENG-07: a started unidentified peer stays put even if it answers while busy")
+{
+    for (const char *backend : {"managed", "legacy"}) {
+        CAPTURE(backend);
+        g_setenv("RANLS_ENGINE_BACKEND", backend, true);
+        SessionFixture f;
+        g_unsetenv("RANLS_ENGINE_BACKEND");
+        f.game.setEngineConfig(SessionFixture::silent(f.game.engineConfig()));
+        f.ctrl.startEngine();
+        const auto pid = f.proc.pid();
+        f.reply("OK");
+        f.ctrl.sendRawCommand("ABOUT");
+        f.ctrl.requestEngineMove();
+        f.ctrl.stopAnalysis();
+        f.ctrl.requestEngineMove();
+        f.reply("name=\"Busy\", version=\"1\"");
+        f.reply("INFO DEPTH 9");
+        REQUIRE(pump([&]{ return !f.errors.empty(); }));
+        CHECK(f.proc.pid() == pid);
+        CHECK(f.count("BEGIN") == 1);
+        f.reply("5,2");
+        CHECK(f.played.empty());
+        CHECK(f.count("BEGIN") == 2);
+        f.reply("3,2");
+        CHECK(f.played == std::vector<Coord>{{2, 3}});
+    }
+}
+
+TEST_CASE("ENG-07: conflicting identity invalidates a probe and remains unsafe until reload")
+{
+    for (const auto *conflict : {"name=\"Other\", version=\"0.44.01\"",
+                                 "name=\"Rapfi\", version=\"0.43.02\"",
+                                 "name=\"Rapfi\", version=\"0.44.010\"",
+                                 "name=\"Other\", name=\"Rapfi\", version=\"0.44.01\"",
+                                 "MESSAGE Rapfi 0.44.010 (custom build)",
+                                 "MESSAGE Rapfi 0.45.00"}) {
+        CAPTURE(conflict);
+        SessionFixture f;
+        f.game.setEngineConfig(SessionFixture::silent(f.game.engineConfig()));
+        f.ctrl.startEngine();
+        f.reply(kBanner);
+        f.ctrl.sendRawCommand("BEGIN");
+        f.ctrl.sendRawCommand("STOP");
+        f.ctrl.requestEngineMove();
+        REQUIRE(pump([&]{ return f.count("ABOUT") == 1; }));
+        f.reply(conflict);
+        f.reply(kAbout);
+        CHECK(f.count("BEGIN") == 1);
+        f.reply("5,2");
+        CHECK(f.played.empty());
+        CHECK(f.count("BEGIN") == 2);
+    }
+}
+
+TEST_CASE("ENG-07: unknown, basic and rejected profiles cannot borrow Rapfi ordering")
+{
+    for (const char *profile : {"", "gomocup", "missing/rapfi.ext"}) {
+        CAPTURE(profile);
+        SessionFixture f;
+        auto cfg = SessionFixture::silent(f.game.engineConfig());
+        cfg.protocolProfilePath = profile;
+        f.game.setEngineConfig(cfg);
+        f.ctrl.startEngine();
+        f.errors.clear();
+        const auto pid = f.proc.pid();
+        if (*profile) f.reply(kBanner);
+        f.reply("OK");
+        f.ctrl.requestEngineMove();
+        f.ctrl.stopAnalysis();
+        f.ctrl.requestEngineMove();
+        REQUIRE(pump([&]{ return !f.errors.empty(); }));
+        f.reply(kAbout);
+        CHECK(f.proc.pid() == pid);
+        CHECK(f.count("BEGIN") == 1);
+        f.reply("5,2");
+        CHECK(f.played.empty());
+        CHECK(f.count("BEGIN") == 2);
+    }
+}
+
+TEST_CASE("ENG-07: replay both Rapfi releases with ignored probes and delayed extension replies")
+{
+    session_test::Files files;
+    const auto ptc = files.dir / "ask.ptc", ext = files.dir / "ask.ext";
+    std::ofstream(ptc) << "ptc_version = 1\nextends = \"gomocup\"\n[[command]]\n"
+                          "name = \"identify\"\ngroup = \"info\"\nsend = \"about\"\n";
+    std::ofstream(ext) << "command probe name=ABOUT\n";
+    for (const char *backend : {"managed", "legacy"}) for (const std::string version : {"0.43.02", "0.44.01"}) {
+        CAPTURE(backend);
+        CAPTURE(version);
+        const auto build = version + " (clang++ 21.1.8 on Linux SSE41 AVX2 AVX512 BMI2 VNNI)";
+        const auto about = "name=\"Rapfi\", version=\"" + build +
+            "\", author=\"Rapfi developers (see AUTHORS file)\", country=\"China\"";
+        g_setenv("RANLS_ENGINE_BACKEND", backend, true);
+        SessionFixture f;
+        g_unsetenv("RANLS_ENGINE_BACKEND");
+        auto cfg = SessionFixture::silent(f.game.engineConfig());
+        const bool managed = std::string_view(backend) == "managed";
+        if (managed) cfg.protocolProfilePath = session_test::utf8(ext);
+        cfg.protocolExtensionPath = session_test::utf8(ptc);
+        f.game.setEngineConfig(cfg);
+        f.ctrl.startEngine();
+        const auto pid = f.proc.pid();
+        f.reply("MESSAGE Rapfi " + build);
+        f.ctrl.sendRawCommand("AbOuT");
+        f.ctrl.sendCustomCommand("identify", {});
+        if (managed) f.ctrl.sendCustomCommand("probe", {});
+        const size_t old = managed ? 3 : 2;
+        REQUIRE(f.sent.size() == old);
+        f.ctrl.sendRawCommand("BEGIN");
+        f.ctrl.sendRawCommand("STOP");
+        f.ctrl.requestEngineMove();
+        f.reply("UNKNOWN command");
+        CHECK(f.count("BEGIN") == 1);
+        REQUIRE(pump([&]{ return f.count("ABOUT") >= (managed ? 3 : 2); }));
+        for (size_t i = 0; i < old; ++i) {
+            f.reply(about);
+            CHECK(f.count("BEGIN") == 1);
+        }
+        f.reply(about);
+        CHECK(f.count("BEGIN") == 2);
+        f.reply("3,2");
+        CHECK(f.played == std::vector<Coord>{{2, 3}});
+        CHECK(f.proc.pid() == pid);
+    }
+}
+
+TEST_CASE("ENG-07: late ABOUT cannot confer ordering on a new child")
+{
+    SessionFixture f;
+    f.game.setEngineConfig(SessionFixture::silent(f.game.engineConfig()));
+    f.ctrl.startEngine();
+    f.reply(kBanner);
+    f.ctrl.sendRawCommand("ABOUT");
+    const auto pid = f.proc.pid();
+    f.ctrl.reloadEngine();
+    REQUIRE(pump([&]{ return f.ctrl.engineState() == EngineController::EngineState::Idle; }));
+    REQUIRE(f.proc.pid() != pid);
+    f.sent.clear();
+    f.errors.clear();
+    f.reply(kAbout); // no outstanding question on this child
+    f.ctrl.requestEngineMove();
+    f.ctrl.stopAnalysis();
+    f.ctrl.requestEngineMove();
+    REQUIRE(pump([&]{ return !f.errors.empty(); }));
+    CHECK(f.count("ABOUT") == 0);
+    f.reply(kAbout);
+    CHECK(f.count("BEGIN") == 1);
+    f.reply("5,2");
+    CHECK(f.played.empty());
+    CHECK(f.count("BEGIN") == 2);
+}
+
+TEST_CASE("ENG-07: possible databases and identity conflicts bar even a disposable peer")
+{
+    for (const char *evidence : {"  yxsetdatabase trial.db", "info usedatabase 1", "edit",
+                                 "MESSAGE DATABASE LOAD FAILED trial.db", kBanner}) {
+        CAPTURE(evidence);
+        SessionFixture f;
+        f.game.setEngineConfig(SessionFixture::silent(f.game.engineConfig()));
+        f.ctrl.startEngine();
+        const auto pid = f.proc.pid();
+        f.reply(kDisposable);
+        f.reply("OK");
+        const std::string_view line = evidence;
+        if (line.starts_with("MESSAGE")) f.reply(evidence);
+        else if (line == "edit") f.ctrl.database(DatabaseOperation::Label, {3, 2}, "VC");
+        else f.ctrl.sendRawCommand(evidence);
+        f.ctrl.requestEngineMove();
+        f.ctrl.stopAnalysis();
+        f.ctrl.requestEngineMove();
+        REQUIRE(pump([&]{ return !f.errors.empty(); }));
+        CHECK(f.proc.pid() == pid);
+        CHECK(f.count("BEGIN") == 1);
+        f.reply("5,2");
+        CHECK(f.count("BEGIN") == 2);
+        CHECK(f.played.empty());
+        if (line == "edit") CHECK(f.count("YXEDITLABELDATABASE 2,3 VC") == 1);
+    }
+}
+
+TEST_CASE("ENG-07: an unverified Rapfi patch still lacks 0.43 restricted analysis")
+{
+    SessionFixture f;
+    f.game.setEngineConfig(SessionFixture::silent(f.game.engineConfig()));
+    f.ctrl.startEngine();
+    f.reply("MESSAGE Rapfi 0.43.020 (custom)");
+    f.ctrl.analyzeMoves({{1, 4}});
+    CHECK(f.sent.empty());
+    REQUIRE(f.errors.size() == 1);
+    f.ctrl.requestEngineMove();
+    f.ctrl.stopAnalysis();
+    f.ctrl.requestEngineMove();
+    REQUIRE(pump([&]{ return f.errors.size() == 2; }));
+    CHECK(f.count("ABOUT") == 0);
+    CHECK(f.count("BEGIN") == 1);
+}
+
+TEST_CASE("ENG-07: rejected requests create no probe debt and a solicited identity can verify Rapfi")
+{
+    session_test::Files files;
+    const auto ext = files.dir / "extra.ext";
+    std::ofstream(ext) << "command probe name=ABOUT args=int\n"
+                          "command compute name=COMPUTE until=error\n";
+    SessionFixture f;
+    auto cfg = SessionFixture::silent(f.game.engineConfig());
+    cfg.protocolProfilePath = session_test::utf8(ext);
+    f.game.setEngineConfig(cfg);
+    f.ctrl.startEngine();
+    f.ctrl.sendCustomCommand("probe", {"bad"});
+    f.ctrl.sendRawCommand("ABOUT\nEND");
+    CHECK(f.sent.empty());
+    f.ctrl.sendRawCommand("ABOUT");
+    f.reply(kAbout);
+    f.ctrl.sendCustomCommand("compute", {});
+    REQUIRE(f.sent.back() == "COMPUTE");
+    f.ctrl.requestEngineMove();
+    f.reply("ERROR unsupported");
+    REQUIRE(f.count("BEGIN") == 1);
+    f.ctrl.stopAnalysis();
+    f.ctrl.requestEngineMove();
+    REQUIRE(pump([&]{ return f.count("ABOUT") == 2; }));
+    f.reply(kAbout);
+    CHECK(f.count("BEGIN") == 2);
+}
+
+TEST_CASE("ENG-07: a stale manual ABOUT cannot satisfy an extension waiting for its own reply")
+{
+    session_test::Files files;
+    const auto ext = files.dir / "probe.ext";
+    std::ofstream(ext) << "command probe name=ABOUT until=token:name=\n";
+    for (const auto *answer : {kAbout, "name=\"Other\", version=\"2\""}) {
+        CAPTURE(answer);
+        SessionFixture f;
+        auto cfg = SessionFixture::silent(f.game.engineConfig());
+        cfg.protocolProfilePath = session_test::utf8(ext);
+        f.game.setEngineConfig(cfg);
+        f.ctrl.startEngine();
+        f.ctrl.sendRawCommand("ABOUT");
+        f.ctrl.sendCustomCommand("probe", {});
+        f.ctrl.requestEngineMove();
+        REQUIRE(f.sent == std::vector<std::string>{"ABOUT", "ABOUT"});
+        f.reply(answer);
+        CHECK(f.count("BEGIN") == 0);
+        f.reply(answer);
+        CHECK(f.count("BEGIN") == 1);
+        CHECK(f.errors.empty());
+    }
 }
