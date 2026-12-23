@@ -1,6 +1,6 @@
 # ENG-10 — Close the window on the first try without an engine
 
-**Status:** 🔲 OPEN (Backlog)
+**Status:** ✅ FIXED. One close request now ends the app when no engine is running, also after a failed start or a crash. The [fix-log](../fix-log/2026-12-23-eng10-first-window-close-ignored.md) has the results, and a database save that the old behaviour could skip.
 **Area:** `src/main_window.cpp` (close request handler, `requestGracefulClose`), window tests
 **Priority:** P2
 **Source:** ENG-06 review after PR #100, 2026-12-23

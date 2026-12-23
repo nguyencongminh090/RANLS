@@ -82,6 +82,9 @@ internal tracking files for traceability.
   the engine or close the window. Each one is saved in the database you chose for
   it, or the log says that it was not sent. The log also says when the engine did
   not confirm the save (ENG-06, ENG-09).
+- The window closes on the first click when no engine is running. That click used
+  to do nothing. If you kept working after it, the next one could close the app
+  before the engine had saved its database (ENG-10).
 
 ## [0.12.0] - 2026-11-12
 
