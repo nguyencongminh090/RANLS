@@ -201,6 +201,7 @@ points at sprint start to 0 at the end date.
 | 2026-12-23 | 0 / 22 items | — | ENG-04 added on user request and merged into main (PR #98, `291a2c1`). ENG-05 to ENG-08 are in the Backlog. |
 | 2026-12-23 | 0 / 23 items | — | ENG-05 added on user request and merged into main (PR #99, `42b6a5f`). ENG-06 to ENG-08 are in the Backlog. |
 | 2026-12-23 | 0 / 24 items | — | ENG-06 added on user request and merged into main (PR #100, `8e7a0bc`). ENG-07 and ENG-08 remain in the Backlog. |
+| 2026-12-23 | 0 / 25 items | — | ENG-07 added on user request and merged into main (PR #101, `e8291c4`). ENG-08 remains in the Backlog. |
 
 To render this as a chart, ask for it explicitly (Artifact, on request — see `/CLAUDE.md` "Sprint
 cadence": don't auto-render on every update).
