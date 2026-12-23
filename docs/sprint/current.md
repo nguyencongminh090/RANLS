@@ -12,6 +12,7 @@
 
 | CODE | Summary | Depends on | Points | Status |
 |---|---|---|---|---|
+| ENG-07 | Choose reply recovery by engine profile | PROTO-11 | — | Active. Added mid-sprint on user request. |
 | ENG-06 | Preserve pending database edits on stop and reload | ENG-04, ENG-05 | — | ✅ Done ([PR #100](https://github.com/nguyencongminh090/RANLS/pull/100), `8e7a0bc`). Added mid-sprint on user request. |
 | ENG-05 | Report each engine exit once with its cause | ENG-04 | — | ✅ Done ([PR #99](https://github.com/nguyencongminh090/RANLS/pull/99), `42b6a5f`). Added mid-sprint on user request. |
 | ENG-04 | Drain both engine output pipes during shutdown | PROTO-11 | — | ✅ Done ([PR #98](https://github.com/nguyencongminh090/RANLS/pull/98), `291a2c1`). Added mid-sprint on user request. |

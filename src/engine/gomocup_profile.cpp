@@ -2,7 +2,9 @@
 #include "embedded_profiles.h"
 #include "protocol_extension.h"
 
+#include <gomo/core/record.hpp>
 #include <gomo/profile/completion.hpp>
+#include <glib.h>
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
@@ -109,5 +111,108 @@ Profile::command(const gp::CommandDef &def, const std::vector<std::string> &args
         });
     }
     return std::move(*command);
+}
+
+RecoveryPolicy::RecoveryPolicy(const Profile &profile)
+    : compatible_(!profile.generic() && profile.capabilities.canStop && !profile.encoder),
+      accepted_(!profile.fallback)
+{}
+
+RecoveryPolicy::Strategy RecoveryPolicy::strategy() const
+{
+    if (accepted_) {
+        if (compatible_ && (peer_ == Peer::Rapfi43 || peer_ == Peer::Rapfi44))
+            return Strategy::OrderedAboutProbe;
+        if (peer_ == Peer::Disposable && started_ && !databasePossible_)
+            return Strategy::RestartAfterTimeout;
+    }
+    return Strategy::WaitForTerminal;
+}
+
+bool RecoveryPolicy::isRapfi() const
+{
+    return peer_ == Peer::Rapfi43 || peer_ == Peer::Rapfi44 || peer_ == Peer::OtherRapfi;
+}
+
+RecoveryPolicy::Peer RecoveryPolicy::rapfi(std::string_view version)
+{
+    // Restricted analysis is absent across 0.43.x. Ordering was checked only
+    // on the releases below. All of them append a parenthesized build string.
+    if (version.starts_with("0.43.")) restricted_ = false;
+    const auto suffix = version.find(" (");
+    if (suffix != version.npos && version.ends_with(')')) version = version.substr(0, suffix);
+    if (version == "0.43.01" || version == "0.43.02") return Peer::Rapfi43;
+    if (version == "0.44.01") return Peer::Rapfi44;
+    return Peer::OtherRapfi;
+}
+
+void RecoveryPolicy::identify(Peer peer)
+{
+    // Conflicting evidence stays ambiguous for the lifetime of the child.
+    if (peer_ == Peer::Unidentified) peer_ = peer;
+    else if (peer_ != peer) peer_ = Peer::Unknown;
+}
+
+void RecoveryPolicy::sent(std::string_view line)
+{
+    const auto words = gomo::lex::splitLexemes(line);
+    const auto matches = [](std::string_view word, std::string_view expected) {
+        return word.size() == expected.size() &&
+               g_ascii_strncasecmp(word.data(), expected.data(), word.size()) == 0;
+    };
+    // A failed switch, disable or edit may leave a database open. Keep
+    // that possibility for the rest of this child, even without a REFRESH.
+    if (!words.empty() && !databasePossible_) {
+        auto verb = std::string(words.front().text);
+        std::ranges::transform(verb, verb.begin(), [](char c) { return g_ascii_toupper(c); });
+        databasePossible_ = verb.contains("DATABASE") || verb.starts_with("YXDB") ||
+            verb == "YXLIBTODB" || (verb == "INFO" && words.size() >= 2 &&
+                                    matches(words[1].text, "usedatabase"));
+    }
+    // Count on admission, including raw, profile and .ptc writes. An extra
+    // question can only delay release. Missing one can end a live search.
+    for (auto word : words)
+        if (matches(word.text, "ABOUT")) ++outstanding_;
+}
+
+RecoveryPolicy::Reply RecoveryPolicy::observe(std::string_view line)
+{
+    constexpr std::string_view banner = "MESSAGE Rapfi ";
+    if (line == "OK") started_ = true;
+    if (line.starts_with("MESSAGE DATABASE ") || line.starts_with("MESSAGE Saved database file") ||
+        line.starts_with("ERROR Failed to create ")) databasePossible_ = true;
+    // Only the explicitly marked disposable peer used by PROTO-04 and
+    // PROTO-11 is eligible. The banner alone does not prove it reads input.
+    if (line == "MESSAGE RANLS disposable 1 (fixture)") identify(Peer::Disposable);
+    if (line.starts_with(banner)) identify(rapfi(line.substr(banner.size())));
+    if (!line.starts_with("name=")) return Reply::None;
+
+    // Keep both fields so duplicate names or versions cannot overwrite
+    // conflicting evidence. No unsolicited reply can establish ordering.
+    static const gomo::grammar::RecordSpec about{
+        .pairs = gomo::grammar::PairForm::Equals, .delimiter = ",",
+        .keys = {{"name"}, {"version"}}};
+    auto record = gomo::grammar::readRecord(about, line);
+    Peer peer = Peer::Unknown;
+    if (record && record->fields.size() == 2 && record->find("name") &&
+        record->find("name")->text == "Rapfi" && record->find("version"))
+        peer = rapfi(record->find("version")->text);
+    if (outstanding_ || peer_ != Peer::Unidentified || peer == Peer::Unknown) identify(peer);
+    // Even a peer without ordered recovery can have an explicit profile
+    // command waiting for its own ABOUT. Its older replies are still stale.
+    if (!outstanding_ || !record || !record->find("name")) return Reply::None;
+
+    --outstanding_;
+    if (!older_) return Reply::Current;
+    --older_;
+    return Reply::Older;
+}
+
+void RecoveryPolicy::moveReceived()
+{
+    // An ordered move settles probes from before the search. A probe
+    // issued during it could still answer after the move.
+    if (ordered()) outstanding_ -= older_;
+    older_ = 0;
 }
 } // namespace wire

@@ -157,6 +157,36 @@ TEST_CASE("ENG-06: a database is saved before the engine is told to open another
     CHECK(s.errors.empty());
 }
 
+TEST_CASE("ENG-07: every Rapfi keeps the careful stop, whatever its version or profile")
+{
+    // Giving up on a move needs verified behaviour. A stop starts no search, so
+    // it only needs an engine that consistently says it is Rapfi.
+    session_test::Files files;
+    const auto encoder = files.dir / "encoder.ext";
+    std::ofstream(encoder) << "option depth type=int setter=\"INFO max_depth {value}\"\n"
+                              "limit maxDepth option=depth\n"
+                              "request limits=options\nrequest line=\"BEGIN\"\n";
+    const std::pair<std::string, std::string> setups[] = {
+        {"0.43.01", ""}, {"0.45.00", ""}, {"0.43.02", "missing/rapfi.ext"},
+        {"0.44.01", session_test::utf8(encoder)}};
+    for (const auto &[version, profile] : setups) {
+        CAPTURE(version);
+        CAPTURE(profile);
+        Shutdown s("lossy version=" + version, profile);
+        s.search();
+        s.errors.clear(); // the rejected profile
+        s.ctrl.database(Label, {7, 1}, "A");
+        s.ctrl.database(Select, {}, "second.db");
+        s.ctrl.database(Label, {7, 1}, "B");
+        s.stop();
+        REQUIRE(s.stopped());
+        CHECK(s.database() == std::vector<std::string>{
+            "YXEDITLABELDATABASE 1,7 A", "YXSAVEDATABASE", "YXSETDATABASE second.db",
+            "YXEDITLABELDATABASE 1,7 B", "YXSAVEDATABASE", "END"});
+        CHECK(s.errors.empty());
+    }
+}
+
 TEST_CASE("ENG-06: a five second save completes under the database budget")
 {
     Shutdown s("save=5000");

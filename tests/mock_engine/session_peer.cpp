@@ -102,7 +102,7 @@ int endings(const std::string &mode, const char *argument)
 
 // ENG-06: a database engine that behaves like Rapfi. It records what it reads,
 // drops every command except STOP and END while it thinks, and answers ABOUT and
-// save requests in order. Options: save=<ms>, load=<ms>, lossy,
+// save requests in order. Options: save=<ms>, load=<ms>, version=<text>, lossy,
 // hang, die, failsave, plain, slowstop.
 int database(int argc, char **argv)
 {
@@ -110,8 +110,10 @@ int database(int argc, char **argv)
     std::ofstream record(argv[2], std::ios::app);
     bool lossy = false, hang = false, die = false, failsave = false, plain = false, slowstop = false;
     int saveMs = 0, loadMs = 0;
+    std::string version = "0.43.02";
     for (int i = 3; i < argc; ++i) {
         const std::string option = argv[i];
+        if (option.starts_with("version=")) version = option.substr(8);
         if (option.starts_with("save=")) saveMs = std::stoi(option.substr(5));
         if (option.starts_with("load=")) loadMs = std::stoi(option.substr(5));
         slowstop |= option == "slowstop";
@@ -122,7 +124,7 @@ int database(int argc, char **argv)
         plain |= option == "plain";
     }
     const auto say = [](const std::string &line) { std::cout << line << std::endl; };
-    if (!plain) say("MESSAGE Rapfi 0.43.02 (fixture)");
+    if (!plain) say("MESSAGE Rapfi " + version + " (fixture)");
     bool thinking = false, lose = false, hung = false;
     std::string block;
     for (std::string line; std::getline(std::cin, line);) {
@@ -143,7 +145,7 @@ int database(int argc, char **argv)
             thinking = false;
             lose = lossy; // the first line after the move is lost, as on Rapfi 0.43
         } else if (line == "ABOUT") {
-            if (!plain) say("name=\"Rapfi\", version=\"0.43.02\", author=\"fixture\"");
+            if (!plain) say("name=\"Rapfi\", version=\"" + version + "\", author=\"fixture\"");
         } else if (line.starts_with("START ")) {
             say("OK");
         } else if (line.starts_with("YXSETDATABASE ")) {
