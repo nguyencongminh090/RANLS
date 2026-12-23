@@ -66,9 +66,12 @@ previous session behaves the same way.
 - A failed `YXDBMERGE` counts as a failed load and holds back later edits.
 - A merge of an existing file ends a failed load, because Rapfi reports a
   finished load for it. Later edits go to the database that stayed open, which is
-  also the one that was merged into.
+  also the one that was merged into. No warning is logged, so in this case an edit
+  after a failed switch is still not held back.
 - `RELOADCONFIG` with a file closes the database. The next stop warns that the
   save was not confirmed, although Rapfi saved the edits when it closed the file.
+- If `RELOADCONFIG` is still waiting when the engine stops, it is dropped and
+  named in the log. The edit behind it goes to the database that is still open.
 
 ## Verification
 

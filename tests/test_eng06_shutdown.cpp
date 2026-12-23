@@ -786,7 +786,7 @@ TEST_CASE("ENG-09: after a load that really failed, the open database is saved a
     }
 }
 
-TEST_CASE("ENG-09: only another switch ends a failed one, and not the file of a merge or split")
+TEST_CASE("ENG-09: a merge or split that creates its file does not end a failed switch")
 {
     for (const std::string command : {"YXDBMERGE", "YXDBSPLIT"}) {
         for (const bool again : {false, true}) {
