@@ -17,8 +17,9 @@
 // engine's read position, matching the log's intermittent errors.
 //
 // PROTO-11: both supported Rapfi versions also emit a trailing coordinate
-// after BOARD. The session now gates every search and replaces a silent
-// peer after a bounded wait. See the integration report for live evidence.
+// after BOARD. The session now holds commands after every stopped search. It
+// asks a silent peer for its state and replaces it only if it is not Rapfi.
+// See the integration report for live evidence.
 //
 // See docs/fix-log/2026-09-05-proto-04-stop-flush-race.md.
 

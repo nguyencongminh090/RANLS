@@ -187,9 +187,9 @@ TEST_CASE("ANLZ-05: Analyze Mode blocks auto-move and analyses the engine's-turn
         p.ctrl().stopAnalysis();
         REQUIRE(p.ctrl().engineState() == EngineController::EngineState::Idle);
 
-        // PROTO-04: stopAnalysis() interrupting Scenario A's live YXNBEST search
-        // arms pendingStopFlush_ — from here every outbound command defers until
-        // the aborted search's trailing coordinate line lands (ANLZ-06: YXNBEST
+        // PROTO-04: after stopAnalysis() interrupts Scenario A's live YXNBEST
+        // search, the engine session holds every outbound command until the
+        // aborted search's trailing coordinate line lands (ANLZ-06: YXNBEST
         // still emits one after STOP). A real engine sends it (on this empty
         // board, its default move); the protocol-blind mock_engine never emits a
         // coordinate-shaped line, so feed the trailing coordinate the way

@@ -177,12 +177,12 @@ SettingsBundle load()
     };
 
     if (!get("engine_path").empty()) out.engine.enginePath = get("engine_path");
-    // PROTO-03: optional .ptc protocol-extension file path (empty = none).
     out.engine.engineArguments = get("engine_arguments");
     out.engine.engineWorkingDirectory = get("engine_working_directory");
     out.engine.protocolProfilePath = get("protocol_profile_path");
     out.engine.useYxStop = get("stop_verb") == "YXSTOP";
     out.engine.stopTimeoutMs = parseNumber<int>(get("stop_timeout_ms"), out.engine.stopTimeoutMs);
+    // PROTO-03: optional .ptc protocol-extension file path (empty = none).
     out.engine.protocolExtensionPath = get("protocol_extension_path");
     out.engine.timeoutTurn = parseNumber<int64_t>(get("timeout_turn"), out.engine.timeoutTurn);
     out.engine.timeoutMatch = parseNumber<int64_t>(get("timeout_match"), out.engine.timeoutMatch);

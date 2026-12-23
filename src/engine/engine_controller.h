@@ -78,20 +78,22 @@ public:
 
     /// Request the engine to refresh database info for current position.
     void queryDatabase();
+    /// Select, read or edit the engine's database at the current position.
     void database(DatabaseOperation operation, Coord target = {}, std::string text = {});
+    /// Every line written to the engine, for the log.
     sigc::signal<void(const std::string &)> signal_line_sent;
 
     /// Send a raw command line to the engine.
     void sendRawCommand(const std::string &command);
 
-    /// PROTO-03: run a loaded `.ptc` extension command by name. No-op if the
-    /// engine is not usable or no `.ptc` command table is loaded.
+    /// Run a command of the engine profile or the loaded `.ptc` file (PROTO-03)
+    /// by name. No-op if the engine is not usable or neither defines it.
     void sendCustomCommand(const std::string &name, const std::vector<std::string> &args);
 
-    /// PROTO-03: names of every loaded extension command (empty without a
-    /// `.ptc`). Used by CommandDispatcher to register `!<name>` handlers.
+    /// Names of every command that the engine profile and the `.ptc` file
+    /// define. Used by CommandDispatcher to register `!<name>` handlers.
     std::vector<std::string> customCommandNames() const;
-    /// The declared help group of one extension command (classification only).
+    /// The help text of a profile command or the declared group of a `.ptc` one.
     std::string customCommandGroup(const std::string &name) const;
 
     /// PROTO-03: emitted when a matched `on_reply` action fires a sink.
@@ -199,9 +201,8 @@ private:
     IEngineProtocol *protocol_;
     sigc::connection boardChange_, sent_;
 
-    /// PROTO-03: non-null ONLY after a `.ptc` file has been successfully
-    /// loaded for the current engine session. Null on every `.ptc`-less run —
-    /// that null keeps such runs byte-identical to before this feature.
+    /// PROTO-03: the `.ptc` commands and replies of the current session. Null
+    /// unless a `.ptc` file has been loaded successfully.
     std::shared_ptr<protoext::ExtensionTable> extensionTable_;
 
     EngineState state_ = EngineState::NotStarted;
