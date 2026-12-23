@@ -42,6 +42,10 @@ struct RanlsUir03Probe {
         CHECK(w.narrow_ == (width < 1000 || height < 700));
         CHECK(w.analysisPanel_.split().get_visible() == !w.narrow_);
         CHECK(w.logBar_.get_mapped());
+        if (w.layout_.logs) {
+            CHECK(w.drawer_.get_first_child() == &w.logBar_);
+            CHECK(w.logBar_.get_next_sibling() == &w.bottomPanel_);
+        }
         CHECK(w.boardView_.get_width() >= 240);
         CHECK(w.boardView_.get_height() >= 240);
     }
@@ -52,12 +56,20 @@ struct RanlsUir03Probe {
         settle();
         REQUIRE(w.applyLanguage("vi"));
         w.setReducedMotion(true);
+        // Narrow GTK handles can claim clicks inside adjacent tab buttons.
+        CHECK(w.analysisPanel_.split().get_wide_handle());
+        CHECK(w.mainVPaned_.get_wide_handle());
+        CHECK(w.mainHPaned_.get_wide_handle());
+        w.analysisPanel_.setTreeCollapsed(true);
         w.mainHPaned_.set_position(590);
         settle();
         const double split = w.layout_.board;
         REQUIRE(split > .4);
-        CHECK(w.moveLog_.get_label() == "Nhật ký nước đi (0)");
-        CHECK(w.engineLog_.get_label() == "Nhật ký engine (0 lỗi)");
+        CHECK(w.moveLogLabel_.get_text() == "Nước đi (0)");
+        CHECK(w.moveLog_.get_tooltip_text() == "Nhật ký nước đi (0)");
+        CHECK(w.engineLogLabel_.get_text() == "Engine");
+        CHECK(w.engineLog_.get_tooltip_text() == "Nhật ký engine");
+        CHECK_FALSE(w.errorBadge_.get_visible());
         for (int i = 0; i < 2; ++i) {
             resize(926, 560);
             CHECK(w.more_.get_visible());
@@ -65,6 +77,8 @@ struct RanlsUir03Probe {
             CHECK(w.logBar_.child_focus(Gtk::DirectionType::TAB_FORWARD));
             CHECK(w.engineLog_.has_focus());
             palette("act.move-log");
+            settle();
+            CHECK_FALSE(w.moveLogLabel_.get_layout()->is_ellipsized());
             CHECK(w.moveLog_.get_active());
             CHECK(w.bottomPanel_.get_current_page() == 0);
             w.lookup_action("show-engine-log")->activate();
@@ -73,17 +87,25 @@ struct RanlsUir03Probe {
             CHECK(w.bottomPanel_.get_current_page() == 1);
             palette("act.engine-log");
             CHECK_FALSE(w.drawer_.get_visible());
+            CHECK(w.logBar_.get_parent() == &w.side_);
             CHECK(w.engineLog_.has_focus());
-            w.lookup_action("show-bottom-panel")->activate();
+            CHECK(w.collapse_.get_tooltip_text() == "Mở rộng nhật ký");
+            g_signal_emit_by_name(w.collapse_.gobj(), "clicked");
             CHECK(w.engineLog_.get_active());
+            CHECK(w.engineLog_.has_focus());
+            CHECK(w.collapse_.get_tooltip_text() == "Thu gọn nhật ký");
             resize(1280, 800);
             CHECK(w.drawer_.get_parent() == &w.mainVPaned_);
             w.lookup_action("show-analysis-panel")->activate();
             CHECK(w.rail_.get_visible());
-            CHECK(w.logBar_.get_parent() == &w.rootBox_);
-            palette("act.analysis-panel");
-            CHECK(w.logBar_.get_parent() == &w.side_);
+            CHECK(w.drawer_.get_first_child() == &w.logBar_);
             w.lookup_action("show-bottom-panel")->activate();
+            CHECK(w.logBar_.get_parent() == &w.rootBox_);
+            w.lookup_action("show-bottom-panel")->activate();
+            palette("act.analysis-panel");
+            CHECK(w.drawer_.get_first_child() == &w.logBar_);
+            w.lookup_action("show-bottom-panel")->activate();
+            CHECK(w.logBar_.get_parent() == &w.side_);
             resize(1600, 1000);
             CHECK(w.layout_.board == doctest::Approx(split));
         }
@@ -100,6 +122,7 @@ struct RanlsUir03Probe {
         w.present();
         settle();
         CHECK(w.narrow_);
+        CHECK(w.analysisPanel_.treeCollapsed());
         CHECK(w.rail_.get_visible());
         CHECK(w.engineLog_.get_active());
         CHECK(w.bottomPanel_.get_current_page() == 1);
@@ -127,6 +150,7 @@ TEST_CASE("UIR-03: restore split and drawer after resizing, folding and reopenin
     CHECK(saved.height == 560);
     CHECK(saved.board > .4);
     CHECK_FALSE(saved.analysis);
+    CHECK(saved.treeCollapsed);
     {
         MainWindow window;
         RanlsUir03Probe{window}.reopened();

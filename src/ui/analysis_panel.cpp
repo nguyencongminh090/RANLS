@@ -1,6 +1,7 @@
 #include "analysis_panel.h"
 
 #include "i18n/i18n.h"
+#include "ui/section_tab.h"
 #include "ui/win_graph_series.h"
 
 #include <algorithm>
@@ -30,7 +31,7 @@ AnalysisPanel::AnalysisPanel(GameState &gameState)
         paintBanner();
     })
 {
-    add_css_class("panel");
+    add_css_class("analysis-panel");
     set_hexpand(true);
     set_vexpand(true);
 
@@ -74,19 +75,25 @@ AnalysisPanel::AnalysisPanel(GameState &gameState)
     upperBox_.append(winGraph_);
     upperBox_.append(pvView_);
 
-    treePages_.add(treeNodeView_, "visual", i18n::tr("Visual (All Branches)"));
-    treePages_.add(treeExplorer_, "table", i18n::tr("Table (Current Line)"));
+    treePages_.add(treeNodeView_, "visual");
+    treePages_.add(treeExplorer_, "table");
     treePages_.set_transition_type(Gtk::StackTransitionType::CROSSFADE);
     treePages_.set_transition_duration(motion::pageChange.milliseconds);
-    treeSwitcher_.set_stack(treePages_);
-    treeSwitcher_.set_halign(Gtk::Align::CENTER);
-    treeBox_.append(treeSwitcher_);
+    treeHeader_.add_css_class("section-tabs");
+    appendSectionTab(treeHeader_, visualTab_, "ranls-tree-symbolic", visualTabLabel_);
+    appendSectionTab(treeHeader_, tableTab_, "ranls-line-symbolic", tableTabLabel_);
+    toggleTree_.set_hexpand(true);
+    toggleTree_.set_halign(Gtk::Align::END);
+    treeHeader_.append(toggleTree_);
+    treeBox_.append(treeHeader_);
     treeBox_.append(treePages_);
     treeBox_.add_css_class("bottom-panel");
     retranslate();
 
     // ── Vertical Paned: upper | lower ───────────────────────────────────────
     graphTreePaned_.set_orientation(Gtk::Orientation::VERTICAL);
+    // Keep the resize gesture inside the handle, clear of the tree tabs.
+    graphTreePaned_.set_wide_handle(true);
     graphTreePaned_.set_start_child(upperBox_);
     graphTreePaned_.set_end_child(treeBox_);
     graphTreePaned_.set_resize_start_child(true);
@@ -109,11 +116,19 @@ void AnalysisPanel::retranslate()
         pages_.get_page(treeBox_)->set_title(i18n::tr("Tree"));
     }
     dismissBtn_->set_label(i18n::tr("Dismiss"));
-    treePages_.get_page(treeNodeView_)->set_title(i18n::tr("Visual (All Branches)"));
-    treeNodeView_.set_tooltip_text(i18n::tr("Shows the full variation tree, including all explored branches."));
-    treePages_.get_page(treeExplorer_)->set_title(i18n::tr("Table (Current Line)"));
-    treeExplorer_.set_tooltip_text(
+    visualTabLabel_.set_text(i18n::tr("Tree"));
+    tableTabLabel_.set_text(i18n::tr("Line"));
+    auto title = [this](Gtk::Button &tab, Gtk::Widget &page, const std::string &name) {
+        treePages_.get_page(page)->set_title(name);
+        gtk_accessible_update_property(GTK_ACCESSIBLE(tab.gobj()),
+            GTK_ACCESSIBLE_PROPERTY_LABEL, name.c_str(), -1);
+    };
+    title(visualTab_, treeNodeView_, i18n::tr("Visual (All Branches)"));
+    title(tableTab_, treeExplorer_, i18n::tr("Table (Current Line)"));
+    visualTab_.set_tooltip_text(i18n::tr("Shows the full variation tree, including all explored branches."));
+    tableTab_.set_tooltip_text(
         i18n::tr("Shows only the current line: moves from the game start to the current position."));
+    updateTreeHeader();
     engineStatus_.retranslate();
     pvView_.retranslate();
     winGraph_.retranslate();
@@ -124,6 +139,18 @@ void AnalysisPanel::retranslate()
 
 void AnalysisPanel::connectSignals()
 {
+    toggleTree_.signal_clicked().connect([this] { setTreeCollapsed(!treeCollapsed_); });
+    auto selectTree = [this](Gtk::Widget &page) {
+        const bool selected = treePages_.get_visible_child() == &page;
+        if (!narrow_) treeCollapsed_ = selected && !treeCollapsed_;
+        if (selected) updateTreeHeader();
+        else treePages_.set_visible_child(page);
+    };
+    visualTab_.signal_clicked().connect([this, selectTree] { selectTree(treeNodeView_); });
+    tableTab_.signal_clicked().connect([this, selectTree] { selectTree(treeExplorer_); });
+    treePages_.property_visible_child().signal_changed().connect(
+        sigc::mem_fun(*this, &AnalysisPanel::updateTreeHeader));
+
     // Engine analysis → update all sub-panels.
     gameState_.signal_engine_analysis.connect([this]() {
         engineStatus_.update(gameState_.engineStatus(), gameState_.pvLines(), gameState_.boardSize());
@@ -242,6 +269,47 @@ void AnalysisPanel::showInfoBanner(const std::string &message)
     revealBanner(true);
 }
 
+void AnalysisPanel::setTreeTabLabelsVisible(bool visible)
+{
+    visualTabLabel_.set_visible(visible);
+    tableTabLabel_.set_visible(visible);
+}
+
+void AnalysisPanel::setTreeCollapsed(bool collapsed)
+{
+    treeCollapsed_ = collapsed;
+    updateTreeHeader();
+}
+
+void AnalysisPanel::updateTreeHeader()
+{
+    // Narrow windows already dedicate a separate page to the tree.
+    const bool folded = treeCollapsed_ && !narrow_;
+    Gtk::Box &host = folded ? *this : treeBox_;
+    if (treeHeader_.get_parent() != &host) {
+        // Clear the old pane's focus chain before moving the focused button.
+        auto *focus = gtk_widget_get_focus_child(GTK_WIDGET(treeHeader_.gobj()));
+        if (focus) gtk_root_set_focus(gtk_widget_get_root(focus), nullptr);
+        if (folded) {
+            treeBox_.remove(treeHeader_);
+            append(treeHeader_);
+        } else {
+            remove(treeHeader_);
+            treeBox_.prepend(treeHeader_);
+        }
+        treeBox_.set_visible(!folded);
+        if (focus) gtk_widget_grab_focus(focus);
+    }
+    visualTab_.set_active(!folded && treePages_.get_visible_child() == &treeNodeView_);
+    tableTab_.set_active(!folded && treePages_.get_visible_child() == &treeExplorer_);
+    toggleTree_.set_visible(!narrow_);
+    toggleTree_.set_icon_name(folded ? "pan-up-symbolic" : "pan-down-symbolic");
+    const auto label = folded ? i18n::tr("Expand tree") : i18n::tr("Collapse tree");
+    toggleTree_.set_tooltip_text(label);
+    gtk_accessible_update_property(GTK_ACCESSIBLE(toggleTree_.gobj()),
+        GTK_ACCESSIBLE_PROPERTY_LABEL, label.c_str(), -1);
+}
+
 void AnalysisPanel::setLayout(bool narrow, bool wide)
 {
     if (wide_ != wide) {
@@ -265,4 +333,5 @@ void AnalysisPanel::setLayout(bool narrow, bool wide)
     graphTreePaned_.set_visible(!narrow);
     switcher_.set_visible(narrow);
     pages_.set_visible(narrow);
+    updateTreeHeader();
 }

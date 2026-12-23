@@ -3,11 +3,30 @@
 
 #include "i18n/i18n.h"
 
+#include <algorithm>
 #include <glibmm/extraclassinit.h>
 #include <iomanip>
 #include <sstream>
 
 namespace {
+void describeButton(Gtk::Button &button, const std::string &name)
+{
+    button.set_tooltip_text(name);
+    gtk_accessible_update_property(GTK_ACCESSIBLE(button.gobj()),
+                                  GTK_ACCESSIBLE_PROPERTY_LABEL, name.c_str(), -1);
+}
+
+void setButtonContent(Gtk::Button &button, Gtk::Image &icon, Gtk::Label &label)
+{
+    auto *row = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::HORIZONTAL, 7);
+    row->set_halign(Gtk::Align::CENTER);
+    row->append(icon);
+    // Allow a narrower allocation so the whole row can switch to icons.
+    label.set_ellipsize(Pango::EllipsizeMode::END);
+    row->append(label);
+    button.set_child(*row);
+}
+
 // FlowBox normally navigates selectable wrapper rows. With selection disabled
 // it can report success on a non-focusable wrapper without moving focus.
 // Route Tab through the actual controls, skipping hidden buttons and labels.
@@ -72,14 +91,36 @@ EngineStatusView::EngineStatusView()
     add_css_class("engine-status");
 
     // ── Engine state indicator + controls ────────────────────────────────────
-    auto *stateBox = Gtk::make_managed<ControlFlow>();
-    stateBox->set_selection_mode(Gtk::SelectionMode::NONE);
-    stateBox->set_min_children_per_line(1);
-    stateBox->set_max_children_per_line(6);
-    stateBox->set_halign(Gtk::Align::START);
-    settings_.signal_clicked().connect([this] { signal_settings.emit(); });
+    stateDot_.set_valign(Gtk::Align::CENTER);
+    stateDot_.add_css_class("engine-dot");
+    stateDot_.set_margin_end(6);
+    labelState_.add_css_class("engine-state");
+    labelState_.set_hexpand(true);
+    labelState_.set_xalign(0);
+    labelState_.set_margin_end(6);
+    labelState_.set_ellipsize(Pango::EllipsizeMode::END);
+    controls_.append(stateDot_);
+    controls_.append(labelState_);
 
-    labelState_.set_margin_end(4);
+    auto action = [this](Gtk::Button &button, const char *name, Gtk::Label &caption) {
+        auto *icon = Gtk::make_managed<Gtk::Image>();
+        icon->set_from_icon_name(name);
+        setButtonContent(button, *icon, caption);
+        controls_.append(button);
+    };
+    setButtonContent(btnStart_, startIcon_, startLabel_);
+    controls_.append(btnStart_);
+    action(btnStop_, "ranls-power-symbolic", stopLabel_);
+    action(btnReload_, "ranls-reload-symbolic", reloadLabel_);
+    action(settings_, "ranls-settings-symbolic", settingsLabel_);
+    action(btnAnalyzeMode_, "ranls-loop-symbolic", autoLabel_);
+    append(controls_);
+
+    // The splitter can narrow the strip independently of the window.
+    stripSize_ = Gtk::WidgetPaintable::create(*this);
+    stripSize_->signal_invalidate_size().connect([this] { adaptControls(false); });
+
+    settings_.signal_clicked().connect([this] { signal_settings.emit(); });
 
     btnStart_.signal_clicked().connect([this]() { signal_start.emit(); });
 
@@ -93,21 +134,6 @@ EngineStatusView::EngineStatusView()
         if (suppressAnalyzeModeSignal_) return;
         signal_analyze_mode_toggled.emit(btnAnalyzeMode_.get_active());
     });
-
-    stateBox->append(labelState_);
-    stateBox->append(btnStart_);
-    stateBox->append(btnStop_);
-    stateBox->append(btnReload_);
-    stateBox->append(settings_);
-    stateBox->append(btnAnalyzeMode_);
-    for (auto *child = stateBox->get_first_child(); child; child = child->get_next_sibling())
-        child->set_focusable(false);
-    // UI-23: two rows -- engine state + controls on top, the stats FlowBox
-    // underneath. The FlowBox is height-for-width; nested inside a
-    // HORIZONTAL box (the old single-row layout) GTK's width/height
-    // negotiation disagreed by 1px and logged "Trying to measure ... for
-    // width of N, but it needs at least N+1" on every frame.
-    append(*stateBox);
 
     // ── Stats ────────────────────────────────────────────────────────────────
     // UI-23: wrapping container (see statsFlow_ in the header).
@@ -150,6 +176,37 @@ EngineStatusView::EngineStatusView()
     retranslate();
 }
 
+void EngineStatusView::adaptControls(bool measure)
+{
+    auto captions = [this](bool show) {
+        for (auto *label : {&startLabel_, &stopLabel_, &reloadLabel_, &settingsLabel_, &autoLabel_})
+            label->set_visible(show);
+    };
+
+    // Keep short states like Off compact too. Cache the translated row's
+    // natural width while hidden so the smaller icons cannot trigger a
+    // switch straight back to captions.
+    if (measure) labelledWidth_ = 0;
+    if (get_width() < 360 || get_width() < labelledWidth_) {
+        captions(false);
+        return;
+    }
+    captions(true);
+    int minimum, a, b;
+    controls_.measure(Gtk::Orientation::HORIZONTAL, -1, minimum, labelledWidth_, a, b);
+    // Reserve the longer running status even while idle. Starting or
+    // pausing analysis must not move the controls under the pointer.
+    if (state_ == EngineController::EngineState::Idle) {
+        auto width = [this](const Glib::ustring &text) {
+            int w, h;
+            labelState_.create_pango_layout(text)->get_pixel_size(w, h);
+            return w;
+        };
+        labelledWidth_ += std::max(0, width(i18n::tr("Analyzing")) - width(labelState_.get_text()));
+    }
+    if (get_width() < labelledWidth_) captions(false);
+}
+
 // I18N-02: all fixed texts of the view; also re-run on a language change.
 void EngineStatusView::retranslate()
 {
@@ -159,14 +216,14 @@ void EngineStatusView::retranslate()
     labelTime_.set_text(i18n::tr("Time"));
     labelEval_.set_text(i18n::tr("Eval:"));
     labelBest_.set_text(i18n::tr("Best:"));
-    btnAnalyzeMode_.set_label(i18n::tr("Analyze Mode"));
-    settings_.set_label(i18n::tr("Settings"));
-    btnStop_.set_label(i18n::tr("Stop engine"));
-    btnReload_.set_label(i18n::tr("Restart"));
-    btnAnalyzeMode_.set_tooltip_text(i18n::tr("Analyze Mode: continuously analyse every position"));
-    btnStart_.set_tooltip_text(i18n::tr("Start Engine"));
-    btnStop_.set_tooltip_text(i18n::tr("Stop Engine"));
-    btnReload_.set_tooltip_text(i18n::tr("Reload Engine"));
+    stopLabel_.set_text(i18n::tr("Stop"));
+    reloadLabel_.set_text(i18n::tr("Reload"));
+    settingsLabel_.set_text(i18n::tr("Settings"));
+    autoLabel_.set_text(i18n::tr("Auto"));
+    describeButton(settings_, i18n::tr("Settings"));
+    describeButton(btnStop_, i18n::tr("Stop Engine"));
+    describeButton(btnReload_, i18n::tr("Reload Engine"));
+    describeButton(btnAnalyzeMode_, i18n::tr("Analyze Mode: continuously analyse every position"));
     applyStateText(state_);
 }
 
@@ -253,48 +310,53 @@ void EngineStatusView::applyStateText(EngineController::EngineState state)
 {
     static const char *kAllClasses[] = {
         "engine-off", "engine-starting", "engine-on", "engine-thinking",
-        "engine-stopping", "engine-crashed",
+        "engine-stopping", "engine-crashed", "engine-disconnected",
     };
-    for (const char *cls : kAllClasses) labelState_.remove_css_class(cls);
+    for (const char *cls : kAllClasses) stateDot_.remove_css_class(cls);
 
     using State = EngineController::EngineState;
     const bool failed = disconnected_ || state == State::Crashed;
     const bool off = state == State::NotStarted || state == State::Crashed;
     const bool running = state == State::Idle || state == State::Analyzing;
     btnStart_.set_visible(off);
-    btnStart_.set_label(disconnected_ ? i18n::tr("Reconnect") :
-                        failed ? i18n::tr("Restart") : i18n::tr("Start engine"));
+    if (off) {
+        startIcon_.set_from_icon_name(failed ? "ranls-reload-symbolic" : "ranls-power-symbolic");
+        const auto caption = disconnected_ ? i18n::tr("Reconnect") :
+                             failed ? i18n::tr("Restart") : i18n::tr("Start");
+        startLabel_.set_text(caption);
+        describeButton(btnStart_, failed ? caption : i18n::tr("Start Engine"));
+    }
     btnStop_.set_visible(running);
     btnReload_.set_visible(running);
     settings_.set_visible(failed);
-    labelState_.remove_css_class("engine-disconnected");
     labelState_.set_tooltip_text(paused_ ? i18n::tr("Analyze again starts a new search.") : "");
     switch (state) {
         case EngineController::EngineState::NotStarted:
-            labelState_.set_text(disconnected_ ? i18n::tr("⊘ Disconnected") : i18n::tr("◌ Off"));
-            labelState_.add_css_class(disconnected_ ? "engine-disconnected" : "engine-off");
+            labelState_.set_text(disconnected_ ? i18n::tr("Disconnected") : i18n::tr("Off"));
+            stateDot_.add_css_class(disconnected_ ? "engine-disconnected" : "engine-off");
             break;
         case EngineController::EngineState::Starting:
-            labelState_.set_text(i18n::tr("⌛ Starting…"));
-            labelState_.add_css_class("engine-starting");
+            labelState_.set_text(i18n::tr("Starting…"));
+            stateDot_.add_css_class("engine-starting");
             break;
         case EngineController::EngineState::Idle:
-            labelState_.set_text(paused_ ? i18n::tr("Ⅱ Paused") : i18n::tr("✓ Idle"));
-            labelState_.add_css_class(paused_ ? "engine-starting" : "engine-on");
+            labelState_.set_text(paused_ ? i18n::tr("Paused") : i18n::tr("Idle"));
+            stateDot_.add_css_class(paused_ ? "engine-starting" : "engine-on");
             break;
         case EngineController::EngineState::Analyzing:
-            labelState_.set_text(i18n::tr("◔ Analyzing"));
-            labelState_.add_css_class("engine-thinking");
+            labelState_.set_text(i18n::tr("Analyzing"));
+            stateDot_.add_css_class("engine-thinking");
             break;
         case EngineController::EngineState::Stopping:
-            labelState_.set_text(i18n::tr("■ Stopping…"));
-            labelState_.add_css_class("engine-stopping");
+            labelState_.set_text(i18n::tr("Stopping…"));
+            stateDot_.add_css_class("engine-stopping");
             break;
         case EngineController::EngineState::Crashed:
-            labelState_.set_text(i18n::tr("ϟ Crashed"));
-            labelState_.add_css_class("engine-crashed");
+            labelState_.set_text(i18n::tr("Crashed"));
+            stateDot_.add_css_class("engine-crashed");
             break;
     }
+    adaptControls(true);
 }
 
 void EngineStatusView::positionChanged()

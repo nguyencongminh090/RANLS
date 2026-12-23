@@ -48,6 +48,56 @@ struct RanlsUir05Probe {
         CHECK(panel.winGraph().currentIndex_ == game.history().currentIndex());
     }
 
+    void collapse()
+    {
+        CHECK(panel.visualTabLabel_.get_text() == "Tree");
+        CHECK(panel.tableTabLabel_.get_text() == "Line");
+        auto checkIcon = [](Gtk::Label &label, const char *name) {
+            auto *icon = dynamic_cast<Gtk::Image *>(label.get_prev_sibling());
+            REQUIRE(icon);
+            CHECK(icon->get_icon_name() == name);
+            CHECK(icon->get_pixel_size() == 16);
+        };
+        checkIcon(panel.visualTabLabel_, "ranls-tree-symbolic");
+        checkIcon(panel.tableTabLabel_, "ranls-line-symbolic");
+        auto click = [](Gtk::Button &button) { g_signal_emit_by_name(button.gobj(), "clicked"); };
+        click(panel.tableTab_);
+        settle();
+        REQUIRE(table.get_mapped());
+        const int height = panel.upperBox_.get_height();
+        REQUIRE(panel.toggleTree_.grab_focus());
+        click(panel.toggleTree_);
+        settle();
+        CHECK(panel.treeCollapsed());
+        CHECK_FALSE(table.get_mapped());
+        CHECK(panel.upperBox_.get_height() > height);
+        CHECK(panel.toggleTree_.has_focus());
+        CHECK_FALSE(panel.tableTab_.get_active());
+        REQUIRE(game.makeMove({7,7}));
+        click(panel.toggleTree_);
+        settle();
+        CHECK(table.get_mapped());
+        CHECK(panel.tableTab_.get_active());
+        CHECK(panel.toggleTree_.has_focus());
+        checkPath();
+
+        click(panel.tableTab_);
+        REQUIRE(panel.treeCollapsed());
+        panel.setLayout(true, false);
+        panel.pages_.set_visible_child("tree");
+        settle();
+        CHECK_FALSE(panel.toggleTree_.get_visible());
+        CHECK(table.get_mapped());
+        panel.setLayout(false, false);
+        settle();
+        CHECK_FALSE(table.get_mapped());
+        click(panel.visualTab_);
+        settle();
+        CHECK(visual.get_mapped());
+        CHECK_FALSE(panel.treeCollapsed());
+        CHECK(picks == 0);
+    }
+
     void story()
     {
         for (auto move : std::vector<Coord>{{7,7},{8,6},{8,8},{6,6},{7,6},{9,7}})
@@ -128,6 +178,12 @@ struct RanlsUir05Probe {
         panel.retranslate();
         settle();
         CHECK(visual.get_mapped());
+        CHECK(panel.treePages_.get_page(visual)->get_title() == "Sơ đồ (mọi nhánh)");
+        CHECK(panel.treePages_.get_page(table)->get_title() == "Bảng (nhánh hiện tại)");
+        CHECK(panel.visualTabLabel_.get_text() == "Cây");
+        CHECK(panel.tableTabLabel_.get_text() == "Nhánh");
+        CHECK(panel.visualTab_.get_tooltip_text().raw().find("mọi nhánh") != std::string::npos);
+        CHECK(panel.tableTab_.get_tooltip_text().raw().find("nhánh hiện tại") != std::string::npos);
         CHECK(visual.nodes_[visual.selected_].label == "2. G7   Đã chọn");
         panel.treePages_.set_visible_child("table");
         settle();
@@ -186,6 +242,12 @@ struct RanlsUir05Probe {
         checkPath();
     }
 };
+
+TEST_CASE("UIR-05: folding the tree frees space and preserves selection")
+{
+    if (!gtk_init_check()) return;
+    RanlsUir05Probe{}.collapse();
+}
 
 TEST_CASE("UIR-05: branch switch, keyboard activation, graph and selection guard")
 {

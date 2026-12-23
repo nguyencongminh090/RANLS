@@ -164,6 +164,7 @@ PV #%d	PV #%d
 Move %d	Nước %d
 (no eval)	(chưa có đánh giá)
 Move Log	Nhật ký nước đi
+Moves	Nước đi
 Engine Log	Nhật ký engine
 Type command…	Nhập lệnh…
 
@@ -284,23 +285,24 @@ Black to move	Đến lượt Đen
 White to move	Đến lượt Trắng
 More controls	Thêm điều khiển
 Collapse logs	Thu gọn nhật ký
+Expand logs	Mở rộng nhật ký
+Collapse tree	Thu gọn cây nước đi
+Expand tree	Mở rộng cây nước đi
 palette|Analysis Panel	Bảng phân tích
 palette|Move Log	Nhật ký nước đi
 palette|Engine Log	Nhật ký engine
 
 # UIR-04
-Start engine	Khởi động máy
-Stop engine	Dừng máy
+Start	Bật
+Auto	Tự động
 Restart	Khởi động lại
 Reconnect	Kết nối lại
-◌ Off	◌ Tắt
-⊘ Disconnected	⊘ Mất kết nối
-⌛ Starting…	⌛ Đang khởi động…
-Ⅱ Paused	Ⅱ Tạm dừng
-✓ Idle	✓ Sẵn sàng
-◔ Analyzing	◔ Đang phân tích
-■ Stopping…	■ Đang dừng…
-ϟ Crashed	ϟ Máy bị lỗi
+Reload	Nạp lại
+Disconnected	Mất kết nối
+Paused	Tạm dừng
+Idle	Sẵn sàng
+Analyzing	Đang phân tích
+Crashed	Máy bị lỗi
 Starting…	Đang khởi động…
 Stopping…	Đang dừng…
 Analyzing…	Đang phân tích…
