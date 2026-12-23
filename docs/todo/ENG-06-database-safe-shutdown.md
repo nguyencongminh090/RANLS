@@ -1,6 +1,6 @@
 # ENG-06 — Preserve pending database edits on stop and reload
 
-**Status:** Active (Sprint 28)
+**Status:** ✅ FIXED. Stop, reload and window close retain queued edits and report unconfirmed saves. See the [fix-log](../fix-log/2026-12-23-eng06-database-safe-shutdown.md) for test results, deadlines and reopened Rapfi copies.
 **Area:** `src/engine/engine_session.cpp`, `engine_process.*`, session and close-request tests
 **Priority:** P1
 **Source:** PROTO-11 exit review, 2026-12-23 (ENG-C)
