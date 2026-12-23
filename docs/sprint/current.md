@@ -12,7 +12,7 @@
 
 | CODE | Summary | Depends on | Points | Status |
 |---|---|---|---|---|
-| ENG-08 | Show delayed engine replies and offer recovery actions | ENG-05, ENG-06, ENG-07 | — | Active. Added mid-sprint on user request. |
+| ENG-08 | Show delayed engine replies and offer recovery actions | ENG-05, ENG-06, ENG-07 | — | ✅ Done ([PR #105](https://github.com/nguyencongminh090/RANLS/pull/105), `2960816`). Added mid-sprint on user request. |
 | PROTO-14 | Clear the engine's board before its first move | PROTO-11, ENG-07 | — | ✅ Done ([PR #104](https://github.com/nguyencongminh090/RANLS/pull/104), `979a843`). Added mid-sprint on user request. |
 | ENG-10 | Close the window on the first try without an engine | ENG-03, ENG-06 | — | ✅ Done ([PR #103](https://github.com/nguyencongminh090/RANLS/pull/103), `02cbd71`). Added mid-sprint on user request. |
 | ENG-09 | Fix lost and misplaced database edits on stop | ENG-06, ENG-07 | — | ✅ Done ([PR #102](https://github.com/nguyencongminh090/RANLS/pull/102), `1ff5025`). Added mid-sprint on user request. |
@@ -46,7 +46,7 @@ On 2026-12-13 the approved workspace design entered implementation. UIR-01 start
 
 Points have yet to be estimated.
 
-Projects board sync for UX-10, UIR-02 through UIR-08, RT-05, ENG-06, ENG-07, ENG-09, ENG-10 and PROTO-14 is deferred to sprint close because the GitHub token lacks Projects access.
+Projects board sync for UX-10, UIR-02 through UIR-08, RT-05, ENG-06, ENG-07, ENG-08, ENG-09, ENG-10 and PROTO-14 is deferred to sprint close because the GitHub token lacks Projects access.
 
 **Lessons carried in from Sprint 27**
 
