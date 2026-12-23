@@ -2,6 +2,7 @@
 #include "engine/engine_controller.h"
 
 #include <algorithm>
+#include <filesystem>
 #include <chrono>
 #include <vector>
 
@@ -109,4 +110,59 @@ TEST_CASE("PROTO-11: reference transcript from startup through both analysis mod
         f.ctrl.stopEngine();
         REQUIRE(pump([&]{ return !f.ctrl.isStarted(); }));
     }
+}
+
+TEST_CASE("PROTO-11: subprocess arguments, cwd, fragmented CRLF, separate stderr flood and EOF")
+{
+    const auto old = std::filesystem::current_path();
+    const auto cwd = old / std::filesystem::path(u8"session-đường");
+    std::filesystem::create_directories(cwd);
+    SessionFixture f;
+    int deaths = 0;
+    f.proc.signal_process_died.connect([&]{ ++deaths; });
+    REQUIRE(f.proc.start(SESSION_PEER_PATH, {"pipes", "two words"}, cwd.string()));
+    REQUIRE(pump([&]{ return !f.diagnostics.empty() && f.diagnostics.back() == "done"; }));
+    const std::string_view release[] = {"finish"};
+    REQUIRE(f.proc.writeLines(release));
+    REQUIRE(pump([&]{ return deaths > 0; }));
+    CHECK(deaths == 1);
+    CHECK(f.diagnostics.size() == 2001);
+    CHECK(f.received == std::vector<std::string>{"two words in " + cwd.filename().string(), "partial"});
+    CHECK(std::filesystem::current_path() == old);
+    std::filesystem::remove(cwd);
+}
+
+TEST_CASE("PROTO-11: stalled input never blocks the context and shutdown is bounded")
+{
+    SessionFixture f;
+    REQUIRE(f.proc.start(SESSION_PEER_PATH, {"blocked"}));
+    std::string payload(600000, 'p');
+    const std::string_view lines[] = {"BOARD", payload, "DONE"};
+    const auto begin = std::chrono::steady_clock::now();
+    CHECK(f.proc.writeLines(lines));
+    CHECK_FALSE(f.proc.writeLines(lines)); // queue bound, no partial admission
+    REQUIRE(f.sent.size() == 3);
+    bool stopped = false;
+    f.proc.stopAsync([&]{ stopped = true; });
+    CHECK(std::chrono::steady_clock::now() - begin < std::chrono::milliseconds(300));
+    REQUIRE(pump([&]{ return stopped; }, 3500));
+}
+
+TEST_CASE("PROTO-11: block failure retires its child once, invalid input sends nothing")
+{
+    SessionFixture f;
+    int deaths = 0;
+    f.proc.signal_process_died.connect([&]{ ++deaths; });
+    REQUIRE(f.proc.start(SESSION_PEER_PATH, {"broken"}));
+    const std::string_view malformed[] = {"BOARD", "bad\nEND", "DONE"};
+    CHECK_FALSE(f.proc.writeLines(malformed));
+    CHECK(f.sent.empty());
+    std::string payload(600000, 'p');
+    const std::string_view lines[] = {"BOARD", payload, "DONE"};
+    REQUIRE(f.proc.writeLines(lines));
+    REQUIRE(pump([&]{ return deaths == 1; }));
+    CHECK_FALSE(f.proc.isRunning());
+    CHECK_FALSE(f.diagnostics.empty());
+    CHECK(f.proc.start(SESSION_PEER_PATH));
+    CHECK(deaths == 1);
 }

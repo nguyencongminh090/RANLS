@@ -1,9 +1,38 @@
 // Deterministic Gomocup transcript for both the reference and managed session.
+#include <chrono>
+#include <filesystem>
 #include <iostream>
+#include <thread>
 #include <string>
 
-int main()
+int main(int argc, char **argv)
 {
+    using namespace std::chrono_literals;
+    if (argc > 1) {
+        std::string mode = argv[1];
+        if (mode == "pipes" && argc == 3) {
+            std::cout << argv[2] << " in " << std::filesystem::current_path().filename().string();
+            std::cout.flush();
+            for (int i = 0; i < 2000; ++i) std::cerr << std::string(96, 'e') << '\n';
+            std::cerr << "done\n";
+            std::cout << "\r\npart" << std::flush;
+            std::string line;
+            std::getline(std::cin, line);
+            std::cout << "ial"; // EOF without terminator
+            return 0;
+        }
+        if (mode == "blocked") {
+            std::this_thread::sleep_for(10s);
+            return 0;
+        }
+        if (mode == "broken") {
+            std::string line;
+            std::getline(std::cin, line);
+            std::fclose(stdin);
+            std::this_thread::sleep_for(10s);
+            return 0;
+        }
+    }
     std::string block;
     for (std::string line; std::getline(std::cin, line);) {
         if (line == "END") return 0;

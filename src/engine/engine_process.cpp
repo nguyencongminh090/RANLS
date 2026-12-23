@@ -1,5 +1,6 @@
 #include "engine_process.h"
 
+#include <deque>
 #include <iostream>
 #include <memory>
 
@@ -81,238 +82,222 @@ void assignToEngineJob(const Glib::RefPtr<Gio::Subprocess> &proc)
 } // namespace
 #endif
 
-bool EngineProcess::start(const std::string &enginePath)
+// One queue per child. Each GTask owns its input until completion, even
+// when the main loop has cancelled a read and started the next generation.
+struct EngineProcess::Pipes : std::enable_shared_from_this<Pipes> {
+    static constexpr size_t maxQueued = 1024 * 1024;
+    Glib::RefPtr<Gio::OutputStream> input;
+    Glib::RefPtr<Gio::InputStream> output, diagnostic;
+    Glib::RefPtr<Gio::Cancellable> readCancel = Gio::Cancellable::create();
+    Glib::RefPtr<Gio::Cancellable> writeCancel = Gio::Cancellable::create();
+    std::string partial[2];
+    std::deque<std::string> queue;
+    size_t bytes = 0;
+    std::function<void(const std::shared_ptr<Pipes> &, const std::string &)> failed;
+
+    struct Write {
+        std::shared_ptr<Pipes> owner;
+        std::string data;
+    };
+
+    static void writeBlock(GTask *task, gpointer stream, gpointer data, GCancellable *cancel)
+    {
+        // Pollable GIO pipes can issue a large blocking write inline even
+        // from write_all_async() when only part of a block fits. Only this
+        // worker may wait for pipe capacity. It owns no controller or GTK data.
+        const auto &block = static_cast<Write *>(data)->data;
+        GError *error = nullptr;
+        if (g_output_stream_write_all(G_OUTPUT_STREAM(stream), block.data(), block.size(),
+                                      nullptr, cancel, &error))
+            g_task_return_boolean(task, true);
+        else
+            g_task_return_error(task, error);
+    }
+
+    static void written(GObject *, GAsyncResult *result, gpointer)
+    {
+        auto *task = G_TASK(result);
+        auto *write = static_cast<Write *>(g_task_get_task_data(task));
+        auto &self = *write->owner;
+        GError *error = nullptr;
+        if (!g_task_propagate_boolean(task, &error)) {
+            self.failed(write->owner, error->message);
+            g_error_free(error);
+            return;
+        }
+        self.bytes -= write->data.size();
+        self.queue.pop_front();
+        if (!self.queue.empty() && !self.writeCancel->is_cancelled()) self.writeNext();
+    }
+
+    void writeNext()
+    {
+        auto *task = g_task_new(input->gobj(), writeCancel->gobj(), written, nullptr);
+        g_task_set_task_data(task, new Write{shared_from_this(), std::move(queue.front())},
+                             [](gpointer data) { delete static_cast<Write *>(data); });
+        g_task_run_in_thread(task, writeBlock);
+        g_object_unref(task);
+    }
+
+};
+
+bool EngineProcess::start(const std::string &enginePath,
+                          const std::vector<std::string> &arguments,
+                          const std::string &workingDirectory)
 {
-    if (running_) stop();
-
+    stop();
     try {
-        auto flags = Gio::Subprocess::Flags::STDIN_PIPE
-                   | Gio::Subprocess::Flags::STDOUT_PIPE
-                   | Gio::Subprocess::Flags::STDERR_PIPE;
-
+        auto launcher = Gio::SubprocessLauncher::create(
+            Gio::Subprocess::Flags::STDIN_PIPE | Gio::Subprocess::Flags::STDOUT_PIPE |
+            Gio::Subprocess::Flags::STDERR_PIPE);
+        if (!workingDirectory.empty()) launcher->set_cwd(workingDirectory);
 #ifdef __linux__
-        // ENG-03: gtkmm does not wrap g_subprocess_launcher_set_child_setup,
-        // so drop to the C API on the launcher's underlying GObject. Every
-        // downstream accessor (get_stdin_pipe/get_stdout_pipe/wait_async/
-        // force_exit) works identically on the Glib::RefPtr<Gio::Subprocess>
-        // a launcher's spawn() returns as on one from Subprocess::create().
-        auto launcher = Gio::SubprocessLauncher::create(flags);
         g_subprocess_launcher_set_child_setup(
             launcher->gobj(), &engineChildSetup, nullptr, nullptr);
-        process_ = launcher->spawn({enginePath});
-#elif defined(_WIN32)
-        // PORT-03: spawn normally, then bind the child to a kill-on-close
-        // Job Object so it dies with the GUI (the PR_SET_PDEATHSIG analogue).
-        process_ = Gio::Subprocess::create({enginePath}, flags);
-        assignToEngineJob(process_);
-#else
-        // macOS/other: no clean PR_SET_PDEATHSIG / Job-Object equivalent
-        // (PORT-03). A crashed GUI can orphan the engine here; the
-        // destructor / stop() EOF-on-stdin path is the only cleanup.
-        process_ = Gio::Subprocess::create({enginePath}, flags);
 #endif
-
-        // Wrap the output streams for line-based reading.
-        auto stdoutBase = process_->get_stdout_pipe();
-        auto stderrBase = process_->get_stderr_pipe();
-
-        stdoutStream_ = Gio::DataInputStream::create(stdoutBase);
-        stderrStream_ = Gio::DataInputStream::create(stderrBase);
-        cancellable_  = Gio::Cancellable::create();
-
+        std::vector<std::string> argv{enginePath};
+        argv.insert(argv.end(), arguments.begin(), arguments.end());
+        process_ = launcher->spawn(argv);
+#ifdef _WIN32
+        assignToEngineJob(process_);
+#endif
+        pipes_ = std::make_shared<Pipes>();
+        pipes_->input = process_->get_stdin_pipe();
+        pipes_->output = process_->get_stdout_pipe();
+        pipes_->diagnostic = process_->get_stderr_pipe();
+        std::weak_ptr<void> guard = selfGuard_;
+        pipes_->failed = [this, guard](const auto &pipes, const auto &error) {
+            if (!guard.expired()) fail(pipes, error);
+        };
         running_ = true;
-
-        // Start async read loops.
-        readStdout();
-        readStderr();
-
+        read(pipes_, false);
+        read(pipes_, true);
         return true;
-    }
-    catch (const Glib::Error &e) {
-        std::cerr << "[EngineProcess] Failed to start: " << e.what() << "\n";
+    } catch (const Glib::Error &e) {
+        stop();
+        signal_error_received.emit(e.what());
         return false;
     }
 }
 
 void EngineProcess::stop()
 {
-    // Synchronous, immediate force-kill: no g_usleep, no g_main_context_iteration.
-    // This is the only path safe to call from a destructor, where no main loop
-    // is guaranteed to be running to pump async callbacks. It does not give the
-    // engine any grace period to flush — callers on a live main loop that want
-    // a graceful shutdown should use stopAsync() instead.
     running_ = false;
-
-    // Cancel all pending async reads FIRST to prevent callbacks from firing.
-    if (cancellable_) {
-        cancellable_->cancel();
-        cancellable_.reset();
+    if (pipes_) {
+        pipes_->readCancel->cancel();
+        pipes_->writeCancel->cancel();
+        pipes_.reset();
     }
-
-    if (process_) {
-        if (!process_->get_if_exited()) {
-            process_->force_exit();
-        }
-        process_.reset();
-    }
-    stdoutStream_.reset();
-    stderrStream_.reset();
+    // get_if_exited() requires a successful wait. force_exit() itself is
+    // safe if the child exited in the meantime. GSubprocess reaps it.
+    if (process_) process_->force_exit();
+    if (stopping_) stopping_->force_exit();
+    process_.reset();
+    stopping_.reset();
 }
 
 void EngineProcess::stopAsync(std::function<void()> onComplete)
 {
     running_ = false;
-
-    // Cancel all pending async reads FIRST to prevent callbacks from firing
-    // (same ordering as stop(): running_ is already false by the time any
-    // cancelled read's error handler runs, so the running_-flag de-dup guard
-    // in readStdout()/readStderr() suppresses a spurious signal_process_died).
-    if (cancellable_) {
-        cancellable_->cancel();
-        cancellable_.reset();
-    }
-    stdoutStream_.reset();
-    stderrStream_.reset();
-
     if (!process_) {
         if (onComplete) onComplete();
         return;
     }
-
-    // Keep the Gio::Subprocess handle alive locally for the duration of the
-    // async wait/timeout race, independent of this EngineProcess instance.
-    auto proc = process_;
-    process_.reset();
-
-    // Shared completion guard: whichever of {process exits naturally, grace
-    // period elapses} happens first wins; the other is a no-op. This is the
-    // non-blocking replacement for the old g_usleep/g_main_context_iteration
-    // polling loop — no thread is ever put to sleep and no main-loop
-    // re-entrancy is triggered.
-    struct StopRace {
-        bool completed = false;
-        sigc::connection timeoutConn;
-    };
-    auto race = std::make_shared<StopRace>();
-
-    auto finish = [race, onComplete]() {
-        if (race->completed) return;
-        race->completed = true;
-        race->timeoutConn.disconnect();
-        if (onComplete) onComplete();
-    };
-
-    // Grace period: force-kill if the engine hasn't exited on its own in time.
-    race->timeoutConn = Glib::signal_timeout().connect(
-        [proc, finish]() mutable {
-            if (!proc->get_if_exited()) {
-                proc->force_exit();
-            }
-            finish();
-            return false; // one-shot
-        },
-        2000);
-
-    proc->wait_async([proc, finish](Glib::RefPtr<Gio::AsyncResult> &result) mutable {
+    auto pipes = std::move(pipes_);
+    pipes->readCancel->cancel();
+    // END may still be queued. Keep the writer alive through orderly exit.
+    auto proc = stopping_ = std::move(process_);
+    auto timeout = Glib::signal_timeout().connect(
+        [proc, pipes] {
+            pipes->writeCancel->cancel();
+            proc->force_exit();
+            return false;
+        }, 2000);
+    std::weak_ptr<void> guard = selfGuard_;
+    proc->wait_async([this, proc, pipes, guard, timeout, onComplete = std::move(onComplete)]
+                     (const Glib::RefPtr<Gio::AsyncResult> &result) mutable {
         try {
             proc->wait_finish(result);
         } catch (const Glib::Error &) {
-            // Ignore — we only care that the process has exited.
+            proc->force_exit();
         }
-        finish();
+        timeout.disconnect();
+        pipes->writeCancel->cancel();
+        if (guard.expired() || proc != stopping_) return;
+        stopping_.reset();
+        if (onComplete) onComplete();
     });
 }
 
-void EngineProcess::sendLine(const std::string &command)
+bool EngineProcess::writeLines(std::span<const std::string_view> lines)
 {
-    if (!running_ || !process_) return;
-
-    auto stdinStream = process_->get_stdin_pipe();
-    if (stdinStream) {
-        gsize written = 0;
-        try {
-            std::string msg = command + "\n";
-            stdinStream->write_all(msg, written);
-            stdinStream->flush();
-            signal_line_sent.emit(command);
-        }
-        catch (const Glib::Error &e) {
-            std::cerr << "[EngineProcess] Write error: " << e.what() << "\n";
-        }
+    if (!running_ || !pipes_) return false;
+    auto pipes = pipes_;
+    std::string block;
+    for (auto line : lines) {
+        if (line.find_first_of("\n\r\0", 0, 3) != std::string_view::npos ||
+            line.size() >= Pipes::maxQueued - pipes->bytes - block.size()) return false;
+        block.append(line).push_back('\n');
     }
+    if (block.empty()) return true;
+
+    pipes->bytes += block.size();
+    pipes->queue.push_back(std::move(block));
+    if (pipes->queue.size() == 1) pipes->writeNext();
+    for (auto line : lines) signal_line_sent.emit(std::string(line));
+    return true;
 }
 
-void EngineProcess::readStdout()
+void EngineProcess::fail(const std::shared_ptr<Pipes> &pipes, const std::string &message)
 {
-    if (!running_ || !stdoutStream_ || !cancellable_) return;
-
-    auto stream = stdoutStream_;
-    std::weak_ptr<void> guard = selfGuard_;
-    stream->read_line_async(
-        [this, stream, guard](Glib::RefPtr<Gio::AsyncResult> &result) {
-            if (guard.expired()) return; // EngineProcess was destroyed meanwhile.
-            try {
-                std::string line;
-                bool success = stream->read_line_finish(result, line);
-
-                if (stream == stdoutStream_) {
-                    if (success && !line.empty()) {
-                        signal_line_received.emit(line);
-                    }
-                    
-                    if (success && running_) {
-                        readStdout();
-                    } else if (!success) { // EOF
-                        bool wasRunning = running_;
-                        running_ = false;
-                        if (wasRunning) signal_process_died.emit();
-                    }
-                }
-            }catch (const Glib::Error &) {
-                if (stream == stdoutStream_) {
-                    bool wasRunning = running_;
-                    running_ = false;
-                    if (wasRunning) signal_process_died.emit();
-                }
-            }
-        },
-        cancellable_);
+    if (pipes != pipes_) return; // completion from a retired child
+    stop();
+    if (!message.empty()) signal_error_received.emit(message);
+    signal_process_died.emit();
 }
 
-void EngineProcess::readStderr()
+void EngineProcess::read(const std::shared_ptr<Pipes> &pipes, bool diagnostic)
 {
-    if (!running_ || !stderrStream_ || !cancellable_) return;
-
-    auto stream = stderrStream_;
+    const auto stream = diagnostic ? pipes->diagnostic : pipes->output;
     std::weak_ptr<void> guard = selfGuard_;
-    stream->read_line_async(
-        [this, stream, guard](Glib::RefPtr<Gio::AsyncResult> &result) {
-            if (guard.expired()) return; // EngineProcess was destroyed meanwhile.
+    stream->read_bytes_async(8192,
+        [this, pipes, stream, diagnostic, guard](const Glib::RefPtr<Gio::AsyncResult> &result) {
+            if (guard.expired() || pipes != pipes_) return;
+            Glib::RefPtr<Glib::Bytes> bytes;
             try {
-                std::string line;
-                bool success = stream->read_line_finish(result, line);
-
-                if (stream == stderrStream_) {
-                    if (success && !line.empty()) {
-                        signal_error_received.emit(line);
-                    }
-                    
-                    if (success && running_) {
-                        readStderr();
-                    } else if (!success) { // EOF
-                        bool wasRunning = running_;
-                        running_ = false;
-                        if (wasRunning) signal_process_died.emit();
-                    }
-                }
+                bytes = stream->read_bytes_finish(result);
+            } catch (const Glib::Error &e) {
+                if (!diagnostic) fail(pipes, e.what());
+                else signal_error_received.emit(e.what());
+                return;
             }
-            catch (const Glib::Error &) {
-                if (stream == stderrStream_) {
-                    bool wasRunning = running_;
-                    running_ = false;
-                    if (wasRunning) signal_process_died.emit();
-                }
+            gsize count = 0;
+            auto data = static_cast<const char *>(bytes->get_data(count));
+            auto &line = pipes->partial[diagnostic];
+            auto emit = [&] {
+                if (line.ends_with('\r')) line.pop_back();
+                if (diagnostic) signal_error_received.emit(line);
+                else signal_line_received.emit(line);
+                line.clear();
+                return !guard.expired() && pipes == pipes_;
+            };
+            if (!count) {
+                if (!line.empty() && !emit()) return;
+                // A child is allowed to close stderr and keep answering.
+                if (!diagnostic) fail(pipes, {});
+                return;
             }
-        },
-        cancellable_);
+            for (std::string_view chunk(data, count); !chunk.empty();) {
+                const auto newline = chunk.find('\n');
+                line.append(chunk.substr(0, newline));
+                if (line.size() > Pipes::maxQueued) {
+                    fail(pipes, "Engine output line exceeds 1 MiB");
+                    return;
+                }
+                if (newline == std::string_view::npos) break;
+                if (!emit()) return;
+                chunk.remove_prefix(newline + 1);
+            }
+            read(pipes, diagnostic);
+        }, pipes->readCancel);
 }

@@ -140,6 +140,7 @@ include(CTest)
 # whole binary as a single ctest case instead — simpler and sufficient for
 # this harness's size.
 add_test(NAME ranls-gui-tests COMMAND ranls-gui-tests)
+set_tests_properties(ranls-gui-tests PROPERTIES TIMEOUT 120)
 
 # ── REL-02: CLI --version must equal the CMake PROJECT_VERSION ───────────────
 #

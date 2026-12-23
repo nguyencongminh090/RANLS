@@ -5,7 +5,10 @@
 #include <sigc++/sigc++.h>
 #include <functional>
 #include <memory>
+#include <span>
 #include <string>
+#include <string_view>
+#include <vector>
 
 /// Manages the engine subprocess and I/O.
 /// Uses asynchronous I/O to avoid blocking the GTK main loop.
@@ -15,7 +18,9 @@ public:
     ~EngineProcess();
 
     /// Spawn the engine process. Returns false on failure.
-    bool start(const std::string &enginePath);
+    bool start(const std::string &enginePath,
+               const std::vector<std::string> &arguments = {},
+               const std::string &workingDirectory = {});
 
     /// Immediately force-kill the process with no waiting, no g_usleep, and no
     /// g_main_context_iteration pumping. Safe to call with no main loop
@@ -32,8 +37,10 @@ public:
     /// do not use this from a destructor.
     void stopAsync(std::function<void()> onComplete);
 
-    /// Send a raw command string to the engine's stdin (appends newline).
-    void sendLine(const std::string &command);
+    /// Accept an entire unit on the owning GLib context. A false return
+    /// means nothing was queued. An asynchronous failure retires the child.
+    bool writeLines(std::span<const std::string_view> lines);
+    bool sendLine(std::string_view line) { return writeLines({&line, 1}); }
 
     /// Is the engine running?
     bool isRunning() const { return running_; }
@@ -50,30 +57,20 @@ public:
     /// Signal emitted when a line is received from stderr.
     sigc::signal<void(const std::string&)> signal_error_received;
 
-    /// Signal emitted when a line is SENT to the engine's stdin.
+    /// Synchronous outbound log. Acceptance by the writer is not an ACK.
     sigc::signal<void(const std::string&)> signal_line_sent;
 
     /// Signal emitted when the process has died.
     sigc::signal<void()> signal_process_died;
 
 private:
-    void readStdout();
-    void readStderr();
+    struct Pipes;
+    void read(const std::shared_ptr<Pipes> &pipes, bool diagnostic);
+    void fail(const std::shared_ptr<Pipes> &pipes, const std::string &message);
 
     bool running_ = false;
-
-    Glib::RefPtr<Gio::Subprocess>       process_;
-    Glib::RefPtr<Gio::DataInputStream>  stdoutStream_;
-    Glib::RefPtr<Gio::DataInputStream>  stderrStream_;
-    Glib::RefPtr<Gio::Cancellable>      cancellable_;
-
-    // The old stop() busy-waited on g_main_context_iteration for up to 2s,
-    // which (incidentally) guaranteed any just-cancelled read_line_async's
-    // callback ran — with `this` still valid — before the destructor
-    // returned. The new stop() is immediate and does not pump the loop, so a
-    // cancelled read's callback may now run after this object is destroyed
-    // (GIO's underlying GTask outlives us). readStdout()/readStderr()'s
-    // lambdas capture only a weak_ptr to this guard and check `.expired()`
-    // before touching `this`.
+    Glib::RefPtr<Gio::Subprocess> process_, stopping_;
+    std::shared_ptr<Pipes> pipes_;
+    // GIO callbacks can outlive the child and its owning controller.
     std::shared_ptr<void> selfGuard_ = std::make_shared<int>(0);
 };
