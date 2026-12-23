@@ -1,6 +1,6 @@
 # PROTO-10 — Use PyGomo's parser for engine output
 
-**Status:** ✅ DONE on `proto-10/libgomo-parser`. Both source configurations passed
+**Status:** ✅ DONE ([PR #96](https://github.com/nguyencongminh090/RANLS/pull/96), `4730d18`). Both source configurations passed
 all six CTest suites on Linux. See [verification](../fix-log/2026-12-23-proto10-libgomo.md).
 
 **Area:** Engine, CMake and protocol tests

@@ -196,6 +196,7 @@ points at sprint start to 0 at the end date.
 | 2026-12-22 | 1 / 19 items | — | NAME-03 added on user request and merged into feat/ui-redesign (PR #91, `440b5d2`). RT-05 still gates release. |
 | 2026-12-22 | 1 / 19 items | — | RT-05 PV preview fix goes into feat/ui-redesign with PR #93. Four lines holds 60 FPS, twenty lines does not, so RT-05 stays in progress and still gates release. |
 | 2026-12-22 | 0 / 19 items | — | RT-05 merged into main (PR #95, `d2c51a8`). Wayland verified sustained 60 FPS at 4 and 20 lines. The live pacing release gate is cleared. |
+| 2026-12-23 | 0 / 20 items | — | PROTO-10 merged into main (PR #96, `4730d18`). |
 
 To render this as a chart, ask for it explicitly (Artifact, on request — see `/CLAUDE.md` "Sprint
 cadence": don't auto-render on every update).

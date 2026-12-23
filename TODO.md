@@ -23,7 +23,6 @@ Prefix legend: `UIR` analysis workspace redesign · `RT` realtime pipeline · `S
 
 ## Active
 
-- ✅ **PROTO-10.** Use PyGomo's libgomo parser for engine output. [Model: Opus 5] [Owner: Codex] — [detail](docs/todo/PROTO-10-libgomo-parser.md) · [instruction](docs/instruction/PROTO-10-libgomo-parser.md)
 - ✅ **UIR-01.** Unify GTK and Cairo theme roles. [Model: Sonnet 5] [Owner: Codex] — [detail](docs/todo/UIR-01-theme.md) · [instruction](docs/instruction/UIR-01-theme.md)
 - ✅ **UI-29.** Remove fade-in/fade-out of the analysis marks on the board. [Model: Sonnet 5.5] — [detail](docs/todo/UI-29-remove-board-fade.md)
 - ✅ **NAME-03.** Use the ranls-minimal logo as the application icon — [detail](docs/todo/NAME-03-app-icon.md)
@@ -216,3 +215,4 @@ Sprint 28:
 - ✅ **UI-27.** The board keyboard cursor stays hidden until an arrow key is used. [Model: Opus 5.5] — [detail](docs/todo/UI-27-idle-cursor.md)
 - ✅ **UI-28.** Remove "A · B · C" separator chains from UI text. [Model: Sonnet 5.5] — [detail](docs/todo/UI-28-separator-chains.md) (PR #84)
 - ✅ **RT-05.** Restore sustained live frame pacing. [Model: Opus 5] — [detail](docs/todo/RT-05-live-frame-pacing.md) · [instruction](docs/instruction/RT-05-live-frame-pacing.md) (PRs #85, #93, #95)
+- ✅ **PROTO-10.** Use PyGomo's libgomo parser for engine output. [Model: Opus 5] [Owner: Codex] — [detail](docs/todo/PROTO-10-libgomo-parser.md) · [instruction](docs/instruction/PROTO-10-libgomo-parser.md) (PR #96)
