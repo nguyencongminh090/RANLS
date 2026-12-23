@@ -18,15 +18,17 @@ using Result = std::expected<void, gomo::EngineError>;
 using Lines = wire::Lines;
 
 enum class Operation { Idle, Search, RawSearch, Draining, Query, Extension };
-// Context selects which database later commands reach. Edit and Save change it.
-enum class Kind { Search, Query, Config, Command, Context, Edit, Save };
+// Context selects which database later commands reach, and Setting which of its
+// records. Edit and Save change it. Mixed selects and edits in one command, so
+// nothing could show in between whether the selection worked.
+enum class Kind { Search, Query, Config, Command, Setting, Context, Edit, Save, Mixed };
 
 struct Pending {
     Kind kind;
     std::function<void()> run;
     std::string what; // names it in a warning if it is never sent
 
-    bool change() const { return kind == Kind::Edit || kind == Kind::Save; }
+    bool change() const { return kind == Kind::Edit || kind == Kind::Save || kind == Kind::Mixed; }
 };
 
 std::string names(const std::deque<Pending> &work)
@@ -35,6 +37,14 @@ std::string names(const std::deque<Pending> &work)
     for (const auto &pending : work)
         if (pending.change()) out += (out.empty() ? "" : ", ") + pending.what;
     return out;
+}
+
+std::string verbOf(std::string_view line) // typed commands may be lower case
+{
+    const auto words = gomo::lex::splitLexemes(line);
+    std::string verb(words.empty() ? std::string_view() : words.front().text);
+    std::ranges::transform(verb, verb.begin(), [](char c) { return g_ascii_toupper(c); });
+    return verb;
 }
 
 // INFO can appear alone in the console or inside a complete config block.
@@ -47,14 +57,30 @@ std::optional<bool> databaseSetting(const std::string &line)
     return words[2].text != "0";
 }
 
-Kind rawKind(const std::string &verb)
+bool startsSearch(const std::string &verb)
 {
-    if (verb == "YXSAVEDATABASE") return Kind::Save;
-    if (verb == "YXSETDATABASE" || verb == "INFO" || verb == "START" || verb == "RECTSTART")
-        return Kind::Context;
-    for (const auto *head : {"YXEDIT", "YXDELETEDATABASE", "YXDBMERGE", "YXDBSPLIT", "YXLIBTODB"})
-        if (verb.starts_with(head)) return Kind::Edit;
-    return Kind::Command;
+    return verb == "BEGIN" || verb == "TURN" || verb == "BOARD" || verb == "YXANALZ" ||
+           verb == "YXNBEST" || verb == "SWAP2BOARD";
+}
+
+// What a typed or custom command means to a stop. A custom one can send several
+// lines, and any of them may touch the database or start a search.
+Kind classify(const Lines &lines)
+{
+    bool select = false, edit = false, save = false, settings = true;
+    for (const auto &line : lines) {
+        const auto verb = verbOf(line);
+        if (startsSearch(verb)) return Kind::Command;
+        select |= verb == "YXSETDATABASE" || databaseSetting(line).has_value();
+        for (const auto *head : {"YXEDIT", "YXDELETEDATABASE", "YXDBMERGE", "YXDBSPLIT", "YXLIBTODB"})
+            edit |= verb.starts_with(head);
+        save |= verb == "YXSAVEDATABASE";
+        settings &= verb == "INFO" || verb == "START" || verb == "RECTSTART";
+    }
+    if (select) return edit ? Kind::Mixed : Kind::Context;
+    if (edit) return Kind::Edit;
+    if (save) return Kind::Save;
+    return settings ? Kind::Setting : Kind::Command;
 }
 
 using Clock = std::chrono::steady_clock;
@@ -383,13 +409,18 @@ class Session final : public EngineSession, private gomo::EventSink {
                 if (!pending.what.empty()) dropped += (dropped.empty() ? "" : ", ") + pending.what;
                 break;
             case Kind::Context:
+            case Kind::Mixed:
                 if (dirty) { // another database may not save this one on the way
                     kept.push_back({Kind::Save, [this] { send({"YXSAVEDATABASE"}); }, "save"});
                     needed = kept.size();
                     dirty = false;
                 }
                 [[fallthrough]];
-            case Kind::Config: kept.push_back(std::move(pending)); break;
+            case Kind::Setting:
+            case Kind::Config:
+                kept.push_back(std::move(pending));
+                if (kept.back().change()) needed = kept.size();
+                break;
             case Kind::Edit:
                 dirty = true;
                 kept.push_back(std::move(pending));
@@ -459,6 +490,7 @@ class Session final : public EngineSession, private gomo::EventSink {
         while (!closing_->work.empty()) {
             if (Clock::now() >= closing_->step) return finishShutdown();
             const auto kind = closing_->work.front().kind;
+            if (kind == Kind::Mixed) return finishShutdown();
             if (kind == Kind::Edit && databaseDisabled_) {
                 closing_->failure = "The database is disabled";
                 return finishShutdown();
@@ -470,7 +502,7 @@ class Session final : public EngineSession, private gomo::EventSink {
             closing_->work.pop_front();
             saved = kind == Kind::Save;
             if (saved) ++closing_->saves;
-            if (kind == Kind::Context || kind == Kind::Config || saved) break;
+            if (kind != Kind::Edit) break;
         }
         if (closing_->work.empty()) {
             if (!saved) {
@@ -605,17 +637,16 @@ class Session final : public EngineSession, private gomo::EventSink {
                 return false;
             }
         }
-        auto head = lines.front().substr(0, 32); // typed commands may be lower case
-        std::ranges::transform(head, head.begin(), [](char c) { return g_ascii_toupper(c); });
         for (const auto &line : lines) {
-            if (auto enabled = databaseSetting(line)) {
+            const auto verb = verbOf(line);
+            if (const auto enabled = databaseSetting(line)) {
                 databaseTouched_ = *enabled;
                 databaseDisabled_ = !*enabled;
             }
+            if (verb == "YXSETDATABASE") databaseDisabled_ = false;
+            if (verb == "YXSETDATABASE" || verb.starts_with("YXEDIT") ||
+                verb.starts_with("YXDELETEDATABASE")) databaseTouched_ = true;
         }
-        if (head.starts_with("YXSETDATABASE")) databaseDisabled_ = false;
-        if (head.starts_with("YXSETDATABASE") || head.starts_with("YXEDIT") ||
-            head.starts_with("YXDELETEDATABASE")) databaseTouched_ = true;
         if (legacy_) {
             std::vector<std::string_view> views(lines.begin(), lines.end());
             if (process_.writeLines(views)) return true;
@@ -990,13 +1021,7 @@ public:
             rawBlock_.clear();
             return error("Invalid engine command line");
         }
-        const auto head = [](std::string_view text) {
-            auto words = gomo::lex::splitLexemes(text);
-            std::string verb = words.empty() ? "" : std::string(words.front().text);
-            std::ranges::transform(verb, verb.begin(), [](char c) { return g_ascii_toupper(c); });
-            return verb;
-        };
-        auto verb = head(line);
+        auto verb = verbOf(line);
         if (verb.empty()) return error("Empty engine command");
         if (verb == "STOP" || verb == "YXSTOP") {
             const bool active = operation_ == Operation::Search;
@@ -1013,15 +1038,13 @@ public:
             return error("Raw command block too long");
         }
         rawBlock_.push_back(std::move(line));
-        if (verb == "DONE") verb = head(rawBlock_.front());
+        if (verb == "DONE") verb = verbOf(rawBlock_.front());
         else if (rawBlock_.size() > 1 || verb == "BOARD" || verb == "YXBOARD" ||
                  verb == "YXANALZ" || verb == "YXBLOCK" || verb == "SWAP2BOARD" ||
                  verb == "YXQUERYDATABASEALLT" || verb == "YXDELETEDATABASEONE" ||
                  verb == "YXEDITTEXTDATABASE" || verb == "YXEDITLABELDATABASE") return;
-        const bool search = verb == "BEGIN" || verb == "TURN" || verb == "BOARD" ||
-                            verb == "YXANALZ" || verb == "YXNBEST" || verb == "SWAP2BOARD";
-        // A search is dropped at shutdown without a word, like any other.
-        const auto kind = search ? Kind::Command : rawKind(verb);
+        const bool search = startsSearch(verb);
+        const auto kind = classify({rawBlock_.front()}); // the rest is its data, maybe free text
         enqueue(kind, [this, search, lines = std::exchange(rawBlock_, {})] {
             if (!search) {
                 send(lines);
@@ -1029,7 +1052,7 @@ public:
                 begin(Operation::RawSearch);
                 deadline(30000);
             }
-        }, search ? std::string() : verb);
+        }, search ? std::string() : verb); // a stop drops a search without a word
     }
 
     void custom(const std::string &name, const std::vector<std::string> &args,
@@ -1045,12 +1068,16 @@ public:
                 stopSearch();
                 signal_search_aborted.emit();
             }
-            enqueue(Kind::Command, [this, command = std::move(*command)] {
-                const bool wait = !std::holds_alternative<gomo::Command::None>(command.completion);
+            const auto kind = classify(gomo::commandLines(*command));
+            enqueue(kind, [this, command = std::move(*command)] {
+                using gomo::Command;
+                // A stop watches for ABOUT and not for the reply named here.
+                const auto completion = closing_ ? Command::Completion(Command::None{}) : command.completion;
+                const bool wait = !std::holds_alternative<Command::None>(completion);
                 // Snapshot earlier questions before this command can send
                 // an ABOUT of its own.
                 if (wait) begin(Operation::Extension);
-                if (!send(gomo::commandLines(command), command.completion)) {
+                if (!send(gomo::commandLines(command), completion)) {
                     if (wait) operation_ = Operation::Idle;
                     return;
                 }
@@ -1059,7 +1086,9 @@ public:
             return;
         }
         auto lines = protocol_.generateCustom(name, args, path);
-        if (!lines.empty()) enqueue(Kind::Command, [this, lines = std::move(lines)]{ send(lines); }, name);
+        if (lines.empty()) return;
+        const auto kind = classify(lines);
+        enqueue(kind, [this, lines = std::move(lines)] { send(lines); }, name);
     }
 
     std::vector<std::string> commandNames() const override

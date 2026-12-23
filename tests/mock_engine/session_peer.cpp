@@ -102,8 +102,9 @@ int endings(const std::string &mode, const char *argument)
 
 // ENG-06: a database engine that behaves like Rapfi. It records what it reads,
 // drops every command except STOP and END while it thinks, and answers ABOUT and
-// save requests in order. Options: save=<ms>, load=<ms>, version=<text>, lossy,
-// hang, die, failsave, plain, slowstop.
+// save requests in order. bad.db does not load and new.db does not exist yet.
+// Options: save=<ms>, load=<ms>, version=<text>, lossy, hang, die, failsave,
+// plain, slowstop.
 int database(int argc, char **argv)
 {
     using namespace std::chrono_literals;
@@ -149,11 +150,19 @@ int database(int argc, char **argv)
         } else if (line.starts_with("START ")) {
             say("OK");
         } else if (line.starts_with("YXSETDATABASE ")) {
+            // Copied from Rapfi 0.43.01, 0.43.02 and 0.44.01. They name every
+            // database they open and say no more about a new file.
+            const auto path = line.substr(14);
+            say("MESSAGE Opening yixin database at " + path + " ...");
             std::this_thread::sleep_for(std::chrono::milliseconds(loadMs));
-            if (line == "YXSETDATABASE bad.db")
-                say("ERROR Failed to create yixindb database: Failed to open bad.db");
-            else
-                say("MESSAGE DATABASE LOAD DONE");
+            if (path == "new.db") continue;
+            say("MESSAGE DATABASE LOAD START " + path);
+            if (path == "bad.db") {
+                say("ERROR Failed to create yixin database: Failed to open LZ4 compressed YXDB file bad.db");
+                continue;
+            }
+            say("MESSAGE DATABASE LOAD DONE");
+            say("MESSAGE Loaded Yixin database (2 records) using 0 ms.");
         } else if (line == "BOARD" || line == "YXBOARD") {
             block = line;
         } else if (line.starts_with("YXNBEST ") || line == "BEGIN" ||

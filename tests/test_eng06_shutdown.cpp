@@ -1,5 +1,7 @@
 // ENG-06: stop, window close and reload deliver accepted database edits and a
 // save before END, within bounded deadlines, and say what was not confirmed.
+// ENG-09: the same holds for custom commands, after a failed load and for an
+// engine that is not Rapfi.
 #include "vendor/doctest.h"
 #include "engine/engine_controller.h"
 #include "engine/shutdown_deadline.h"
@@ -16,6 +18,7 @@
 namespace {
 using namespace std::chrono_literals;
 using enum DatabaseOperation;
+using Lines = std::vector<std::string>;
 
 template<class Predicate>
 bool pump(Predicate done, std::chrono::milliseconds limit = 5s)
@@ -62,10 +65,36 @@ struct Shutdown {
         return out;
     }
 
+    // Define .ptc commands of one to three lines. The board is empty, so the
+    // repeated part of a block adds no line of its own.
+    void define(const std::vector<std::pair<std::string, Lines>> &commands)
+    {
+        const auto path = files.dir / "custom.ptc";
+        std::ofstream out(path);
+        out << "ptc_version = 1\nextends = \"gomocup\"\n";
+        for (const auto &[name, lines] : commands) {
+            out << "[[command]]\nname = \"" << name << "\"\ngroup = \"database\"\n";
+            if (lines.size() == 1) {
+                out << "send = \"" << lines[0] << "\"\n";
+                continue;
+            }
+            out << "send.open = \"" << lines[0] << "\"\nsend.repeat_source = \"$currentPath\"\n"
+                << "send.repeat = \"{i.y},{i.x}\"\nsend.close = \"" << lines[1] << "\"\n";
+            if (lines.size() > 2) out << "send.after = \"" << lines[2] << "\"\n";
+        }
+        out.close();
+        auto cfg = game.engineConfig();
+        cfg.protocolExtensionPath = session_test::utf8(path);
+        game.setEngineConfig(cfg);
+    }
+
+    void run(const std::string &name, const Lines &args = {}) { ctrl.sendCustomCommand(name, args); }
+
     // Start, wait for the banner, and leave a search running.
-    void search()
+    void search(const std::string &opened = {})
     {
         ctrl.startEngine();
+        if (!opened.empty()) ctrl.database(Select, {}, opened);
         pump([] { return false; }, 100ms);
         ctrl.analyze();
         REQUIRE(game.isAnalyzing());
@@ -104,6 +133,15 @@ const std::vector<std::string> kEdits{"YXEDITLABELDATABASE 1,7 VC", "YXEDITTEXTD
                                       "YXDELETEDATABASEONE", "YXSAVEDATABASE", "END"};
 
 bool contains(const std::string &text, const char *part) { return text.find(part) != std::string::npos; }
+
+// All of these lines were read in this order, whatever came between them.
+bool inOrder(const Lines &lines, const Lines &expected)
+{
+    auto next = expected.begin();
+    for (const auto &line : lines)
+        if (next != expected.end() && line == *next) ++next;
+    return next == expected.end();
+}
 }
 
 TEST_CASE("ENG-06: edits behind a search reach the engine once, in order, before save and END")
@@ -465,4 +503,171 @@ TEST_CASE("ENG-06: reload keeps the captured positions and coalesces only adjace
     CHECK_FALSE(std::ranges::search(lines, second).empty());
     CHECK(s.played.empty());
     CHECK(s.errors.empty());
+}
+
+TEST_CASE("ENG-09: a custom database switch is delivered before the label behind it")
+{
+    for (const bool legacy : {false, true}) {
+        CAPTURE(legacy);
+        if (legacy) g_setenv("RANLS_ENGINE_BACKEND", "legacy", true);
+        Shutdown s;
+        g_unsetenv("RANLS_ENGINE_BACKEND");
+        s.define({{"opennew", {"YXSETDATABASE new.db"}}});
+        s.search("old.db");
+        s.run("opennew");
+        s.ctrl.database(Label, {7, 1}, "B");
+        s.stop();
+        REQUIRE(s.stopped());
+        CHECK(s.database() == Lines{"YXSETDATABASE old.db", "YXSAVEDATABASE", "YXSETDATABASE new.db",
+                                    "YXEDITLABELDATABASE 1,7 B", "YXSAVEDATABASE", "END"});
+        CHECK(s.errors.empty());
+    }
+}
+
+TEST_CASE("ENG-09: a stop sends a profile command without waiting for the reply it names")
+{
+    session_test::Files files;
+    const auto profile = files.dir / "custom.ext";
+    std::ofstream(profile) << "command opendb name=YXSETDATABASE args=string force=yes until=token:OPENED\n";
+    // An answer to ABOUT would also end the wait, but only on a checked version.
+    for (const std::string version : {"0.43.02", "0.45.00"}) {
+        CAPTURE(version);
+        Shutdown s("version=" + version, session_test::utf8(profile));
+        s.search("old.db");
+        s.run("opendb", {"new.db"});
+        s.ctrl.database(Label, {7, 1}, "B");
+        s.stop();
+        REQUIRE(s.stopped());
+        CHECK(s.database() == Lines{"YXSETDATABASE old.db", "YXSAVEDATABASE", "YXSETDATABASE new.db",
+                                    "YXEDITLABELDATABASE 1,7 B", "YXSAVEDATABASE", "END"});
+        CHECK(s.errors.empty());
+    }
+}
+
+TEST_CASE("ENG-09: a custom switch that fails keeps later edits out of the old database")
+{
+    Shutdown s;
+    s.define({{"openbad", {"INFO rule 0", "YXSETDATABASE bad.db"}}});
+    s.search("old.db");
+    s.run("openbad");
+    s.ctrl.database(Label, {7, 1}, "B");
+    s.stop();
+    REQUIRE(s.stopped());
+    CHECK(s.database() == Lines{"YXSETDATABASE old.db", "YXSAVEDATABASE", "YXSETDATABASE bad.db", "END"});
+    REQUIRE(s.errors.size() == 1);
+    CHECK(contains(s.errors[0], "not sent: label edit"));
+}
+
+TEST_CASE("ENG-09: a custom command that switches and edits at once is held back and named")
+{
+    // Its label is already on the way when the engine reports a failed switch.
+    Shutdown s;
+    s.define({{"openlabel", {"YXSETDATABASE bad.db", "YXEDITLABELDATABASE 2,2 A", "DONE"}}});
+    s.search("old.db");
+    s.ctrl.database(Label, {7, 1}, "A");
+    s.run("openlabel");
+    s.ctrl.database(Label, {7, 1}, "B");
+    s.stop();
+    REQUIRE(s.stopped());
+    CHECK(s.database() == Lines{"YXSETDATABASE old.db", "YXEDITLABELDATABASE 1,7 A", "YXSAVEDATABASE", "END"});
+    REQUIRE(s.errors.size() == 1);
+    CHECK(contains(s.errors[0], "not sent: openlabel, label edit"));
+}
+
+TEST_CASE("ENG-09: a custom edit and a custom save reach the engine before END")
+{
+    Shutdown s;
+    s.define({{"tag", {"yxeditlabeldatabase 2,2 A", "DONE"}}, {"keep", {"YXSAVEDATABASE"}}});
+    s.search();
+    s.run("tag");
+    s.run("keep");
+    s.stop();
+    REQUIRE(s.stopped());
+    const auto lines = s.lines();
+    CHECK(inOrder(lines, {"yxeditlabeldatabase 2,2 A", "DONE", "YXSAVEDATABASE", "END"}));
+    CHECK(std::ranges::count(lines, "YXSAVEDATABASE") == 1);
+    CHECK(s.errors.empty());
+}
+
+TEST_CASE("ENG-09: a custom setting stays between the edits around it")
+{
+    // An edit changes the records of the current rule and board size.
+    Shutdown s;
+    s.define({{"renju", {"INFO rule 4"}}});
+    s.search();
+    s.ctrl.database(Label, {7, 1}, "A");
+    s.run("renju");
+    s.ctrl.database(Label, {7, 1}, "B");
+    s.stop();
+    REQUIRE(s.stopped());
+    CHECK(inOrder(s.lines(), {"YXEDITLABELDATABASE 1,7 A", "INFO rule 4", "YXEDITLABELDATABASE 1,7 B",
+                              "YXSAVEDATABASE", "END"}));
+    CHECK(s.errors.empty());
+}
+
+TEST_CASE("ENG-09: a stop drops and names a custom search, whatever else it sends")
+{
+    // setup=position sends START, INFO and a board before the search itself.
+    session_test::Files files;
+    const auto profile = files.dir / "custom.ext";
+    std::ofstream(profile) << "command solve name=YXVCN args=int setup=position force=yes\n";
+    Shutdown s("", session_test::utf8(profile));
+    s.define({{"tagsearch", {"YXEDITLABELDATABASE 2,2 A", "DONE", "YXNBEST 1"}}});
+    s.search();
+    s.run("solve", {"5"});
+    s.run("tagsearch");
+    s.ctrl.database(Label, {7, 1}, "B");
+    s.stop();
+    REQUIRE(s.stopped());
+    const auto lines = s.lines();
+    CHECK(std::ranges::count(lines, "START 15") == 0);
+    CHECK(std::ranges::count(lines, "YXVCN 5") == 0);
+    CHECK(std::ranges::count_if(lines, [](auto &l) { return l.starts_with("YXNBEST"); }) == 1);
+    CHECK(s.database() == Lines{"YXEDITLABELDATABASE 1,7 B", "YXSAVEDATABASE", "END"});
+    REQUIRE(s.errors.size() == 1);
+    CHECK(contains(s.errors[0], "Commands were not sent: solve, tagsearch"));
+}
+
+TEST_CASE("ENG-09: the later lines of a typed comment are text and not commands")
+{
+    // Rapfi reads a quoted comment over several lines.
+    const Lines comment{"YXEDITTEXTDATABASE \"first line", "TURN 5 is the key move\"", "DONE"};
+    Shutdown s;
+    s.search();
+    for (const auto &line : comment) s.ctrl.sendRawCommand(line);
+    s.stop();
+    REQUIRE(s.stopped());
+    CHECK(inOrder(s.lines(), comment));
+    CHECK(s.database() == Lines{comment[0], "YXSAVEDATABASE", "END"});
+    CHECK(s.errors.empty());
+}
+
+TEST_CASE("ENG-09: database use on a later line of a custom command counts once it is sent")
+{
+    SUBCASE("an edit has to be saved")
+    {
+        Shutdown s("plain");
+        s.define({{"tag", {"INFO rule 0", "YXEDITLABELDATABASE 2,2 A", "DONE"}}});
+        s.ctrl.startEngine();
+        s.run("tag");
+        s.stop();
+        REQUIRE(s.stopped());
+        REQUIRE(s.errors.size() == 1);
+        CHECK(contains(s.errors[0], "not confirmed"));
+    }
+    SUBCASE("a switch ends an earlier disable")
+    {
+        Shutdown s;
+        s.define({{"opennew", {"INFO rule 0", "YXSETDATABASE new.db"}}});
+        s.ctrl.startEngine();
+        s.ctrl.database(Disable);
+        s.run("opennew");
+        pump([] { return false; }, 100ms);
+        s.ctrl.analyze();
+        s.ctrl.database(Label, {7, 1}, "B");
+        s.stop();
+        REQUIRE(s.stopped());
+        CHECK(s.database() == Lines{"YXSETDATABASE new.db", "YXEDITLABELDATABASE 1,7 B", "YXSAVEDATABASE", "END"});
+        CHECK(s.errors.empty());
+    }
 }
