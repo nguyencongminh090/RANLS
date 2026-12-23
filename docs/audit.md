@@ -45,3 +45,4 @@ row here. Never edit/reorder/delete an existing row — a wrong past entry gets 
 | 2026-12-19 | UIR-07 keeps the effect of Apply visible across Settings tabs and preserves palette search focus. | [detail](audit/2026-12-19-uir07-dialogs.md) |
 | 2026-12-19 | UIR-08 keyboard navigation, contrast and accessibility review | [detail](audit/2026-12-19-uir08-accessibility.md) |
 | 2026-12-20 | UI-26 restyles every board layer, moves the heat glow under the stones and caches stone sprites. | [detail](audit/2026-12-20-ui26-board-visuals.md) |
+| 2026-12-23 | PROTO-10 uses libgomo for engine output and keeps the Yixin extensions in the protocol adapter. | [detail](audit/2026-12-log.md#2026-12-23--libgomo-parser) |

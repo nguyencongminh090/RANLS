@@ -14,6 +14,7 @@
 #include "vendor/doctest.h"
 
 #include "engine/protocol_extension.h"
+#include "engine/gomocup_protocol.h"
 
 #include <algorithm>
 #include <optional>
@@ -77,6 +78,23 @@ send.close         = "DONE"
 )PTC";
 
 } // namespace
+
+TEST_CASE("PROTO-10: a custom reply still reaches the extension after Gomocup parsing")
+{
+    std::string err;
+    auto table = load(kGoodPtc, err);
+    REQUIRE_MESSAGE(table.has_value(), err);
+    GomocupProtocol proto(15);
+    proto.setExtension(std::make_shared<ExtensionTable>(std::move(*table)));
+    std::vector<SinkAction> fired;
+    proto.signal_custom_action.connect([&](const SinkAction &a) { fired.push_back(a); });
+    proto.parseLine("MESSAGE MOVEEVAL 8,7 0.93");
+    CHECK(fired.empty());
+    proto.parseLine("MOVEEVAL 8,7 0.93");
+    REQUIRE(fired.size() == 3);
+    CHECK(fired.front().sink == "toast");
+    CHECK(fired.front().args == std::vector<std::string>{"Strong move found"});
+}
 
 TEST_CASE("PROTO-03: a valid .ptc loads and exposes its command names")
 {

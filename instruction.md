@@ -8,6 +8,11 @@ every task needs one). If a fix deviates from what's written here, note why in t
 
 ---
 
+## PROTO-10 — libgomo-parser
+
+Map libgomo events to the existing engine signals and keep Yixin support.
+[detail](docs/instruction/PROTO-10-libgomo-parser.md)
+
 ## RT-01 — throttle-analysis-signal
 
 Coalesce engine→UI updates without dropping the last one; do STATE-01 first.

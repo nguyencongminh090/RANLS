@@ -26,6 +26,22 @@ Because Gomocup protocol has some limitations, Yixin-Board uses a new protocol w
 
 For more information, please visit www.aiexp.info and send me e-mail: sunkaicn@gmail.com
 
+## Building with libgomo
+
+Use CMake 3.20 or newer and a compiler and standard library with C++23 support
+(`std::expected` and `std::string_view::contains`). Only the libgomo parser is
+compiled as C++23. The GUI and tests use C++20.
+
+The default build uses the [bundled Gomocup parser](third_party/libgomo/README.md).
+To build against a local PyGomo checkout, set the source directory when configuring CMake.
+
+```sh
+cmake -S . -B build -DRANLS_LIBGOMO_SOURCE_DIR=/path/to/PyGomo
+cmake --build build
+```
+
+Run `cmake -S . -B build -U RANLS_LIBGOMO_SOURCE_DIR` to return to the bundled version.
+
 ## Running the tests
 
 Unit tests cover the `src/model/` and `src/engine/` layers (no GTK, no display server required).

@@ -64,22 +64,172 @@ TEST_CASE("GomocupProtocol: well-formed coordinate inside bounds is emitted once
     SignalRecorder rec;
     CHECK_NOTHROW(rec.proto.parseLine("7,7"));
     CHECK(rec.moveCount == 1);
-    // parseEngineCoord treats "row,col" as Coord{col, row}.
+    // The wire uses row,col.
     CHECK(rec.lastMove == Coord{7, 7});
+}
+
+TEST_CASE("PROTO-10: only a complete Gomocup coordinate can finish a search") {
+    SignalRecorder rec(5);
+    for (const char *line : {"1,2,1", "1,2 trailing", "1,2x", "5,2", "1,99999999999999999999"})
+        rec.proto.parseLine(line);
+    CHECK(rec.moveCount == 0);
+    rec.proto.parseLine(" 1,2\r");
+    CHECK(rec.moveCount == 1);
+    CHECK(rec.lastMove == Coord{2, 1});
+}
+
+TEST_CASE("PROTO-10: mixed PV notation uses the active board and keeps the raw engine log") {
+    SignalRecorder rec;
+    rec.proto.generateStart(5);
+    const std::string line = "MESSAGE [Pondering] Depth 4-7 | Eval +M3 | Time 1.2s | A1 1,2 E5";
+    std::string logged;
+    rec.proto.signal_log.connect([&](EngineMessageType kind, const std::string &text) {
+        CHECK(kind == EngineMessageType::Message);
+        logged = text;
+    });
+    rec.proto.parseLine(line);
+    CHECK(logged == line);
+    REQUIRE(rec.lastPVs.size() == 1);
+    CHECK(rec.lastPVs[0].moves == std::vector<Coord>{{0, 4}, {2, 1}, {4, 0}});
+    CHECK(rec.lastPVs[0].selDepth == 7);
+    CHECK(rec.lastStatus.mateStep == 3);
+    CHECK(rec.lastStatus.timeMs == 1200);
+    rec.proto.parseLine("MESSAGE [Pondering] Bestline C4 4,3 b1");
+    REQUIRE(rec.lastPVs.size() == 1);
+    CHECK(rec.lastPVs[0].moves == std::vector<Coord>{{2, 1}, {3, 4}, {1, 4}});
+}
+
+TEST_CASE("PROTO-10: candidate visits stay separate from total nodes and speed") {
+    SignalRecorder rec;
+    rec.proto.parseLine("MESSAGE depth 7-10 multipv 1 ev 70 n 1.5M n/ms 2.5 tm 55 pv B2 A1");
+    REQUIRE(rec.lastPVs.size() == 1);
+    CHECK(rec.lastPVs[0].nodes == 0);
+    CHECK(rec.lastPVs[0].selDepth == 10);
+    CHECK(rec.lastStatus.nodes == 1500000);
+    CHECK(rec.lastStatus.nps == 2500);
+    CHECK(rec.lastStatus.timeMs == 55);
+    rec.proto.parseLine("MESSAGE multipv 2 ev -M4 v 12K seldepth 15 n 2M nps 85000 pv 5,4 C2");
+    REQUIRE(rec.lastPVs.size() == 2);
+    CHECK(rec.lastPVs[1].moves == std::vector<Coord>{{4, 5}, {2, 13}});
+    CHECK(rec.lastPVs[1].nodes == 12000);
+    CHECK(rec.lastPVs[1].mateStep == -4);
+    CHECK(rec.lastStatus.nodes == 2000000);
+    CHECK(rec.lastStatus.evalText == "70");
+    CHECK(rec.lastStatus.nps == 85000);
+    CHECK(rec.lastStatus.selDepth == 15);
+}
+
+TEST_CASE("PROTO-10: malformed ranks and interrupted PVs cannot invent candidate moves") {
+    SignalRecorder rec;
+    rec.proto.parseLine("MESSAGE depth 4 ev -M* n 1T pv 1,2 junk 3,4");
+    REQUIRE(rec.lastPVs.size() == 1);
+    CHECK(rec.lastPVs.front().moves == std::vector<Coord>{{2, 1}});
+    CHECK(rec.lastStatus.nodes == 1000000000000LL);
+    CHECK(rec.lastStatus.evalText == "-M*");
+    CHECK(rec.lastStatus.winrate == 0.0);
+    for (const char *line : {"MESSAGE multipv 0 ev 50 pv 5,4", "MESSAGE multipv 100 ev 75 pv 1,2",
+                             "MESSAGE (2147483647) 20 | 7-8 | C3", "MESSAGE (abc) 25 | 5-7 | D5",
+                             "MESSAGE engine says depth 12 pv C4", "MESSAGE ordinary text"}) {
+        rec.proto.parseLine(line);
+    }
+    CHECK(rec.analysisCount == 1);
+}
+
+TEST_CASE("PROTO-10: a MESSAGE report cannot change an open INFO block's slot") {
+    SignalRecorder rec;
+    rec.proto.parseLine("INFO PV 1");
+    rec.proto.parseLine("INFO EVAL 20");
+    rec.proto.parseLine("INFO WINRATE 0.625");
+    rec.proto.parseLine("INFO NODES 456");
+    rec.proto.parseLine("MESSAGE depth 6 multipv 1 ev 50 n 1000 pv 7,8");
+    rec.proto.parseLine("INFO BESTLINE A1 2,3");
+    rec.proto.parseLine("INFO PV DONE");
+    REQUIRE(rec.lastPVs.size() == 2);
+    CHECK(rec.lastPVs[0].moves == std::vector<Coord>{{8, 7}});
+    CHECK(rec.lastPVs[1].moves == std::vector<Coord>{{0, 14}, {3, 2}});
+    CHECK(rec.lastPVs[1].score == doctest::Approx(0.625));
+    CHECK(rec.lastPVs[1].nodes == 456);
+}
+
+TEST_CASE("PROTO-10: implicit first candidate retains rate, visits and short-form fields") {
+    SignalRecorder rec;
+    rec.proto.parseLine("MESSAGE depth 8-14 eval +30 w 62 d 12 v 3k n 1.5B time 17 pv B2");
+    REQUIRE(rec.lastPVs.size() == 1);
+    CHECK(rec.lastPVs.front().score == doctest::Approx(0.62));
+    CHECK(rec.lastPVs.front().nodes == 3000);
+    CHECK(rec.lastStatus.evalText == "30");
+    CHECK(rec.lastStatus.depth == 8);
+    CHECK(rec.lastStatus.selDepth == 14);
+    CHECK(rec.lastStatus.nodes == 1500000000);
+    CHECK(rec.lastStatus.timeMs == 17);
+    rec.proto.parseLine("MESSAGE Speed 2.5m | Time 198");
+    CHECK(rec.lastStatus.nps == 2500000);
+    CHECK(rec.lastStatus.timeMs == 198);
+}
+
+TEST_CASE("PROTO-10: Yixin detail keeps the engine rate in either order and rejects invalid values") {
+    SignalRecorder rec;
+    for (const char *line : {"INFO PV 0", "INFO WINRATE 0.625", "INFO EVAL +35",
+                             "INFO NODES 78", "INFO TOTALNODES 121", "INFO WINRATE nan",
+                             "INFO WINRATE 1.1", "INFO NODES -10", "INFO TOTALNODES 92oops",
+                             "INFO BESTLINE 3,4", "INFO PV DONE"})
+        rec.proto.parseLine(line);
+    REQUIRE(rec.lastPVs.size() == 1);
+    CHECK(rec.lastStatus.winrate == doctest::Approx(0.625));
+    CHECK(rec.lastStatus.evalText == "35");
+    CHECK(rec.lastStatus.nodes == 121);
+    CHECK(rec.lastPVs.front().nodes == 78);
+    rec.proto.parseLine("MESSAGE (1) 35 (W 62.49, D 8.53, S 0.51) | V 78 | SD 14 | 3,4");
+    CHECK(rec.lastStatus.winrate == doctest::Approx(0.625));
+    CHECK(rec.lastPVs.front().score == doctest::Approx(0.625));
+}
+
+TEST_CASE("PROTO-10: a draw and a mate of unknown length keep their board tags") {
+    SignalRecorder rec;
+    AnalysisOverlay overlay;
+    rec.proto.signal_analysis_overlay.connect([&](const AnalysisOverlay &o) { overlay = o; });
+    rec.proto.parseLine("MESSAGE (1) D | 4-7 | B1");
+    rec.proto.parseLine("MESSAGE (2) -M* | 4-9 | C2");
+    REQUIRE(rec.lastPVs.size() == 2);
+    CHECK(rec.lastPVs[0].evalText == "D");
+    CHECK(rec.lastPVs[0].score == doctest::Approx(0.5));
+    CHECK(overlay.cells[Coord{1, 14}].tag == "D");
+    CHECK(overlay.cells[Coord{2, 13}].tag == "-M*");
+}
+
+TEST_CASE("PROTO-10: DATABASE rows retain packed labels, board text and query boundaries") {
+    SignalRecorder rec(5);
+    int refresh = 0, done = 0;
+    std::vector<DatabaseEntry> entries;
+    rec.proto.signal_database_refresh.connect([&] { ++refresh; });
+    rec.proto.signal_database_done.connect([&] { ++done; });
+    rec.proto.signal_database_entry.connect([&](const DatabaseEntry &e) { entries.push_back(e); });
+    rec.proto.parseLine("MESSAGE DATABASE REFRESH");
+    rec.proto.parseLine("MESSAGE DATABASE 2 3 22083 -6 5 1 1 win  in 4");
+    rec.proto.parseLine("MESSAGE DATABASE 4 0 -1 5 3 2");
+    rec.proto.parseLine("MESSAGE DATABASE 5 4 -1 5 3 2");
+    rec.proto.parseLine("MESSAGE DATABASE DONE");
+    CHECK(refresh == 1);
+    CHECK(done == 1);
+    REQUIRE(entries.size() == 2);
+    CHECK(entries[0].pos == Coord{3, 2});
+    CHECK(entries[0].label == "VC");
+    CHECK(entries[0].value == -6);
+    CHECK(entries[0].hasComment);
+    CHECK(entries[0].boardText == "win  in 4");
+    CHECK(entries[1].label.empty());
+    CHECK_FALSE(entries[1].hasComment);
 }
 
 TEST_CASE("GomocupProtocol: garbage after digit+comma prefix does not crash") {
     SignalRecorder rec;
-    // Starts with a digit and contains a comma (classified as Coord type)
-    // but the payload itself is nonsense.
+    // A numeric prefix alone cannot complete a move.
     CHECK_NOTHROW(rec.proto.parseLine("1,not_a_number,,,"));
     CHECK(rec.moveCount == 0);
 }
 
 TEST_CASE("GomocupProtocol: MESSAGE with no payload is a safe no-op") {
     SignalRecorder rec;
-    // Exactly "MESSAGE" (7 chars) — line.size() > 8 guard must prevent
-    // substr(8) from being called on a too-short string.
     CHECK_NOTHROW(rec.proto.parseLine("MESSAGE"));
     CHECK(rec.analysisCount == 0);
 }
@@ -124,6 +274,9 @@ TEST_CASE("GomocupProtocol: DATABASE line with too few fields does not crash") {
 
 TEST_CASE("GomocupProtocol: ERROR/UNKNOWN lines are logged as errors without crashing") {
     SignalRecorder rec;
+    rec.proto.signal_log.connect([](EngineMessageType type, const std::string &) {
+        CHECK(type == EngineMessageType::Error);
+    });
     CHECK_NOTHROW(rec.proto.parseLine("ERROR something went wrong"));
     CHECK_NOTHROW(rec.proto.parseLine("UNKNOWN COMMAND"));
     CHECK(rec.logCount == 2);
@@ -150,16 +303,8 @@ TEST_CASE("GomocupProtocol: protocol keeps working after malformed input") {
 
 // ── PROTO-01: hardening against a hostile/crashed/desynced engine ──────────
 //
-// GomocupProtocol treats stdout from a real engine subprocess as trusted, but
-// it's a separate process that can crash, desync, or simply not be Rapfi.
-// These cases feed the exact hostile lines called out in
-// docs/todo/PROTO-01-parser-hardening.md and its instruction file, hitting
-// the code paths that are actually reachable from parseLine (bare "INFO ..."
-// lines reach parseInfo directly; "MESSAGE INFO ..." lines are, unchanged by
-// this fix, intentionally ignored by parseMessage -- see gomocup_protocol.cpp
-// around the "MESSAGE INFO" early-return -- so the hostile INFO/PV cases
-// below use the bare "INFO ..." form, matching the existing NUMPV/PV tests
-// above).
+// Exercise the detail stream with the hostile lines from PROTO-01. Bare
+// INFO lines update PV state. MESSAGE INFO is informational text.
 
 TEST_CASE("GomocupProtocol: INFO PV negative index is rejected, not adopted as a subscript") {
     SignalRecorder rec;
@@ -397,8 +542,7 @@ TEST_CASE("GomocupProtocol: A1-notation coordinate still flips against 15 for a 
 }
 
 TEST_CASE("GomocupProtocol: A1-notation tokens inside a PV line use the real board size") {
-    // Exercises parseMoveTokens() -> parseEngineCoord() at a non-15 size, the
-    // same call path INFO BESTLINE and Bestline-message PV lists use.
+    // The INFO path must use the same label conversion as MESSAGE Bestline.
     SignalRecorder rec(5);
     CHECK_NOTHROW(rec.proto.parseLine("INFO NUMPV 1"));
     CHECK_NOTHROW(rec.proto.parseLine("INFO PV 0"));
@@ -472,7 +616,7 @@ TEST_CASE("GomocupProtocol: MESSAGE-stream commitPV drops stale high-index PVs w
     CHECK_NOTHROW(rec.proto.parseLine("MESSAGE (1) 61 | 12-9 | 7,6 8,6"));
     REQUIRE(rec.lastPVs.size() == 1);
     CHECK_FALSE(rec.lastPVs[0].moves.empty());
-    // parseEngineCoord treats "row,col" as Coord{col, row}: "7,6" -> Coord{6, 7}.
+    // Wire coordinates use row,column.
     CHECK(rec.lastPVs[0].moves[0] == Coord{6, 7});
 }
 
@@ -501,6 +645,6 @@ TEST_CASE("GomocupProtocol: INFO NUMPV lowered mid-search drops stale high-index
 
     REQUIRE(rec.lastPVs.size() == 1);
     CHECK_FALSE(rec.lastPVs[0].moves.empty());
-    // parseEngineCoord treats "row,col" as Coord{col, row}: "7,6" -> Coord{6, 7}.
+    // Wire coordinates use row,column.
     CHECK(rec.lastPVs[0].moves[0] == Coord{6, 7});
 }
