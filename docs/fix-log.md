@@ -125,3 +125,4 @@ delete an existing row — a wrong past entry gets a new correcting entry, not a
 | 2026-12-23 | ENG-06 preserves pending database edits on stop, reload and window close. Failed switches leave dependent edits unsent and report them. | [detail](fix-log/2026-12-23-eng06-database-safe-shutdown.md) |
 | 2026-12-23 | ENG-07 lets an answer to ABOUT end a wait only for checked Rapfi versions, and no longer restarts an engine that is merely silent. | [detail](fix-log/2026-12-23-eng07-engine-recovery-policy.md) |
 | 2026-12-23 | ENG-09 sends each database edit to the right database on stop, also behind a custom command, after a failed load and for engines other than Rapfi. | [detail](fix-log/2026-12-23-eng09-lost-misplaced-database-edits.md) |
+| 2026-12-23 | ENG-10 lets the first close request end the app when no engine is running. The ignored request could also make a later close skip the database save. | [detail](fix-log/2026-12-23-eng10-first-window-close-ignored.md) |

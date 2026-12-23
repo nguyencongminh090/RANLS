@@ -12,6 +12,7 @@
 
 | CODE | Summary | Depends on | Points | Status |
 |---|---|---|---|---|
+| ENG-10 | Close the window on the first try without an engine | ENG-03, ENG-06 | — | Active. Added mid-sprint on user request. |
 | ENG-09 | Fix lost and misplaced database edits on stop | ENG-06, ENG-07 | — | ✅ Done ([PR #102](https://github.com/nguyencongminh090/RANLS/pull/102), `1ff5025`). Added mid-sprint on user request. |
 | ENG-07 | Choose reply recovery by engine profile | PROTO-11 | — | ✅ Done ([PR #101](https://github.com/nguyencongminh090/RANLS/pull/101), `e8291c4`). Added mid-sprint on user request. |
 | ENG-06 | Preserve pending database edits on stop and reload | ENG-04, ENG-05 | — | ✅ Done ([PR #100](https://github.com/nguyencongminh090/RANLS/pull/100), `8e7a0bc`). Added mid-sprint on user request. |
