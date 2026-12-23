@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <fstream>
 #include <chrono>
 #include <vector>
 
@@ -19,7 +20,7 @@ bool pump(Predicate done, int timeoutMs = 3000)
 }
 
 struct SessionFixture {
-    std::vector<std::string> sent, received, diagnostics, errors;
+    std::vector<std::string> sent, received, diagnostics, errors, log;
     std::vector<Coord> played;
     GameState game;
     EngineProcess proc;
@@ -35,6 +36,7 @@ struct SessionFixture {
         proc.signal_error_received.connect([this](auto &line) { diagnostics.push_back(line); });
         ctrl.signal_engine_move.connect([this](Coord c) { played.push_back(c); });
         ctrl.signal_engine_output.connect([this](auto type, auto line) {
+            log.push_back(line);
             if (type == "Error") errors.push_back(line);
         });
     }
@@ -165,4 +167,263 @@ TEST_CASE("PROTO-11: block failure retires its child once, invalid input sends n
     CHECK_FALSE(f.diagnostics.empty());
     CHECK(f.proc.start(SESSION_PEER_PATH));
     CHECK(deaths == 1);
+}
+
+TEST_CASE("PROTO-11: STOP and YXSTOP drain a late move before database and play")
+{
+    for (bool play : {false, true}) for (bool yx : {false, true}) {
+        SessionFixture f;
+        auto cfg = f.game.engineConfig();
+        cfg.engineArguments = "late";
+        cfg.useYxStop = yx;
+        f.game.setEngineConfig(cfg);
+        f.ctrl.startEngine();
+        if (play) f.ctrl.requestEngineMove();
+        else f.ctrl.analyze();
+        f.sent.clear();
+        f.ctrl.stopAnalysis();
+        f.ctrl.stopAnalysis();
+        REQUIRE(f.game.makeMove({8, 3}));
+        f.ctrl.queryDatabase();
+        f.ctrl.requestEngineMove();
+        CHECK(f.sent == std::vector<std::string>{yx ? "YXSTOP" : "STOP"});
+        REQUIRE(pump([&]{ return !f.played.empty(); }));
+        CHECK(f.played == std::vector<Coord>{{2, 3}});
+        CHECK(f.sent == std::vector<std::string>{yx ? "YXSTOP" : "STOP",
+            "yxquerydatabaseallt", "3,8", "DONE", "BOARD", "3,8,1", "DONE"});
+    }
+}
+
+TEST_CASE("PROTO-11: a stale position cannot launch a queued search or deliver its analysis")
+{
+    SessionFixture f;
+    auto cfg = f.game.engineConfig();
+    cfg.engineArguments = "hold";
+    f.game.setEngineConfig(cfg);
+    f.ctrl.startEngine();
+    f.ctrl.analyze();
+    f.ctrl.stopAnalysis();
+    f.ctrl.requestEngineMove();
+    f.ctrl.queryDatabase();
+    REQUIRE(f.game.makeMove({4, 2}));
+    f.sent.clear();
+    f.proc.signal_line_received.emit("MESSAGE REALTIME BEST 2,3");
+    f.proc.signal_line_received.emit("2,3");
+    CHECK(f.played.empty());
+    CHECK(f.sent.empty());
+    CHECK_FALSE(f.game.isAnalyzing());
+    CHECK(f.game.pvLines().empty());
+}
+
+TEST_CASE("PROTO-11: database blocks preserve child paths and labels, mutations never retry")
+{
+    SessionFixture f;
+    auto cfg = f.game.engineConfig();
+    cfg.engineArguments = "hold";
+    cfg.stopTimeoutMs = 50;
+    f.game.setEngineConfig(cfg);
+    REQUIRE(f.game.makeMove({8, 3}));
+    f.ctrl.startEngine();
+    using enum DatabaseOperation;
+    f.ctrl.database(Select, {}, "trial copy.db");
+    f.ctrl.database(Label, {7, 1}, "VC");
+    f.ctrl.database(Comment, {7, 1}, "a comment with  spaces");
+    f.ctrl.database(Delete, {7, 1});
+    f.ctrl.queryDatabase();
+    f.ctrl.database(Save);
+    CHECK(f.sent == std::vector<std::string>{
+        "YXSETDATABASE trial copy.db", "YXEDITLABELDATABASE 1,7 VC", "3,8", "DONE",
+        "YXEDITTEXTDATABASE \"a comment with  spaces\"", "3,8", "1,7", "DONE",
+        "YXDELETEDATABASEONE", "3,8", "1,7", "DONE", "yxquerydatabaseallt", "3,8", "DONE"});
+    f.proc.signal_line_received.emit("MESSAGE DATABASE REFRESH");
+    f.proc.signal_line_received.emit("MESSAGE DATABASE DONE");
+    f.proc.signal_line_received.emit("MESSAGE DATABASE TEXT \"a comment with  spaces\"");
+    f.proc.signal_line_received.emit("MESSAGE DATABASE LOAD DONE");
+    f.proc.signal_line_received.emit("MESSAGE DATABASE SAVE START \"trial copy.db\"");
+    f.proc.signal_line_received.emit("MESSAGE DATABASE SAVE DONE");
+    CHECK(f.sent.back() == "YXSAVEDATABASE");
+    CHECK(f.errors.empty());
+    const auto child = f.proc.pid();
+    f.ctrl.analyze();
+    f.ctrl.stopAnalysis();
+    f.ctrl.requestEngineMove();
+    REQUIRE(pump([&]{ return f.proc.pid() != child; }));
+    CHECK(std::count(f.sent.begin(), f.sent.end(), "YXSETDATABASE trial copy.db") == 2);
+    CHECK(std::count(f.sent.begin(), f.sent.end(), "YXDELETEDATABASEONE") == 1);
+    CHECK(f.game.isAnalyzing());
+}
+
+TEST_CASE("PROTO-11: generic peer, no Yixin leakage, and no silent broadening of analysis")
+{
+    SessionFixture f;
+    auto cfg = f.game.engineConfig();
+    cfg.protocolProfilePath = "gomocup";
+    f.game.setEngineConfig(cfg);
+    f.ctrl.startEngine();
+    f.ctrl.sendConfig();
+    f.ctrl.analyze();
+    f.ctrl.analyzeMoves({{4, 1}});
+    f.ctrl.queryDatabase();
+    CHECK_FALSE(f.game.isAnalyzing());
+    CHECK(f.errors.size() == 2);
+    f.ctrl.requestEngineMove();
+    REQUIRE(pump([&]{ return !f.played.empty(); }));
+    CHECK(f.sent == std::vector<std::string>{"START 15", "INFO timeout_turn 0",
+        "INFO timeout_match 0", "INFO rule 0", "BEGIN"});
+    f.ctrl.stopEngine();
+    REQUIRE(pump([&]{ return !f.ctrl.isStarted(); }));
+    CHECK(f.sent.back() == "END");
+}
+
+TEST_CASE("PROTO-11: profile-only typed reply and frame, errors roll back atomically")
+{
+    SessionFixture f;
+    auto cfg = f.game.engineConfig();
+    const auto path = std::filesystem::current_path() / "proto11-test.ext";
+    cfg.protocolProfilePath = path.string();
+    std::ofstream(path) << R"PROFILE(command estimate name=EVALUATE args=int until=custom:value
+doc estimate Evaluate a number
+parse value regex="^VALUE (-?[0-9]+)$" fields=number:int
+command report name=FRAME until=custom:report
+frame report open="^BEGIN-REPORT$" close="^END-REPORT$"
+field result regex="^RESULT ([0-9]+)$" type=int
+map report custom:report result=result
+)PROFILE";
+    f.game.setEngineConfig(cfg);
+    f.ctrl.startEngine();
+    REQUIRE(f.ctrl.customCommandNames() == std::vector<std::string>{"estimate", "report"});
+    CHECK(f.ctrl.customCommandGroup("estimate") == "Evaluate a number");
+    f.ctrl.sendCustomCommand("estimate", {"bad"});
+    CHECK(f.sent.empty());
+    REQUIRE_FALSE(f.errors.empty());
+    f.ctrl.sendCustomCommand("estimate", {"-0042"});
+    f.ctrl.sendRawCommand("ABOUT");
+    CHECK(f.sent == std::vector<std::string>{"EVALUATE -42"});
+    REQUIRE(pump([&]{ return f.sent.back() == "ABOUT"; }));
+    CHECK(std::find(f.log.begin(), f.log.end(), "value number=-42") != f.log.end());
+    f.ctrl.sendCustomCommand("report", {});
+    f.ctrl.sendRawCommand("NEXT");
+    REQUIRE(pump([&]{ return f.sent.back() == "NEXT"; }));
+    CHECK(std::find(f.log.begin(), f.log.end(), "report result=123") != f.log.end());
+
+    for (const auto *invalid : {"bogus directive", "command db name=SHADOW",
+                                "parse bad regex=\".*\"", "command a name=A until=custom:noSuchReply"}) {
+        std::ofstream(path) << "command newone name=ONE\n" << invalid << "\n";
+        f.errors.clear();
+        f.ctrl.reloadEngine();
+        REQUIRE(pump([&]{ return f.ctrl.engineState() == EngineController::EngineState::Idle; }));
+        REQUIRE_FALSE(f.errors.empty());
+        CHECK(f.errors.front().find("proto11-test.ext:2:") != std::string::npos);
+        CHECK(f.ctrl.customCommandNames() == std::vector<std::string>{"estimate", "report"});
+    }
+    std::filesystem::remove(path);
+}
+
+TEST_CASE("PROTO-11: raw search terminals cannot satisfy a later play or hide STOP")
+{
+    SessionFixture f;
+    auto cfg = f.game.engineConfig();
+    cfg.engineArguments = "hold";
+    f.game.setEngineConfig(cfg);
+    f.ctrl.startEngine();
+    f.ctrl.sendRawCommand("ABOUT\nEND");
+    CHECK(f.sent.empty());
+    f.ctrl.sendRawCommand("BEGIN");
+    f.ctrl.requestEngineMove();
+    CHECK(f.sent == std::vector<std::string>{"BEGIN"});
+    f.proc.signal_line_received.emit("1,2");
+    CHECK(f.played.empty());
+    CHECK(f.game.isAnalyzing());
+    f.ctrl.sendRawCommand("YXSTOP");
+    CHECK(f.sent.back() == "YXSTOP");
+    CHECK_FALSE(f.game.isAnalyzing());
+    f.proc.signal_line_received.emit("2,3");
+    CHECK(f.played.empty());
+    f.ctrl.sendRawCommand("YXBOARD");
+    f.ctrl.sendRawCommand("3,2,1");
+    f.ctrl.sendRawCommand("DONE");
+    CHECK(f.sent.back() == "DONE");
+}
+
+TEST_CASE("PROTO-11: recoverable ERROR, force, fatal desync and restart")
+{
+    SessionFixture f;
+    auto cfg = f.game.engineConfig();
+    cfg.engineArguments = "hold";
+    const auto path = std::filesystem::current_path() / "proto11-fatal.ext";
+    cfg.protocolProfilePath = path.string();
+    std::ofstream(path) << R"PROFILE(command wait name=WAIT until=token:OK
+command force name=FORCE force=yes until=token:OK
+fatal regex="^ERROR fatal"
+)PROFILE";
+    f.game.setEngineConfig(cfg);
+    f.ctrl.startEngine();
+    f.ctrl.analyze();
+    f.proc.signal_line_received.emit("ERROR nonfatal");
+    CHECK(f.game.isAnalyzing());
+    f.ctrl.sendCustomCommand("wait", {});
+    CHECK(f.errors.back() == "Engine is busy");
+    f.ctrl.sendCustomCommand("force", {});
+    CHECK_FALSE(f.game.isAnalyzing());
+    CHECK(f.sent.back() == "STOP");
+    f.proc.signal_line_received.emit("1,3");
+    CHECK(f.sent.back() == "FORCE");
+    f.ctrl.requestEngineMove();
+    CHECK_FALSE(f.game.isAnalyzing());
+    f.proc.signal_line_received.emit("OK");
+    CHECK(f.game.isAnalyzing());
+    f.proc.signal_line_received.emit("ERROR fatal: corrupt");
+    CHECK_FALSE(f.game.isAnalyzing());
+    CHECK(f.ctrl.engineState() == EngineController::EngineState::Crashed);
+    CHECK_FALSE(f.proc.isRunning());
+    f.ctrl.startEngine();
+    f.ctrl.requestEngineMove();
+    CHECK(f.game.isAnalyzing());
+    f.proc.signal_line_received.emit("2,5");
+    CHECK(f.played == std::vector<Coord>{{5, 2}});
+    std::filesystem::remove(path);
+}
+
+TEST_CASE("PROTO-11: stop from a Starting observer cancels spawn")
+{
+    SessionFixture f;
+    bool completed = false;
+    f.ctrl.signal_state_changed.connect([&](auto state) {
+        if (state == EngineController::EngineState::Starting)
+            f.ctrl.stopEngine([&]{ completed = true; });
+    });
+    f.ctrl.startEngine();
+    CHECK(completed);
+    CHECK_FALSE(f.proc.isRunning());
+    CHECK(f.ctrl.engineState() == EngineController::EngineState::NotStarted);
+}
+
+TEST_CASE("PROTO-11: a terminal line aborts a custom frame and flushes the replayed PV once")
+{
+    SessionFixture f;
+    auto cfg = f.game.engineConfig();
+    cfg.engineArguments = "hold";
+    const auto path = std::filesystem::current_path() / "proto11-replay.ext";
+    cfg.protocolProfilePath = path.string();
+    std::ofstream(path) << R"PROFILE(frame report open="^REPORT$" close="^END-REPORT$"
+field result regex="^RESULT ([0-9]+)$" type=int
+map report custom:report result=result
+)PROFILE";
+    f.game.setEngineConfig(cfg);
+    f.ctrl.startEngine();
+    f.proc.signal_line_received.emit("REPORT");
+    f.proc.signal_line_received.emit("RESULT 88");
+    f.proc.signal_line_received.emit("END-REPORT");
+    CHECK(std::count(f.log.begin(), f.log.end(), "report result=88") == 1);
+    int flushCount = 0;
+    f.game.signal_engine_analysis.connect([&]{ ++flushCount; });
+    f.ctrl.analyze();
+    for (const auto *line : {"REPORT", "INFO PV 0", "INFO NODES 412", "INFO BESTLINE 1,7",
+                             "INFO PV DONE", "1,7"}) f.proc.signal_line_received.emit(line);
+    CHECK_FALSE(f.game.isAnalyzing());
+    CHECK(flushCount == 1);
+    REQUIRE(f.game.pvLines().size() == 1);
+    CHECK(f.game.pvLines().front().nodes == 412);
+    CHECK(std::count(f.log.begin(), f.log.end(), "REPORT") == 2);
+    std::filesystem::remove(path);
 }

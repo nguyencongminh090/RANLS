@@ -83,6 +83,8 @@ pkg_check_modules(GIOMM REQUIRED IMPORTED_TARGET giomm-2.68)
 pkg_check_modules(SIGCXX REQUIRED IMPORTED_TARGET sigc++-3.0)
 add_library(ranls-gomocup STATIC
     src/engine/gomocup_protocol.cpp
+    src/engine/gomocup_profile.cpp
+    src/engine/engine_session.cpp
     src/engine/protocol_extension.cpp
 )
 target_include_directories(ranls-gomocup PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/generated")

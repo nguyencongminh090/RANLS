@@ -40,7 +40,6 @@ public:
     /// Accept an entire unit on the owning GLib context. A false return
     /// means nothing was queued. An asynchronous failure retires the child.
     bool writeLines(std::span<const std::string_view> lines);
-    bool sendLine(std::string_view line) { return writeLines({&line, 1}); }
 
     /// Is the engine running?
     bool isRunning() const { return running_; }

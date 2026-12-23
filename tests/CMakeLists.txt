@@ -109,6 +109,7 @@ target_link_libraries(ranls-gui-tests PRIVATE
 )
 
 target_compile_features(ranls-gui-tests PRIVATE cxx_std_20)
+add_dependencies(ranls-gui-tests session_peer mock_engine mock_engine_quit)
 
 # PORT-03: on-disk paths of the portable stand-in engines (see mock_engine/).
 target_compile_definitions(ranls-gui-tests PRIVATE

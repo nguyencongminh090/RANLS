@@ -8,8 +8,8 @@
 int main(int argc, char **argv)
 {
     using namespace std::chrono_literals;
+    const std::string mode = argc > 1 ? argv[1] : "";
     if (argc > 1) {
-        std::string mode = argv[1];
         if (mode == "pipes" && argc == 3) {
             std::cout << argv[2] << " in " << std::filesystem::current_path().filename().string();
             std::cout.flush();
@@ -33,9 +33,29 @@ int main(int argc, char **argv)
             return 0;
         }
     }
+    bool first = true;
     std::string block;
     for (std::string line; std::getline(std::cin, line);) {
-        if (line == "END") return 0;
+        if (line == "END" || line == "CRASH") return 0;
+        if (mode == "hold") continue;
+        if (mode == "late" && first && (line.starts_with("YXNBEST") || line == "BEGIN" ||
+                                        (line == "DONE" && block == "BOARD"))) continue;
+        if (line == "STOP" || line == "YXSTOP") {
+            if (mode == "late" && first) {
+                first = false;
+                std::this_thread::sleep_for(35ms);
+                std::cout << "5,2\n" << std::flush;
+            }
+            continue;
+        }
+        if (line.starts_with("EVALUATE ")) {
+            std::cout << "VALUE " << line.substr(9) << "\n" << std::flush;
+            continue;
+        }
+        if (line == "FRAME") {
+            std::cout << "BEGIN-REPORT\nRESULT 123\nEND-REPORT\n" << std::flush;
+            continue;
+        }
         if (line.starts_with("START ")) {
             std::cerr << "diagnostic\n";
             std::cout << "OK\n";

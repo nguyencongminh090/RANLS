@@ -966,7 +966,7 @@ void MainWindow::connectSignals()
     });
 
     // All commands sent to engine → Engine Log tab as [SEND].
-    engine_.signal_line_sent.connect([this](const std::string &cmd) {
+    controller_.signal_line_sent.connect([this](const std::string &cmd) {
         bottomPanel_.appendSend(cmd);
     });
 
@@ -1544,7 +1544,7 @@ void MainWindow::onStartAnalysis()
     // revert consistently.
     coordinator_.revertEnginePlaysIfEnginesTurn();
 
-    if (!engine_.isRunning()) {
+    if (!controller_.isRunning()) {
         // Engine not running — start it first, but do NOT analyze yet.
         auto &cfg = gameState_.engineConfig();
         if (cfg.enginePath.empty()) {

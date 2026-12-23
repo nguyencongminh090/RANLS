@@ -1,4 +1,5 @@
 #include "gomocup_protocol.h"
+#include "gomocup_record.h"
 
 #include <gomo/core/token.hpp>
 #include <gomo/parse/gomocup_parser.hpp>
@@ -388,31 +389,87 @@ std::vector<std::string> GomocupProtocol::generateDatabaseQuery(const std::vecto
     return cmds;
 }
 
-void GomocupProtocol::parseLine(const std::string &line) {
+GomocupRecord GomocupRecord::decode(std::string_view line, int boardSize)
+{
     const auto wire = lex::restOfLine(line, line.find_first_not_of(" \t\r\n"));
     const auto command = wire.substr(0, wire.find_first_of(" \t"));
-    // INFO is Yixin's incremental detail stream. It never floods the log.
+    GomocupRecord result;
+    if (command == "INFO") {
+        result.event = gomo::MessageEvent{std::string(wire)};
+    } else if (command == "MESSAGE") {
+        auto msg = lex::restOfLine(wire, wire.find_first_not_of(" \t", command.size()));
+        if (msg.starts_with("REALTIME ") || msg.starts_with("DATABASE")) {
+            result.event = gomo::MessageEvent{std::string(msg)};
+        } else {
+            constexpr std::string_view pondering = "[Pondering] ";
+            if (msg.starts_with(pondering)) msg.remove_prefix(pondering.size());
+            const auto report = adaptMessage(msg, boardSize);
+            result.event = gomo::parse::parseGomocupLine(report.line);
+            result.selDepth = report.selDepth;
+            result.nps = report.nps;
+            result.draw = report.draw;
+        }
+    } else {
+        result.event = gomo::parse::parseGomocupLine(wire);
+    }
+    return result;
+}
+
+void GomocupProtocol::parseLine(const std::string &line)
+{
+    receive(line, GomocupRecord::decode(line, boardSize_), true, true);
+}
+
+void GomocupProtocol::receive(const std::string &line, const GomocupRecord &record,
+                              bool deliverMove, bool deliverDatabase)
+{
+    const auto wire = lex::restOfLine(line, line.find_first_not_of(" \t\r\n"));
+    const auto command = wire.substr(0, wire.find_first_of(" \t"));
+    const auto &event = record.event;
+    auto logRaw = [&](EngineMessageType type) {
+        if (!record.replayed) signal_log.emit(type, line);
+    };
+    if (record.mapped) {
+        if (const auto *custom = std::get_if<gomo::CustomEvent>(&event)) {
+            if (custom->tag == "databaseDone" || custom->tag == "databaseRefresh") {
+                logRaw(EngineMessageType::Message);
+                if (deliverDatabase) {
+                    if (custom->tag == "databaseDone") signal_database_done.emit();
+                    else signal_database_refresh.emit();
+                }
+                return;
+            }
+            std::string text = custom->tag;
+            for (const auto &[key, value] : custom->fields)
+                text += " " + key + "=" + gomo::format(value);
+            signal_log.emit(EngineMessageType::Output, text);
+        } else if (std::holds_alternative<gomo::InfoEvent>(event)) {
+            parseMessage({}, record);
+        } else if (const auto *message = std::get_if<gomo::MessageEvent>(&event)) {
+            signal_log.emit(EngineMessageType::Message, message->text);
+        }
+        if (command != "INFO") logRaw(EngineMessageType::Output);
+        return;
+    }
     if (command == "INFO") {
         parseInfo(wire.substr(command.size()));
         return;
     }
     if (command == "MESSAGE") {
-        signal_log.emit(EngineMessageType::Message, line);
-        const auto start = wire.find_first_not_of(" \t", command.size());
-        if (start != std::string_view::npos) parseMessage(wire.substr(start));
+        logRaw(EngineMessageType::Message);
+        const auto msg = lex::restOfLine(wire, wire.find_first_not_of(" \t", command.size()));
+        if (!msg.empty() && (deliverDatabase || !msg.starts_with("DATABASE")))
+            parseMessage(msg, record);
         return;
     }
-
-    const auto event = gomo::parse::parseGomocupLine(wire);
     if (const auto *best = std::get_if<gomo::BestMoveEvent>(&event)) {
-        signal_log.emit(EngineMessageType::Coord, line);
+        logRaw(EngineMessageType::Coord);
         const Coord move = fromWire(best->coord);
-        if (move.isValid(boardSize_)) signal_move.emit(move);
+        if (deliverMove && move.isValid(boardSize_)) signal_move.emit(move);
         return;
     }
-
     const bool error = std::holds_alternative<gomo::ErrorEvent>(event) || command == "UNKNOWN";
-    signal_log.emit(error ? EngineMessageType::Error : EngineMessageType::Output, line);
+    logRaw(error ? EngineMessageType::Error : EngineMessageType::Output);
     if (!wire.empty() && wire != "OK") tryExtensionReply(line);
 }
 
@@ -476,7 +533,7 @@ void GomocupProtocol::resetCurrentPVState() {
     currentPvHasInfoWinrate_ = false;
 }
 
-void GomocupProtocol::parseMessage(std::string_view msg) {
+void GomocupProtocol::parseMessage(std::string_view msg, const GomocupRecord &report) {
     if (msg.starts_with("REALTIME ")) {
         parseRealtime(msg.substr(9));
         return;
@@ -488,9 +545,7 @@ void GomocupProtocol::parseMessage(std::string_view msg) {
 
     constexpr std::string_view pondering = "[Pondering] ";
     if (msg.starts_with(pondering)) msg.remove_prefix(pondering.size());
-    const auto report = adaptMessage(msg, boardSize_);
-    const auto event = gomo::parse::parseGomocupLine(report.line);
-    const auto *info = std::get_if<gomo::InfoEvent>(&event);
+    const auto *info = std::get_if<gomo::InfoEvent>(&report.event);
     if (!info) {
         // A speed-only summary has no field representable in InfoEvent.
         if (report.nps && (msg.starts_with("Speed ") || msg.starts_with("nps ") ||
@@ -833,6 +888,9 @@ void GomocupProtocol::parseDatabase(std::string_view dbLine) {
         signal_database_done.emit();
         return;
     }
+
+    if (!words.empty() && (words[0].text == "TEXT" || words[0].text == "SAVE" || words[0].text == "LOAD"))
+        return; // YXQUERYDATABASEALLT trailer or save progress, logged above
 
     // Yixin sends row, column, packed label, value, depth, bound, then
     // optionally a comment flag and free text with significant inner spaces.

@@ -8,6 +8,8 @@
 #include <memory>
 #include <string_view>
 
+struct GomocupRecord;
+
 /// Implements the Gomocup and Yixin Extended protocols. PROTO-03: also acts as
 /// the ICustomCommandSource once a `.ptc` extension table is loaded.
 class GomocupProtocol : public IEngineProtocol, public ICustomCommandSource {
@@ -41,10 +43,12 @@ public:
     std::vector<std::string> generateDatabaseQuery(const std::vector<Coord>& path) override;
 
     void parseLine(const std::string& line) override;
+    void receive(const std::string &line, const GomocupRecord &record,
+                 bool deliverMove, bool deliverDatabase);
 
 private:
     void parseRealtime(std::string_view data);
-    void parseMessage(std::string_view msg);
+    void parseMessage(std::string_view msg, const GomocupRecord &record);
     void parseInfo(std::string_view info);
     void resetCurrentPVState();
     void parseDatabase(std::string_view dbLine);
