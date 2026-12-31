@@ -56,7 +56,7 @@ textview { font-size: 0.92em; }
     background-color: @ranls_workspace;
     color: @ranls_ink;
 }
-.panel, .pv-view list, .bottom-panel, .tree-node-view, .tree-explorer,
+.panel, .analysis-panel, .pv-view list, .bottom-panel, .tree-node-view, .tree-explorer,
 .engine-gutter, .bottom-panel textview text {
     background-color: @ranls_surface;
     color: @ranls_ink;
@@ -67,7 +67,20 @@ paned > separator {
     min-height: 1px;
     background-color: @ranls_line;
 }
-paned > separator:hover { background-color: @ranls_accent; }
+/* A visible grip with its own hit area beside the tab rows. */
+paned.vertical > separator.wide {
+    min-height: 8px;
+    background: @ranls_surface linear-gradient(@ranls_line, @ranls_line)
+                center / 40px 3px no-repeat;
+}
+paned.horizontal > separator.wide {
+    min-width: 6px;
+    background: @ranls_workspace linear-gradient(@ranls_line, @ranls_line)
+                center / 3px 40px no-repeat;
+}
+paned > separator.wide:hover {
+    background-image: linear-gradient(@ranls_accent, @ranls_accent);
+}
 popover > contents {
     border-radius: 12px;
     box-shadow: 0 4px 16px alpha(black, 0.18);
@@ -86,7 +99,7 @@ headerbar {
     border-bottom: 1px solid @ranls_line;
     box-shadow: none;
 }
-headerbar .linked > button, headerbar menubutton > button, .engine-status button {
+headerbar .linked > button, headerbar menubutton > button {
     border: 1px solid @ranls_line;
     background: @ranls_surface;
     color: @ranls_ink;
@@ -101,14 +114,8 @@ headerbar .linked > button image, headerbar menubutton > button image { -gtk-ico
 headerbar .linked > button { border-radius: 0; }
 headerbar .linked > button:first-child { border-radius: 8px 0 0 8px; }
 headerbar .linked > button:last-child { border-radius: 0 8px 8px 0; }
-.engine-status button {
-    min-height: 0;
-    min-width: 0;
-    padding: 4px 8px;
-}
-.engine-status button image { -gtk-icon-size: 14px; }
-headerbar .linked > button:hover, headerbar menubutton > button:hover, .engine-status button:hover { background: @ranls_wash; }
-headerbar .linked > button:active, headerbar menubutton > button:active, .engine-status button:active, .engine-status button:checked {
+headerbar .linked > button:hover, headerbar menubutton > button:hover { background: @ranls_wash; }
+headerbar .linked > button:active, headerbar menubutton > button:active {
     background: @ranls_selected;
     color: @ranls_accent;
 }
@@ -135,9 +142,28 @@ headerbar .linked > button:disabled, headerbar menubutton > button:disabled, .en
 }
 
 .engine-status {
-    padding: 8px 12px;
-    border-bottom: 1px solid @ranls_line;
+    padding: 10px 12px;
+    border-bottom: 1px solid alpha(@ranls_ink, 0.12);
 }
+.engine-status button {
+    border: none;
+    background: transparent;
+    box-shadow: none;
+    text-shadow: none;
+    color: mix(@ranls_surface, @ranls_ink, 0.88);
+    padding: 0 9px;
+    min-height: 34px;
+    min-width: 16px;
+    border-radius: 9px;
+    font-weight: 500;
+    outline-offset: -2px;
+}
+.engine-status button image { -gtk-icon-size: 16px; }
+.engine-status button:hover { background: alpha(@ranls_ink, 0.085); color: @ranls_ink; }
+.engine-status button:active { background: alpha(@ranls_ink, 0.14); }
+.engine-status button:checked { background: alpha(@ranls_accent, 0.16); color: @ranls_accent; }
+.engine-status button:checked:hover { background: alpha(@ranls_accent, 0.24); }
+.engine-status button:focus-visible { outline: 2px solid @ranls_focus; }
 .engine-status .label-value { font-weight: 600; }
 .engine-stats, .engine-stats > flowboxchild {
     padding: 0;
@@ -145,16 +171,15 @@ headerbar .linked > button:disabled, headerbar menubutton > button:disabled, .en
     min-height: 0;
 }
 
-.engine-on, .engine-off, .engine-starting, .engine-thinking,
-.engine-stopping, .engine-crashed {
-    font-size: 0.85em;
-    letter-spacing: 0.04em;
-    font-weight: 700;
-    padding: 0 8px;
-    border-radius: 8px;
-    background-color: alpha(currentColor, 0.08);
+.engine-state { color: @ranls_ink; font-weight: 600; }
+.engine-dot {
+    min-width: 8px;
+    min-height: 8px;
+    border-radius: 50%;
+    background-color: currentColor;
 }
-.engine-on { color: @ranls_ready; }
+.engine-on { color: mix(@ranls_ready, #08c58c, 0.60); }
+.engine-disconnected { color: @ranls_warning; }
 .engine-off { color: @ranls_muted; }
 .engine-starting, .engine-stopping { color: @ranls_pending; }
 .engine-thinking { color: @ranls_accent; }
@@ -282,7 +307,6 @@ notebook > header > tabs > tab:checked {
 .restore-rail label { transform: rotate(-90deg); }
 
 /* UIR-04 */
-.engine-disconnected { color: @ranls_warning; font-weight: 700; }
 .engine-status flowboxchild { padding: 0 2px; }
 .pv-view columnview header, .pv-view columnview header button {
     padding: 0;
@@ -303,31 +327,40 @@ notebook > header > tabs > tab:checked {
     box-shadow: 0 4px 12px alpha(black, 0.18);
 }
 
-/* UI-31. The log bar reads as tabs under the drawer they control. */
-.log-bar {
+/* Both sections read from the tab row down to the current view. */
+.section-tabs {
     padding: 0 4px;
     background: @ranls_workspace;
-    border-top: 1px solid @ranls_line;
+    border-bottom: 1px solid @ranls_line;
 }
-.log-bar button {
+.section-tabs button {
     padding: 8px 12px;
     min-height: 0;
+    margin: 0;
     border: none;
-    border-radius: 0 0 8px 8px;
+    border-radius: 0;
     background: none;
     box-shadow: none;
     color: @ranls_muted;
     font-weight: 500;
 }
-.log-bar button:hover { color: @ranls_ink; background: @ranls_wash; }
-.log-bar button:checked {
+.section-tabs button:hover { color: @ranls_ink; background: @ranls_wash; }
+.section-tabs button:checked {
     color: @ranls_accent;
-    background: @ranls_surface;
-    box-shadow: inset 0 2px @ranls_accent;
+    background: @ranls_wash;
+    box-shadow: inset 0 -2px @ranls_accent;
     font-weight: 600;
 }
-.log-bar button.log-errors,
-.log-bar button.log-errors:checked { color: @ranls_error; font-weight: 600; }
+.section-tabs .log-errors {
+    min-width: 10px;
+    min-height: 18px;
+    padding: 0 4px;
+    border-radius: 12px;
+    background-color: #bc263d;
+    color: white;
+    font-size: 0.85em;
+    font-weight: 700;
+}
 .engine-gutter.empty { border-right-color: transparent; }
 
 /* Dialogs and command search share the workspace palette. */

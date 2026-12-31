@@ -8,6 +8,7 @@
 #include "ui/about_dialog.h"
 #include "ui/confirm_dialog.h"
 #include "ui/language_setting.h"
+#include "ui/section_tab.h"
 #include "ui/settings_dialog.h"
 #include "ui/theme.h"
 #include "ui/workspace_layout.h"
@@ -508,7 +509,7 @@ void MainWindow::retranslateToolbar()
     railLabel_.set_text(i18n::tr("Analysis"));
     setButtonTooltipAndLabel(rail_, i18n::tr("Analysis Panel"));
     setButtonTooltipAndLabel(dismiss_, i18n::tr("Analysis Panel"));
-    setButtonTooltipAndLabel(collapse_, i18n::tr("Collapse logs"));
+    setButtonTooltipAndLabel(collapse_, layout_.logs ? i18n::tr("Collapse logs") : i18n::tr("Expand logs"));
     updateLogLabels();
     setButtonTooltipAndLabel(*btnLoad_,  i18n::tr("Load game"));
     setButtonTooltipAndLabel(*btnSave_,  i18n::tr("Save game"));
@@ -562,6 +563,7 @@ void MainWindow::buildLayout()
     }
     boardColumn_.append(boardView_);
     boardColumn_.append(caption_);
+    mainHPaned_.set_wide_handle(true);
     mainHPaned_.set_start_child(boardColumn_);
     mainHPaned_.set_end_child(side_);
     mainHPaned_.set_shrink_start_child(false);
@@ -592,10 +594,12 @@ void MainWindow::buildLayout()
     dismiss_.signal_clicked().connect([this] { onToggleAnalysisPanel(false); });
     side_.add_css_class("panel");
     side_.append(dismiss_);
+    analysisPanel_.setTreeCollapsed(layout_.treeCollapsed);
     analysisScroll_.set_child(analysisPanel_);
     analysisScroll_.set_vexpand(true);
     analysisArea_.set_child(analysisScroll_);
     mainVPaned_.set_orientation(Gtk::Orientation::VERTICAL);
+    mainVPaned_.set_wide_handle(true);
     mainVPaned_.set_start_child(analysisArea_);
     mainVPaned_.set_shrink_start_child(false);
     mainVPaned_.set_shrink_end_child(false);
@@ -607,12 +611,20 @@ void MainWindow::buildLayout()
     drawer_.add_css_class("workspace-drawer");
     moveLog_.set_action_name("win.show-move-log");
     engineLog_.set_action_name("win.show-engine-log");
-    collapse_.set_icon_name("pan-down-symbolic");
-    collapse_.signal_clicked().connect([this] { onToggleBottomPanel(false); });
-    // UI-31: compact tabs on the left, collapse control at the far end.
-    logBar_.add_css_class("log-bar");
-    for (auto button : {&moveLog_, &engineLog_})
-        logBar_.append(*button);
+    errorBadge_.add_css_class("log-errors");
+    errorBadge_.set_valign(Gtk::Align::CENTER);
+    appendSectionTab(logBar_, moveLog_, "ranls-history-symbolic", moveLogLabel_);
+    appendSectionTab(logBar_, engineLog_, "ranls-terminal-symbolic", engineLogLabel_, &errorBadge_);
+    // Both rows share the same breakpoint even when the tree is scrolled.
+    logBarSize_ = Gtk::WidgetPaintable::create(logBar_);
+    logBarSize_->signal_invalidate_size().connect([this] {
+        const bool showText = logBar_.get_width() >= 320;
+        moveLogLabel_.set_visible(showText);
+        engineLogLabel_.set_visible(showText);
+        analysisPanel_.setTreeTabLabelsVisible(showText);
+    });
+    collapse_.signal_clicked().connect([this] { onToggleBottomPanel(!layout_.logs); });
+    logBar_.add_css_class("section-tabs");
     collapse_.set_hexpand(true);
     collapse_.set_halign(Gtk::Align::END);
     logBar_.append(collapse_);
@@ -639,11 +651,17 @@ void MainWindow::updateLogLabels()
 {
     const int moves = gameState_.history().moveCount();
     const int errors = static_cast<int>(bottomPanel_.retainedErrors());
-    moveLog_.set_label(i18n::tr("Move Log") + " (" + std::to_string(moves) + ")");
-    engineLog_.set_label(i18n::tr("Engine Log") + " (" +
-                         i18n::format(errors == 1 ? i18n::tr("%d error") : i18n::tr("%d errors"), errors) + ")");
-    if (errors) engineLog_.add_css_class("log-errors");
-    else engineLog_.remove_css_class("log-errors");
+    const auto count = " (" + std::to_string(moves) + ")";
+    moveLogLabel_.set_text(i18n::tr("Moves") + count);
+    setButtonTooltipAndLabel(moveLog_, i18n::tr("Move Log") + count);
+    engineLogLabel_.set_text(i18n::tr("Engine"));
+    errorBadge_.set_visible(errors > 0);
+    auto engineTitle = i18n::tr("Engine Log");
+    if (errors) {
+        errorBadge_.set_text(std::to_string(errors));
+        engineTitle += " (" + i18n::format(errors == 1 ? i18n::tr("%d error") : i18n::tr("%d errors"), errors) + ")";
+    }
+    setButtonTooltipAndLabel(engineLog_, engineTitle);
 }
 
 void MainWindow::setReducedMotion(bool reduced)
@@ -694,10 +712,12 @@ void MainWindow::onToggleBottomPanel(bool show)
 
 void MainWindow::setLog(bool engine, bool open)
 {
+    // Moving the tab bar into the drawer clears GTK's current focus.
+    const bool focusTab = !open || moveLog_.has_focus() || engineLog_.has_focus();
     layout_.engineLog = engine;
     layout_.logs = open;
     syncWorkspace();
-    if (!open) (engine ? engineLog_ : moveLog_).grab_focus();
+    if (focusTab) (engine ? engineLog_ : moveLog_).grab_focus();
 }
 
 void MainWindow::syncWorkspace()
@@ -714,11 +734,6 @@ void MainWindow::syncWorkspace()
     dismiss_.set_visible(floating_);
     rail_.set_visible(!shown);
 
-    Gtk::Box &host = shown ? side_ : rootBox_;
-    if (logBar_.get_parent() != &host) {
-        if (auto *parent = dynamic_cast<Gtk::Box *>(logBar_.get_parent())) parent->remove(logBar_);
-        host.append(logBar_);
-    }
     // Short windows keep the analysis allocation intact underneath the drawer.
     const bool dock = shown && !narrow_;
     auto &overlay = shown ? analysisArea_ : workspace_;
@@ -738,12 +753,21 @@ void MainWindow::syncWorkspace()
     // Floating panels are added after the notice when the window changes size.
     if (workspace_.get_last_child() != &notice_) notice_.insert_at_end(workspace_);
     const bool open = layout_.logs;
+    // Keep a single tab bar above the log content, or at the foot of the
+    // workspace when collapsed so either log can still be opened directly.
+    Gtk::Box &host = open ? drawer_ : (shown ? side_ : rootBox_);
+    if (logBar_.get_parent() != &host) {
+        if (auto *parent = dynamic_cast<Gtk::Box *>(logBar_.get_parent())) parent->remove(logBar_);
+        if (open) host.prepend(logBar_);
+        else host.append(logBar_);
+    }
     auto state = [](bool active) { return Glib::Variant<bool>::create(active); };
     analysisAction_->set_state(state(shown));
     logAction_->set_state(state(open));
     moveAction_->set_state(state(open && !layout_.engineLog));
     engineAction_->set_state(state(open && layout_.engineLog));
-    collapse_.set_visible(open);
+    collapse_.set_icon_name(open ? "pan-down-symbolic" : "pan-up-symbolic");
+    setButtonTooltipAndLabel(collapse_, open ? i18n::tr("Collapse logs") : i18n::tr("Expand logs"));
     bottomPanel_.set_current_page(layout_.engineLog ? 1 : 0);
     drawer_.reveal(open);
     queue_resize();
@@ -1112,6 +1136,7 @@ void MainWindow::connectSignals()
     signal_close_request().connect([this]() -> bool {
         if (!closeInFlight_ && get_mapped()) {
             layout_.maximized = is_maximized();
+            layout_.treeCollapsed = analysisPanel_.treeCollapsed();
             get_default_size(layout_.width, layout_.height);
             ui_preferences::saveLayout(SettingsStorage::settingsFilePath().parent_path() / "rapfi-gui.ui",
                                        layout_);

@@ -46,6 +46,11 @@ internal tracking files for traceability.
 
 ### Changed
 
+- The engine controls are compact buttons with icons, and the engine state has a
+  coloured dot. Captions hide when the panel is narrow, and the buttons stay in
+  place when analysis starts or stops (UI-33).
+- The tree and the logs have icon tabs. You can fold the tree, and the app
+  remembers it. The Engine tab shows a badge with the number of errors (UI-33).
 - A move or analysis you request right after Stop starts once the engine has
   finished the stopped search. RANLS does not restart a silent engine on its
   own. The log suggests `!engine reload` instead (ENG-07).

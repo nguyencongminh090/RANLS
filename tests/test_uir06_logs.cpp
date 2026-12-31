@@ -73,7 +73,10 @@ struct RanlsUir06Probe {
         w.setLog(false, false);
         settle();
         REQUIRE(w.gameState_.makeMove({7, 7}));
-        CHECK(w.moveLog_.get_label() == "Move Log (1)");
+        CHECK(w.moveLogLabel_.get_text() == "Moves (1)");
+        CHECK(w.moveLog_.get_tooltip_text() == "Move Log (1)");
+        CHECK(w.engineLogLabel_.get_text() == "Engine");
+        CHECK_FALSE(w.errorBadge_.get_visible());
         CHECK(panel.moveLogView_.get_buffer()->get_text() == "1. H8 ");
 
         auto buf = panel.engineLogView_.get_buffer();
@@ -86,8 +89,24 @@ struct RanlsUir06Probe {
         changed.disconnect();
         CHECK(changes == 1);
         CHECK_FALSE(w.drawer_.get_visible());
-        CHECK(w.engineLog_.get_label() == "Engine Log (1 error)");
-        CHECK(w.engineLog_.has_css_class("log-errors"));
+        CHECK(w.engineLog_.get_tooltip_text() == "Engine Log (1 error)");
+        CHECK(w.errorBadge_.get_mapped());
+        CHECK(w.errorBadge_.get_text() == "1");
+
+        const int split = w.mainHPaned_.get_position();
+        w.mainHPaned_.set_position(w.mainHPaned_.get_width() - 260);
+        settle();
+        CHECK_FALSE(w.moveLogLabel_.get_mapped());
+        CHECK_FALSE(w.engineLogLabel_.get_mapped());
+        CHECK_FALSE(w.analysisPanel_.visualTabLabel_.get_visible());
+        CHECK_FALSE(w.analysisPanel_.tableTabLabel_.get_visible());
+        CHECK(w.errorBadge_.get_mapped());
+        w.mainHPaned_.set_position(split);
+        settle();
+        CHECK(w.moveLogLabel_.get_mapped());
+        CHECK(w.engineLogLabel_.get_mapped());
+        CHECK(w.analysisPanel_.visualTabLabel_.get_mapped());
+        CHECK(w.analysisPanel_.tableTabLabel_.get_mapped());
 
         w.lookup_action("show-engine-log")->activate();
         settle();
@@ -114,12 +133,17 @@ struct RanlsUir06Probe {
         CHECK(buf->get_line_count() == 5000);
         CHECK(buf->get_text().raw().starts_with("2\n3\n"));
         CHECK(buf->get_text().raw().ends_with("\n5001"));
-        CHECK(w.engineLog_.get_label() == "Engine Log (0 errors)");
+        CHECK(w.engineLog_.get_tooltip_text() == "Engine Log");
+        CHECK_FALSE(w.errorBadge_.get_visible());
         panel.appendRecv("Error", "again");
         panel.flushPending();
         CHECK(panel.retainedErrors() == 1);
         CHECK(buf->get_line_count() == 5000);
         CHECK(buf->get_text().raw().starts_with("3\n4\n"));
+        panel.appendRecv("Error", "another error");
+        panel.flushPending();
+        CHECK(w.errorBadge_.get_text() == "2");
+        CHECK(w.engineLog_.get_tooltip_text() == "Engine Log (2 errors)");
         panel.appendSend("queued");
         panel.clearEngineLog();
         settle();
@@ -129,8 +153,8 @@ struct RanlsUir06Probe {
         panel.flushPending();
         CHECK_FALSE(panel.gutterArea_.has_css_class("empty"));
         panel.clearEngineLog();
-        CHECK_FALSE(w.engineLog_.has_css_class("log-errors"));
-        CHECK(w.moveLog_.get_label() == "Move Log (1)");
+        CHECK_FALSE(w.errorBadge_.get_visible());
+        CHECK(w.moveLogLabel_.get_text() == "Moves (1)");
     }
 
     void checkNotice()
@@ -165,7 +189,8 @@ struct RanlsUir06Probe {
         const std::string catalog((std::istreambuf_iterator<char>(vi)), {});
         i18n::setCatalogLoader([catalog](std::string_view code) { return code == "vi" ? catalog : ""; });
         w.applyLanguage("vi");
-        CHECK(w.engineLog_.get_label().raw().ends_with("(0 lỗi)"));
+        CHECK(w.engineLog_.get_tooltip_text() == "Nhật ký engine");
+        CHECK_FALSE(w.errorBadge_.get_visible());
         w.notice_.post(i18n::tr("Game saved"));
         CHECK(w.notice_.get_text() == "Đã lưu ván");
         w.applyLanguage("en");

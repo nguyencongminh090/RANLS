@@ -1,6 +1,7 @@
 #include "vendor/doctest.h"
 
 #include "i18n/i18n.h"
+#include "i18n/i18n_resource.h"
 #include "model/game_state.h"
 #include "ui/board_view.h"
 #include "ui/engine_status.h"
@@ -279,4 +280,121 @@ TEST_CASE("UIR-08: the window can outlive a focused workspace wrapper")
         // Leave the window mapped. GTK notifies the last focused widget on
         // unmap, after the stack-allocated child wrappers have been destroyed.
     }
+}
+
+TEST_CASE("UIR-08: compact engine controls retain names, focus and Auto state")
+{
+    if (!gtk_init_check()) return;
+    using State = EngineController::EngineState;
+    Gtk::Window window;
+    Gtk::Box box(Gtk::Orientation::VERTICAL);
+    Gtk::Button before("Before");
+    EngineStatusView strip;
+    box.append(before);
+    box.append(strip);
+    window.set_child(box);
+    window.set_default_size(520, 180);
+    window.present();
+    settleKeyboard();
+
+    auto nextButton = [&](const char *name) {
+        REQUIRE(window.child_focus(Gtk::DirectionType::TAB_FORWARD));
+        auto *button = dynamic_cast<Gtk::Button *>(window.get_focus());
+        REQUIRE(button);
+        CHECK(button->get_tooltip_text() == name);
+        checkName(*button, name);
+        return button;
+    };
+    auto caption = [](Gtk::Button *button) {
+        auto *row = button->get_child();
+        REQUIRE(row);
+        auto *icon = dynamic_cast<Gtk::Image *>(row->get_first_child());
+        REQUIRE(icon);
+        CHECK(icon->get_mapped());
+        auto *label = dynamic_cast<Gtk::Label *>(row->get_last_child());
+        REQUIRE(label);
+        return label;
+    };
+    REQUIRE(before.grab_focus());
+    auto *startButton = nextButton("Start Engine");
+    auto *start = caption(startButton);
+    CHECK(start->get_text() == "Start");
+    CHECK(start->get_mapped());
+    auto *mode = dynamic_cast<Gtk::ToggleButton *>(
+        nextButton("Analyze Mode: continuously analyse every position"));
+    REQUIRE(mode);
+    auto *label = caption(mode);
+    CHECK(label->get_text() == "Auto");
+    strip.setAnalyzeModeActive(true);
+    window.set_default_size(260, 180);
+    settleKeyboard();
+    CHECK_FALSE(start->get_mapped());
+    CHECK_FALSE(label->get_mapped());
+    CHECK(mode->has_focus());
+    CHECK(mode->get_active());
+
+    strip.setEngineState(State::Idle);
+    settleKeyboard();
+    REQUIRE(before.grab_focus());
+    auto *stop = caption(nextButton("Stop Engine"));
+    auto *reload = caption(nextButton("Reload Engine"));
+    CHECK_FALSE(startButton->get_mapped());
+    CHECK_FALSE(stop->get_mapped());
+    CHECK_FALSE(reload->get_mapped());
+    CHECK_FALSE(label->get_mapped());
+
+    window.set_default_size(520, 180);
+    settleKeyboard();
+    CHECK(stop->get_text() == "Stop");
+    CHECK(reload->get_text() == "Reload");
+    for (auto *text : {stop, reload, label}) {
+        CHECK(text->get_mapped());
+        CHECK_FALSE(text->get_layout()->is_ellipsized());
+    }
+    CHECK(mode->get_active());
+
+    auto provider = Gtk::CssProvider::create();
+    provider->load_from_resource("/org/ranls/style.css");
+    Gtk::StyleContext::add_provider_for_display(window.get_display(), provider,
+                                                 GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+    // At a width just below the full Vietnamese row, starting analysis
+    // must not move the Auto button out from under the pointer.
+    i18n::setCatalogLoader(i18n::loadBundledCatalogText);
+    CHECK(i18n::setLanguage("vi"));
+    strip.retranslate();
+    strip.setEngineState(State::Analyzing);
+    settleKeyboard();
+    int minimum, natural, a, b;
+    strip.measure(Gtk::Orientation::HORIZONTAL, -1, minimum, natural, a, b);
+    CHECK(label->get_text() == "Tự động");
+    window.set_default_size(natural - 1, 180);
+    settleKeyboard();
+    const bool showing = label->get_mapped();
+    CHECK_FALSE(showing);
+    strip.setEngineState(State::Idle);
+    settleKeyboard();
+    CHECK(label->get_mapped() == showing);
+    CHECK(reload->get_mapped() == showing);
+    Gtk::StyleContext::remove_provider_for_display(window.get_display(), provider);
+    i18n::setCatalogLoader(nullptr);
+    i18n::setLanguage("en");
+    strip.retranslate();
+
+    strip.setEngineState(State::Starting);
+    strip.setEngineState(State::NotStarted);
+    window.set_default_size(520, 180);
+    settleKeyboard();
+    REQUIRE(before.grab_focus());
+    CHECK(caption(nextButton("Reconnect"))->get_text() == "Reconnect");
+    auto *settings = caption(nextButton("Settings"));
+    CHECK(settings->get_text() == "Settings");
+    CHECK(settings->get_mapped());
+    CHECK(label->get_mapped());
+    CHECK(mode->get_active());
+    window.set_default_size(260, 180);
+    settleKeyboard();
+    CHECK_FALSE(start->get_mapped());
+    CHECK_FALSE(settings->get_mapped());
+    CHECK_FALSE(label->get_mapped());
+    window.hide();
 }

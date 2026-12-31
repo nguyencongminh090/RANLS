@@ -61,6 +61,7 @@ public:
     void retranslate();
 
 private:
+    void adaptControls(bool measure);
     void applyStateText(EngineController::EngineState state);
     EngineController::EngineState state_ = EngineController::EngineState::NotStarted;
 
@@ -71,12 +72,18 @@ private:
     };
     Readout nodes_, speed_, time_;
     bool pauseRequested_ = false, paused_ = false, disconnected_ = false;
+    Gtk::Box controls_{Gtk::Orientation::HORIZONTAL, 2};
+    Gtk::Box stateDot_;
     Gtk::Button settings_;
     Gtk::Label labelState_;
     Gtk::Button btnStart_;
     Gtk::Button btnStop_;
     Gtk::Button btnReload_;
     Gtk::ToggleButton btnAnalyzeMode_;
+    Gtk::Image startIcon_;
+    Gtk::Label startLabel_, stopLabel_, reloadLabel_, settingsLabel_, autoLabel_;
+    int labelledWidth_ = 0;
+    Glib::RefPtr<Gtk::WidgetPaintable> stripSize_;
     bool suppressAnalyzeModeSignal_ = false;
 
     Gtk::Label labelDepth_;

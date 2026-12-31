@@ -123,8 +123,10 @@ TEST_CASE("I18N-02 applyLanguage re-texts the live window and returns to English
     std::vector<std::string> labels;
     collectLabels(GTK_WIDGET(window.gobj()), labels);
     CHECK(has(labels, "Nhật ký nước đi"));  // bottom panel tab
-    CHECK(has(labels, "◌ Tắt"));            // engine status
-    CHECK(has(labels, "Sơ đồ (mọi nhánh)"));
+    CHECK(has(labels, "Tắt"));
+    CHECK(has(labels, "Nạp lại"));
+    CHECK(has(labels, "Tự động"));
+    CHECK(has(labels, "Nước đi (0)"));
 
     // A plain i18n::setLanguage (no MainWindow call) refreshes too.
     REQUIRE(i18n::setLanguage("en"));
@@ -136,7 +138,10 @@ TEST_CASE("I18N-02 applyLanguage re-texts the live window and returns to English
     labels.clear();
     collectLabels(GTK_WIDGET(window.gobj()), labels);
     CHECK(has(labels, "Move Log"));
-    CHECK(has(labels, "◌ Off"));
+    CHECK(has(labels, "Moves (0)"));
+    CHECK(has(labels, "Off"));
+    CHECK(has(labels, "Reload"));
+    CHECK(has(labels, "Auto"));
 }
 
 TEST_CASE("I18N-02 dialogs built after a switch use the new language")

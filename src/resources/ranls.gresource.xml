@@ -15,8 +15,14 @@
     <file>icons/scalable/actions/ranls-last-symbolic.svg</file>
     <file>icons/scalable/actions/ranls-undo-symbolic.svg</file>
     <file>icons/scalable/actions/ranls-redo-symbolic.svg</file>
+    <file>icons/scalable/actions/ranls-power-symbolic.svg</file>
+    <file>icons/scalable/actions/ranls-settings-symbolic.svg</file>
     <file>icons/scalable/actions/ranls-menu-symbolic.svg</file>
     <file>icons/scalable/actions/ranls-reload-symbolic.svg</file>
     <file>icons/scalable/actions/ranls-loop-symbolic.svg</file>
+    <file>icons/scalable/actions/ranls-tree-symbolic.svg</file>
+    <file>icons/scalable/actions/ranls-line-symbolic.svg</file>
+    <file>icons/scalable/actions/ranls-history-symbolic.svg</file>
+    <file>icons/scalable/actions/ranls-terminal-symbolic.svg</file>
   </gresource>
 </gresources>

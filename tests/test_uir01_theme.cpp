@@ -104,32 +104,43 @@ TEST_CASE("UIR-01: GTK and Cairo share legible colors through live theme changes
     }
 }
 
-TEST_CASE("UIR-01: the Analyze glyph follows the symbolic ink")
+TEST_CASE("UIR-01: symbolic icons keep their ink and cutouts")
 {
     if (!gtk_init_check()) return;
-    const auto path = std::filesystem::path(STYLE_CSS_PATH).parent_path()
-                      / "icons/scalable/actions/ranls-analysis-symbolic.svg";
-    const auto file = Gio::File::create_for_path(path.string());
+    const auto directory = std::filesystem::path(STYLE_CSS_PATH).parent_path()
+                           / "icons/scalable/actions";
     Gtk::Window window;
     const int scale = window.get_scale_factor();
-    auto *icon = gtk_icon_paintable_new_for_file(file->gobj(), 16, scale);
-    REQUIRE(icon);
-    REQUIRE(GTK_IS_SYMBOLIC_PAINTABLE(icon));
-    for (const auto &ink : {GdkRGBA{1, 0, 0, 1}, GdkRGBA{0, 0, 1, 1}}) {
-        auto *snapshot = gtk_snapshot_new();
-        gtk_symbolic_paintable_snapshot_symbolic(GTK_SYMBOLIC_PAINTABLE(icon), snapshot,
-                                                 16, 16, &ink, 1);
-        auto *node = gtk_snapshot_free_to_node(snapshot);
-        REQUIRE(node);
-        auto surface = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, 16, 16);
-        auto cr = Cairo::Context::create(surface);
-        gsk_render_node_draw(node, cr->cobj());
-        gsk_render_node_unref(node);
-        surface->flush();
-        // The middle bar of the Analyze icon covers the center of this pixel.
-        const auto *row = reinterpret_cast<const std::uint32_t *>(
-            surface->get_data() + 8 * surface->get_stride());
-        CHECK(row[7] == (ink.red ? 0xffff0000u : 0xff0000ffu));
-    }
-    g_object_unref(icon);
+    auto check = [&](const char *name, int inkX, int inkY, int clearX, int clearY) {
+        CAPTURE(std::string(name));
+        const auto path = directory / (std::string("ranls-") + name + "-symbolic.svg");
+        const auto file = Gio::File::create_for_path(path.string());
+        auto *icon = gtk_icon_paintable_new_for_file(file->gobj(), 16, scale);
+        REQUIRE(icon);
+        REQUIRE(GTK_IS_SYMBOLIC_PAINTABLE(icon));
+        for (const auto &ink : {GdkRGBA{1, 0, 0, 1}, GdkRGBA{0, 0, 1, 1}}) {
+            auto *snapshot = gtk_snapshot_new();
+            gtk_symbolic_paintable_snapshot_symbolic(GTK_SYMBOLIC_PAINTABLE(icon), snapshot,
+                                                     16, 16, &ink, 1);
+            auto *node = gtk_snapshot_free_to_node(snapshot);
+            REQUIRE(node);
+            auto surface = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, 16, 16);
+            auto cr = Cairo::Context::create(surface);
+            gsk_render_node_draw(node, cr->cobj());
+            gsk_render_node_unref(node);
+            surface->flush();
+            auto pixel = [&](int x, int y) {
+                return reinterpret_cast<const std::uint32_t *>(
+                    surface->get_data() + y * surface->get_stride())[x];
+            };
+            CHECK(pixel(inkX, inkY) == (ink.red ? 0xffff0000u : 0xff0000ffu));
+            CHECK(pixel(clearX, clearY) == 0u);
+        }
+        g_object_unref(icon);
+    };
+    check("analysis", 7, 8, 0, 0);
+    check("tree", 7, 9, 3, 3);
+    check("line", 10, 4, 10, 8);
+    check("history", 7, 6, 5, 7);
+    check("terminal", 9, 10, 9, 6);
 }

@@ -265,6 +265,8 @@ private:
     std::array<Gtk::Label, 5> captionParts_;  ///< turn, rule, last move, mode, engine side
     Gtk::Button rail_, collapse_, dismiss_;
     Gtk::ToggleButton moveLog_, engineLog_;
+    Gtk::Label moveLogLabel_, engineLogLabel_, errorBadge_;
+    Glib::RefPtr<Gtk::WidgetPaintable> logBarSize_;
     WorkspacePane side_{true}, drawer_{false};
     Gtk::Label railLabel_;
     Glib::RefPtr<Gio::SimpleAction> analysisAction_, logAction_, moveAction_, engineAction_;

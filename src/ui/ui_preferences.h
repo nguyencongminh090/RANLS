@@ -37,6 +37,7 @@ inline bool saveReducedMotion(const std::filesystem::path &file, bool reduced)
 struct Layout {
     int width = 1280, height = 800;
     bool maximized = false, analysis = true, logs = false, engineLog = false;
+    bool treeCollapsed = false;
     double board = 0, upper = .65, content = .72; // zero board selects responsive defaults
 };
 
@@ -66,6 +67,7 @@ inline Layout loadLayout(const std::filesystem::path &file)
     result.analysis = flag("Analysis", true);
     result.logs = flag("Logs", false);
     result.engineLog = flag("EngineLog", false);
+    result.treeCollapsed = flag("TreeCollapsed", false);
     result.board = number("Board", 0, .15, .85);
     result.upper = number("Upper", result.upper, .15, .85);
     result.content = number("Content", result.content, .15, .85);
@@ -86,6 +88,7 @@ inline bool saveLayout(const std::filesystem::path &file, const Layout &layout)
     keys->set_boolean("Layout", "Analysis", layout.analysis);
     keys->set_boolean("Layout", "Logs", layout.logs);
     keys->set_boolean("Layout", "EngineLog", layout.engineLog);
+    keys->set_boolean("Layout", "TreeCollapsed", layout.treeCollapsed);
     keys->set_double("Layout", "Board", layout.board);
     keys->set_double("Layout", "Upper", layout.upper);
     keys->set_double("Layout", "Content", layout.content);
